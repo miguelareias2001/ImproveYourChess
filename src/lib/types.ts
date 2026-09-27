@@ -1,0 +1,138 @@
+import type { Card } from 'ts-fsrs';
+import type { Color } from './fen';
+
+export interface Repertoire {
+  id: string;
+  name: string;
+  color: Color;
+  source: 'pgn' | 'built';
+  pgn?: string; // texto original (para referência/reimportação)
+  rootFen: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Aresta do repertório: um lance numa posição, pertencente a um repertório. */
+export interface RepMove {
+  key: string; // `${repId}|${fen}|${uci}`
+  repId: string;
+  fen: string;
+  uci: string;
+  san: string;
+  toFen: string;
+  comment: string;
+  nags: number[];
+  weight?: number; // peso explícito do PGN
+  main: boolean;
+  ply: number;
+  line: string;
+  mine: boolean; // lance do próprio (a cor do repertório joga nesta posição)
+}
+
+/** Cartão FSRS: uma decisão própria (FEN, lance). Chave estável (RF-11). */
+export interface SrsCard {
+  key: string; // `${fen}|${uci}`
+  fen: string;
+  uci: string;
+  card: Card;
+  errors: number; // total de erros (RF-31)
+  priority: number; // >0 = prioridade (desvio detetado no Chess.com, RF-22)
+  introducedAt?: number; // quando saiu de "novo"
+}
+
+export interface ReviewLogEntry {
+  id?: number;
+  cardKey: string;
+  ts: number;
+  correct: boolean;
+  wasNew: boolean;
+}
+
+export interface Gap {
+  key: string; // `${fen}|${uci}`
+  fen: string;
+  uci: string;
+  san: string;
+  color: Color; // cor do repertório
+  line: string;
+  count: number;
+  lastSeen: number;
+  gameUrl?: string;
+}
+
+export interface ExplorerMove {
+  uci: string;
+  san: string;
+  white: number;
+  draws: number;
+  black: number;
+}
+
+export interface ExplorerData {
+  white: number;
+  draws: number;
+  black: number;
+  moves: ExplorerMove[];
+}
+
+export interface CloudPv {
+  moves: string; // UCI separado por espaços
+  cp?: number;
+  mate?: number;
+}
+
+export interface CloudEval {
+  depth: number;
+  pvs: CloudPv[];
+}
+
+export interface CacheEntry<T> {
+  key: string;
+  ts: number;
+  data: T | null; // null = sem dados (404)
+}
+
+export interface ChessComGameRecord {
+  url: string;
+  endTime: number;
+  color: Color;
+  result: 'win' | 'loss' | 'draw';
+  opening: string;
+  deviation?: { fen: string; played: string; expected: string[]; line: string };
+  gap?: { fen: string; played: string; line: string };
+  lastBookLine: string;
+}
+
+export interface Settings {
+  newPerDay: number;
+  desiredRetention: number;
+  opponentWeighting: 'explorer' | 'pgn';
+  blindMode: boolean;
+  autoplayDelayMs: number;
+  ratings: number[];
+  speeds: string[];
+  practicalMaxLossCp: number;
+  practicalMinGames: number;
+  punishMinLossCp: number;
+  punishMinShare: number; // fração (0.05 = 5%)
+  lichessToken: string;
+  chesscomUsername: string;
+  chesscomMonths: number;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  newPerDay: 10,
+  desiredRetention: 0.9,
+  opponentWeighting: 'explorer',
+  blindMode: false,
+  autoplayDelayMs: 350,
+  ratings: [1600, 1800, 2000],
+  speeds: ['blitz', 'rapid', 'classical'],
+  practicalMaxLossCp: 30,
+  practicalMinGames: 200,
+  punishMinLossCp: 100,
+  punishMinShare: 0.05,
+  lichessToken: '',
+  chesscomUsername: '',
+  chesscomMonths: 2,
+};
