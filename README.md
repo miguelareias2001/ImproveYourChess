@@ -12,13 +12,13 @@ npm test         # testes unitários da lógica (src/lib) — RNF-07
 npm run build    # gera dist/ (estático)
 ```
 
-## Publicar (GitHub Pages)
+## Publicar (Cloudflare Pages)
 
-1. Settings → Pages → Source: **GitHub Actions**.
-2. Push para `main` → o workflow `.github/workflows/deploy.yml` testa, compila e publica.
+1. Cloudflare → Workers & Pages → Create → Pages → ligar ao repositório GitHub.
+2. Branch de produção `main`, comando `npm run build`, pasta `dist`. Cada push para `main` publica.
 3. No Android (Chrome), abrir o URL → menu → **Instalar app**.
 
-`base: './'` no Vite: funciona também em Cloudflare Pages (pasta `dist`, comando `npm run build`).
+O workflow `.github/workflows/ci.yml` corre os testes e o build em cada push.
 
 ## Arquitetura
 

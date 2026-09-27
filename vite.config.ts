@@ -2,7 +2,7 @@ import { defineConfig } from 'vite';
 import preact from '@preact/preset-vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-// base relativa: funciona em GitHub Pages (/<repo>/) e Cloudflare Pages (/) sem alterações.
+// base relativa: funciona em qualquer caminho (Cloudflare Pages em /, ou num subcaminho).
 export default defineConfig({
   base: './',
   plugins: [
