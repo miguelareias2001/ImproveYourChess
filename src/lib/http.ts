@@ -1,0 +1,102 @@
+import { db } from './db';
+import type { CacheEntry } from './types';
+
+export class RateLimitedError extends Error {}
+
+export const isOnline = () => typeof navigator === 'undefined' || navigator.onLine !== false;
+
+/**
+ * Fila de pedidos por serviço (RNF-08): um pedido de cada vez, intervalo mínimo entre pedidos,
+ * e pausa após HTTP 429 (o Lichess pede para esperar um minuto inteiro).
+ * Pedidos durante a pausa falham logo (a UI usa a cache ou mostra o aviso).
+ */
+export class RequestQueue {
+  private tail: Promise<unknown> = Promise.resolve();
+  private last = -Infinity;
+  private pausedUntil = 0;
+  private inflight = new Map<string, Promise<unknown>>();
+
+  constructor(
+    readonly name: string,
+    private minGapMs: number,
+    private pauseMs = 60_000,
+    private now: () => number = () => Date.now(),
+    private sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+  ) {}
+
+  get pausedFor(): number {
+    return Math.max(0, this.pausedUntil - this.now());
+  }
+
+  pause() {
+    this.pausedUntil = this.now() + this.pauseMs;
+  }
+
+  /** Executa `fn` em série. Pedidos iguais (mesma chave) em curso são partilhados. */
+  run<T>(key: string, fn: () => Promise<T>): Promise<T> {
+    const existing = this.inflight.get(key);
+    if (existing) return existing as Promise<T>;
+    const job = this.tail.then(async () => {
+      if (this.pausedFor > 0) throw new RateLimitedError(`${this.name}: limite de pedidos atingido — tenta dentro de ${Math.ceil(this.pausedFor / 1000)} s.`);
+      const wait = this.last + this.minGapMs - this.now();
+      if (wait > 0) await this.sleep(wait);
+      try {
+        return await fn();
+      } finally {
+        this.last = this.now();
+      }
+    });
+    this.tail = job.catch(() => undefined);
+    this.inflight.set(key, job);
+    job.then(() => this.inflight.delete(key), () => this.inflight.delete(key));
+    return job;
+  }
+}
+
+export const lichessQueue = new RequestQueue('Lichess', 250);
+export const chessComQueue = new RequestQueue('Chess.com', 100);
+
+/**
+ * Pedido JSON através de uma fila. 404 → null. 429 → pausa a fila e lança erro.
+ */
+export async function queuedJson<T>(q: RequestQueue, url: string, init: RequestInit = {}, timeoutMs = 10_000): Promise<T | null> {
+  return q.run(url, async () => {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), timeoutMs);
+    let r: Response;
+    try {
+      r = await fetch(url, { ...init, signal: ctl.signal });
+    } catch {
+      throw new Error(`Sem ligação a ${q.name} (rede em baixo, bloqueada ou sem resposta).`);
+    } finally {
+      clearTimeout(t);
+    }
+    if (r.status === 404) return null;
+    if (r.status === 429) {
+      q.pause();
+      throw new RateLimitedError(`${q.name}: demasiados pedidos (429). Pausa de 1 minuto.`);
+    }
+    if (r.status === 401) throw new Error(`${q.name}: não autorizado (401). No Lichess, define um token pessoal nas Definições.`);
+    if (!r.ok) throw new Error(`${q.name}: HTTP ${r.status}`);
+    return (await r.json()) as T;
+  });
+}
+
+/**
+ * Cache local em IndexedDB (RNF-08). `ttlMs = Infinity` para respostas imutáveis.
+ * Sem rede, ou se o pedido falhar, devolve a última resposta guardada (mesmo expirada).
+ */
+export async function cachedFetch<T>(key: string, ttlMs: number, fetcher: () => Promise<T | null>, opts: { offlineOnly?: boolean } = {}): Promise<T | null | undefined> {
+  const d = await db();
+  const hit = (await d.get('cache', key)) as CacheEntry<T> | undefined;
+  const fresh = hit && Date.now() - hit.ts < ttlMs;
+  if (fresh || opts.offlineOnly || !isOnline()) return hit?.data;
+  try {
+    const data = await fetcher();
+    await d.put('cache', { key, ts: Date.now(), data });
+    return data;
+  } catch (e) {
+    if (hit) return hit.data;
+    throw e;
+  }
+}

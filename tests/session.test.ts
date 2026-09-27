@@ -1,0 +1,168 @@
+import 'fake-indexeddb/auto';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { parsePgn } from '../src/lib/pgn';
+import { gamesToMoves, RepGraph, cardKey } from '../src/lib/repertoire';
+import { DrillSession } from '../src/lib/session';
+import { newSrsCard } from '../src/lib/srs';
+import { summarize, worstPositions } from '../src/lib/stats';
+import { START, applyMove } from '../src/lib/fen';
+import type { SrsCard } from '../src/lib/types';
+import { importPgn, allCards, loadGraph } from '../src/lib/store';
+import { importChessComGames } from '../src/lib/chesscom';
+import { analyzePosition } from '../src/lib/analysis';
+import { DEFAULT_SETTINGS } from '../src/lib/types';
+import { db } from '../src/lib/db';
+
+afterEach(() => vi.unstubAllGlobals());
+
+function setup(pgn: string, color: 'white' | 'black' = 'white') {
+  const moves = gamesToMoves(parsePgn(pgn), 'r', color);
+  const g = new RepGraph(color, moves);
+  const other = new RepGraph(color === 'white' ? 'black' : 'white', []);
+  const cards: SrsCard[] = moves.filter((m) => m.mine).map((m) => newSrsCard(m.fen, m.uci));
+  const graphs = color === 'white' ? { white: g, black: other } : { white: other, black: g };
+  return { graphs, cards };
+}
+
+/** Joga uma sessão inteira respondendo com `answerFn`; devolve o registo. */
+async function playSession(s: DrillSession, answerFn: (expected: string[]) => string, maxSteps = 500) {
+  const log: string[] = [];
+  let lines = 0;
+  while (s.startLine() && lines++ < 50) {
+    for (let i = 0; i < maxSteps; i++) {
+      const st = s.step();
+      if (st.type === 'end') break;
+      if (st.type === 'quiz') {
+        const exp = st.expected.map((e) => e.uci);
+        let r = await s.answer(answerFn(exp));
+        if (r.kind === 'wrong') { log.push('wrong'); r = await s.answer(exp[0]); }
+        log.push(`quiz:${r.kind === 'correct' ? r.edge.san : '?'}`);
+        continue;
+      }
+      s.play(st.type === 'auto' ? st.edge : s.pickOpponent(st.options, undefined, () => 0));
+    }
+  }
+  return log;
+}
+
+describe('DrillSession (sem UI)', () => {
+  it('sessão completa: aprende todos os novos e termina', async () => {
+    const { graphs, cards } = setup('1. e4 e5 (1... c5 2. Nf3) 2. Nf3 Nc6 3. Bb5 *');
+    const saved: string[] = [];
+    let t = Date.now();
+    const s = new DrillSession({ graphs, cards, newToday: 0, newPerDay: 10, retention: 0.9, now: () => new Date(t), save: (c) => { saved.push(c.key); } }, { colors: ['white'] });
+    const log = await playSession(s, (exp) => exp[0]);
+    expect(log.filter((l) => l.startsWith('quiz')).length).toBeGreaterThanOrEqual(3);
+    expect(new Set(saved).size).toBe(4); // e4, Nf3 (após e5), Nf3 (após c5), Bb5
+    expect(s.startLine()).toBe(false);
+    t += 1;
+  });
+
+  it('respeita o limite diário de novos', async () => {
+    const { graphs, cards } = setup('1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 *');
+    const s = new DrillSession({ graphs, cards, newToday: 0, newPerDay: 2, retention: 0.9, learnAheadMs: 0 }, { colors: ['white'] });
+    await playSession(s, (exp) => exp[0]);
+    expect([...s.cards.values()].filter((c) => c.card.reps > 0)).toHaveLength(2);
+  });
+
+  it('erro: reagenda (Again), conta o erro e obriga a jogar o correto', async () => {
+    const { graphs, cards } = setup('1. e4 e5 2. Nf3 *');
+    const now = new Date();
+    // e4 já aprendido e em atraso
+    const e4 = cards.find((c) => c.fen === START)!;
+    e4.card = { ...e4.card, state: 2, reps: 3, stability: 10, difficulty: 5, due: new Date(now.getTime() - 1000), last_review: new Date(now.getTime() - 10 * 864e5) };
+    const s = new DrillSession({ graphs, cards: [e4], newToday: 0, newPerDay: 0, retention: 0.9, learnAheadMs: 0 }, { colors: ['white'] });
+    expect(s.startLine()).toBe(true);
+    expect(s.step().type).toBe('quiz');
+    const r1 = await s.answer('d2d4');
+    expect(r1).toMatchObject({ kind: 'wrong', graded: true });
+    const r2 = await s.answer('g1f3'); // ainda errado: não volta a penalizar
+    expect(r2).toMatchObject({ kind: 'wrong', graded: false });
+    const r3 = await s.answer('e2e4');
+    expect(r3).toMatchObject({ kind: 'correct', graded: false });
+    const after = s.cards.get(e4.key)!;
+    expect(after.errors).toBe(1);
+    expect(after.card.lapses).toBe(1);
+  });
+
+  it('avisa para punir um lance do adversário marcado com ?', async () => {
+    const { graphs, cards } = setup('1. e4 f6? 2. d4 *');
+    const s = new DrillSession({ graphs, cards, newToday: 0, newPerDay: 10, retention: 0.9 }, { colors: ['white'] });
+    s.startLine();
+    s.step();
+    await s.answer('e2e4');
+    const st = s.step();
+    expect(st.type).toBe('opponent');
+    if (st.type === 'opponent') s.play(st.options[0]);
+    expect(s.step().type).toBe('quiz');
+    expect(s.quiz?.opponentBlunder?.san).toBe('f6');
+  });
+
+  it('treino de um ramo (RF-16) só inclui cartões abaixo dele', () => {
+    const { graphs, cards } = setup('1. e4 e5 (1... c5 2. Nf3 d6 3. d4) 2. Nf3 *');
+    const afterC5 = applyMove(applyMove(START, 'e4')!.toFen, 'c5')!.toFen;
+    const s = new DrillSession({ graphs, cards, newToday: 0, newPerDay: 10, retention: 0.9 }, { colors: ['white'], rootFen: afterC5 });
+    expect(s.queue().fresh.map((c) => c.fen).sort()).toEqual([afterC5, applyMove(applyMove(afterC5, 'Nf3')!.toFen, 'd6')!.toFen].sort());
+  });
+
+  it('adversário com pesos da frequência real', () => {
+    const { graphs, cards } = setup('1. e4 e5 (1... c5) *');
+    const s = new DrillSession({ graphs, cards, newToday: 0, newPerDay: 10, retention: 0.9 }, { colors: ['white'] });
+    const opts = graphs.white.opponentEdges(applyMove(START, 'e4')!.toFen);
+    const games = new Map([['e7e5', 0], ['c7c5', 1000]]);
+    expect(s.pickOpponent(opts, games, () => 0.5).san).toBe('c5');
+  });
+});
+
+describe('estatísticas', () => {
+  it('contadores e piores posições', () => {
+    const { graphs, cards } = setup('1. e4 e5 2. Nf3 *');
+    cards[0].errors = 3;
+    const sum = summarize(graphs, cards, 1);
+    expect(sum.white).toMatchObject({ due: 0, fresh: 1, newAvailable: 2, learned: 0 });
+    expect(worstPositions(graphs, cards)[0].edge?.san).toBe('e4');
+  });
+});
+
+describe('Chess.com → fila de treino', () => {
+  it('desvios dão prioridade aos cartões; lacunas ficam registadas; não conta duas vezes', async () => {
+    await importPgn({ text: '1. e4 e5 2. Nf3 *', name: 'x', color: 'white' });
+    const pgnDev = '1. e4 e5 2. Bc4 *';
+    const pgnGap = '1. e4 d5 2. exd5 *';
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith('/archives')
+      ? { archives: ['https://api.chess.com/pub/player/eu/games/2021/01'] }
+      : { games: [
+        { url: 'g1', pgn: pgnDev, end_time: 1, rules: 'chess', white: { username: 'Eu', result: 'win' }, black: { username: 'o', result: 'resigned' } },
+        { url: 'g2', pgn: pgnGap, end_time: 2, rules: 'chess', white: { username: 'Eu', result: 'win' }, black: { username: 'o', result: 'resigned' } },
+      ] }), { status: 200 })));
+    const graphs = { white: await loadGraph('white'), black: await loadGraph('black') };
+    const r = await importChessComGames('eu', 1, graphs);
+    expect(r).toMatchObject({ fetched: 2, fresh: 2, deviations: 1, gaps: 1 });
+    const afterE5 = applyMove(applyMove(START, 'e4')!.toFen, 'e5')!.toFen;
+    const nf3 = (await allCards()).find((c) => c.key === cardKey(afterE5, 'g1f3'))!;
+    expect(nf3.priority).toBe(1);
+    expect((await (await db()).getAll('gaps')).map((g) => g.san)).toEqual(['d5']);
+    const again = await importChessComGames('eu', 1, graphs);
+    expect(again.fresh).toBe(0);
+  });
+});
+
+describe('análise de candidatos', () => {
+  it('pede eval das posições seguintes em série e marca o lance prático', async () => {
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      calls.push(url);
+      const u = new URL(url);
+      if (u.host === 'explorer.lichess.ovh') return new Response(JSON.stringify({ white: 0, draws: 0, black: 0, moves: [
+        { uci: 'e2e4', san: 'e4', white: 500, draws: 100, black: 400 },
+        { uci: 'b2b3', san: 'b3', white: 400, draws: 50, black: 250 },
+      ] }));
+      if (u.searchParams.get('multiPv') === '5') return new Response(JSON.stringify({ depth: 30, pvs: [{ moves: 'e2e4 e7e5', cp: 30 }] }));
+      return new Response(JSON.stringify({ depth: 30, pvs: [{ moves: 'e7e5', cp: 10 }] }));
+    }));
+    const s = { ...DEFAULT_SETTINGS, practicalMaxLossCp: 30, practicalMinGames: 200 };
+    const res = await analyzePosition('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -', s, true);
+    expect(res!.find((c) => c.practical)?.san).toBe('b3'); // 20cp pior mas pontua 60%
+    expect(calls).toHaveLength(3);
+  });
+});

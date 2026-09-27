@@ -16,6 +16,8 @@ export interface ImportResult {
   removedMoves: number;
   conflicts: Conflict[];
   errors: string[];
+  ms: number; // duração total (RNF-06)
+  parseMs: number;
 }
 
 /**
@@ -23,7 +25,12 @@ export interface ImportResult {
  * Os cartões têm chave (FEN, lance), independente do repertório: reimportar mantém o histórico
  * dos lances que não mudaram; lances removidos deixam de estar ativos mas o histórico fica guardado.
  */
+export async function getRepMoves(repId: string): Promise<RepMove[]> {
+  return (await (await db()).get('repMoves', repId))?.moves ?? [];
+}
+
 export async function importPgn(opts: { text: string; name: string; color: Color; replaceId?: string }): Promise<ImportResult> {
+  const t0 = performance.now();
   const games = parsePgn(opts.text);
   if (!games.length) throw new Error('Nenhum jogo PGN encontrado.');
   const errors = games.flatMap((g, i) => g.errors.map((e) => (games.length > 1 ? `Jogo ${i + 1}: ${e}` : e)));
@@ -43,38 +50,36 @@ export async function importPgn(opts: { text: string; name: string; color: Color
     updatedAt: now,
   };
   const moves = gamesToMoves(games, id, opts.color);
+  const parseMs = performance.now() - t0;
 
   // conflitos: dentro do PGN e contra os outros repertórios da mesma cor
   const otherReps = (await d.getAll('repertoires')).filter((r) => r.color === opts.color && r.id !== id);
   const otherMoves: RepMove[] = [];
-  for (const r of otherReps) otherMoves.push(...(await d.getAllFromIndex('moves', 'byRep', r.id)));
+  for (const r of otherReps) otherMoves.push(...(await getRepMoves(r.id)));
   const conflicts = findConflicts([...moves, ...otherMoves]).filter((c) => c.moves.some((m) => m.repIds.includes(id)));
 
-  const tx = d.transaction(['repertoires', 'moves', 'cards'], 'readwrite');
-  const mstore = tx.objectStore('moves');
-  let removed = 0;
-  if (opts.replaceId) {
-    const newKeys = new Set(moves.map((m) => m.key));
-    for (const k of await mstore.index('byRep').getAllKeys(id)) {
-      if (!newKeys.has(k as string)) { await mstore.delete(k); removed++; }
-    }
-  }
-  await tx.objectStore('repertoires').put(rep);
+  const tx = d.transaction(['repertoires', 'repMoves', 'cards'], 'readwrite');
+  const newKeys = new Set(moves.map((m) => m.key));
+  const prev = opts.replaceId ? (await tx.objectStore('repMoves').get(id))?.moves ?? [] : [];
+  const removed = prev.filter((m) => !newKeys.has(m.key)).length;
+  const cstore = tx.objectStore('cards');
+  const have = new Set((await cstore.getAllKeys()) as string[]);
+  const pending: Promise<unknown>[] = [tx.objectStore('repertoires').put(rep), tx.objectStore('repMoves').put({ repId: id, moves })];
   let newCards = 0;
   let kept = 0;
-  const cstore = tx.objectStore('cards');
-  const pending: Promise<unknown>[] = [];
-  for (const m of moves) pending.push(mstore.put(m));
-  const mine = moves.filter((m) => m.mine);
-  const existingCards = await Promise.all(mine.map((m) => cstore.getKey(cardKey(m.fen, m.uci))));
-  mine.forEach((m, i) => {
-    if (existingCards[i] === undefined) { pending.push(cstore.put(newSrsCard(m.fen, m.uci))); newCards++; }
-    else kept++;
-  });
+  for (const m of moves) {
+    if (!m.mine) continue;
+    const k = cardKey(m.fen, m.uci);
+    if (have.has(k)) { kept++; continue; }
+    have.add(k);
+    pending.push(cstore.put(newSrsCard(m.fen, m.uci)));
+    newCards++;
+  }
   await Promise.all(pending);
   await tx.done;
   const positions = new RepGraph(opts.color, moves, [rootFen]).size;
-  return { repertoire: rep, moves: moves.length, positions, newCards, keptCards: kept, removedMoves: removed, conflicts, errors };
+  const ms = performance.now() - t0;
+  return { repertoire: rep, moves: moves.length, positions, newCards, keptCards: kept, removedMoves: removed, conflicts, errors, ms: Math.round(ms), parseMs: Math.round(parseMs) };
 }
 
 export async function listRepertoires(): Promise<Repertoire[]> {
@@ -83,8 +88,8 @@ export async function listRepertoires(): Promise<Repertoire[]> {
 
 export async function deleteRepertoire(id: string) {
   const d = await db();
-  const tx = d.transaction(['repertoires', 'moves'], 'readwrite');
-  for (const k of await tx.objectStore('moves').index('byRep').getAllKeys(id)) await tx.objectStore('moves').delete(k);
+  const tx = d.transaction(['repertoires', 'repMoves'], 'readwrite');
+  await tx.objectStore('repMoves').delete(id);
   await tx.objectStore('repertoires').delete(id);
   await tx.done;
 }
@@ -101,7 +106,7 @@ export async function loadGraph(color: Color, repId?: string): Promise<RepGraph>
   const d = await db();
   const reps = (await d.getAll('repertoires')).filter((r) => r.color === color && (!repId || r.id === repId));
   const moves: RepMove[] = [];
-  for (const r of reps) moves.push(...(await d.getAllFromIndex('moves', 'byRep', r.id)));
+  for (const r of reps) moves.push(...((await d.get('repMoves', r.id))?.moves ?? []));
   return new RepGraph(color, moves, reps.length ? reps.map((r) => r.rootFen) : undefined);
 }
 
@@ -111,13 +116,11 @@ export async function addMove(rep: Repertoire, m: Omit<RepMove, 'key' | 'repId' 
   const mine = (m.fen.split(' ')[1] === 'w') === (rep.color === 'white');
   const move: RepMove = { ...m, key: moveKey(rep.id, m.fen, m.uci), repId: rep.id, mine };
   let conflict = false;
-  if (mine) {
-    const same = await d.getAllFromIndex('moves', 'byFen', m.fen);
-    const reps = new Map((await d.getAll('repertoires')).map((r) => [r.id, r]));
-    conflict = same.some((x) => x.mine && x.uci !== m.uci && reps.get(x.repId)?.color === rep.color);
-  }
-  const tx = d.transaction(['moves', 'cards', 'repertoires'], 'readwrite');
-  await tx.objectStore('moves').put(move);
+  if (mine) conflict = (await loadGraph(rep.color)).myEdges(m.fen).some((e) => e.uci !== m.uci);
+  const tx = d.transaction(['repMoves', 'cards', 'repertoires'], 'readwrite');
+  const cur = (await tx.objectStore('repMoves').get(rep.id))?.moves ?? [];
+  const moves = [...cur.filter((x) => x.key !== move.key), move];
+  await tx.objectStore('repMoves').put({ repId: rep.id, moves });
   if (mine) {
     const k = cardKey(m.fen, m.uci);
     if ((await tx.objectStore('cards').getKey(k)) === undefined) await tx.objectStore('cards').put(newSrsCard(m.fen, m.uci));
@@ -127,21 +130,25 @@ export async function addMove(rep: Repertoire, m: Omit<RepMove, 'key' | 'repId' 
   return { conflict };
 }
 
+/** Atualiza o comentário de um lance (RF-06). */
+export async function setMoveComment(repId: string, fen: string, uci: string, comment: string) {
+  const moves = await getRepMoves(repId);
+  const k = moveKey(repId, fen, uci);
+  await (await db()).put('repMoves', { repId, moves: moves.map((m) => (m.key === k ? { ...m, comment } : m)) });
+}
+
 /** Remove um lance e tudo o que só é alcançável através dele nesse repertório (RF-06). */
 export async function removeMoveSubtree(repId: string, fen: string, uci: string): Promise<number> {
   const d = await db();
-  const all = await d.getAllFromIndex('moves', 'byRep', repId);
+  const all = await getRepMoves(repId);
   const rep = await d.get('repertoires', repId);
   const target = all.find((m) => m.fen === fen && m.uci === uci);
   if (!target || !rep) return 0;
   const remaining = all.filter((m) => m !== target);
-  const g = new RepGraph(rep.color, remaining, [rep.rootFen]);
-  const alive = g.reachable(rep.rootFen);
-  const toDelete = [target, ...remaining.filter((m) => !alive.has(m.fen))];
-  const tx = d.transaction('moves', 'readwrite');
-  await Promise.all(toDelete.map((m) => tx.store.delete(m.key)));
-  await tx.done;
-  return toDelete.length;
+  const alive = new RepGraph(rep.color, remaining, [rep.rootFen]).reachable(rep.rootFen);
+  const keep = remaining.filter((m) => alive.has(m.fen));
+  await d.put('repMoves', { repId, moves: keep });
+  return all.length - keep.length;
 }
 
 export async function allCards(): Promise<SrsCard[]> {

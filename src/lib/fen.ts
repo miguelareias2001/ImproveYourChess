@@ -1,20 +1,44 @@
-import { Chess } from 'chess.js';
+import { Chess } from 'chessops/chess';
+import { chessgroundDests } from 'chessops/compat';
+import { makeFen, parseFen } from 'chessops/fen';
+import { makeSanAndPlay, parseSan } from 'chessops/san';
+import type { Move, NormalMove } from 'chessops/types';
+import { makeSquare, parseUci, squareFile, squareRank } from 'chessops/util';
+import { normalizeMove } from 'chessops/chess';
 
 export const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
 export type Color = 'white' | 'black';
+export type Position = Chess;
+
+/** Posição a partir de FEN (completa ou sem contadores). Lança erro se inválida. */
+export function posFromFen(fen: string): Position {
+  const setup = parseFen(fen.trim());
+  if (setup.isErr) throw new Error(`FEN inválida: ${fen}`);
+  const pos = Chess.fromSetup(setup.value);
+  if (pos.isErr) throw new Error(`Posição ilegal: ${fen}`);
+  return pos.value;
+}
 
 /**
- * FEN normalizada (RF-03): colocação, vez, roques e casa de en passant
- * (só quando há captura en passant legal — o chess.js já o garante),
- * sem os contadores de meio-lance e de lances. Transposições coincidem.
+ * FEN normalizada (RF-03) de uma posição: colocação, vez, roques e en passant
+ * (só quando há captura legal), sem contadores. Transposições coincidem.
  */
+export function epd(pos: Position): string {
+  return makeFen(pos.toSetup(), { epd: true });
+}
+
 export function normalizeFen(fen: string): string {
-  const parts = fen.trim().split(/\s+/);
-  if (parts.length < 4) throw new Error(`FEN inválida: ${fen}`);
-  // Passa pelo chess.js para limpar casas de en passant sem captura possível.
-  const chess = new Chess(parts.length >= 6 ? fen : `${parts.slice(0, 4).join(' ')} 0 1`);
-  return chess.fen().split(' ').slice(0, 4).join(' ');
+  return epd(posFromFen(fen));
+}
+
+/** Corta os contadores de uma FEN já normalizada noutros aspetos. */
+export function stripCounters(fen: string): string {
+  let spaces = 0;
+  for (let i = 0; i < fen.length; i++) {
+    if (fen.charCodeAt(i) === 32 && ++spaces === 4) return fen.slice(0, i);
+  }
+  return fen;
 }
 
 /** FEN completa (com contadores fictícios) a partir de uma normalizada. */
@@ -28,51 +52,73 @@ export function turnOf(fen: string): Color {
 
 export const START = normalizeFen(START_FEN);
 
-export function uciOf(m: { from: string; to: string; promotion?: string }): string {
-  return m.from + m.to + (m.promotion ?? '');
+/** UCI standard (roque como e1g1, não rei-para-torre como no chessops). */
+export function stdUci(pos: Position, move: Move): string {
+  const m = move as NormalMove;
+  const piece = pos.board.get(m.from);
+  const target = pos.board.get(m.to);
+  let to = m.to;
+  if (piece?.role === 'king' && target?.role === 'rook' && target.color === piece.color) {
+    to = squareRank(m.from) * 8 + (squareFile(m.to) > squareFile(m.from) ? 6 : 2);
+  }
+  return makeSquare(m.from) + makeSquare(to) + (m.promotion ? m.promotion === 'knight' ? 'n' : m.promotion[0] : '');
 }
 
-/** Converte UCI para SAN numa posição; null se ilegal. */
-export function uciToSan(fen: string, uci: string): string | null {
-  const chess = new Chess(fullFen(fen));
-  try {
-    return chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }).san;
-  } catch {
-    return null;
+const UCI_RE = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
+
+/** Interpreta um lance em SAN (tolerante: 0-0, sufixos) ou UCI; undefined se ilegal. */
+export function parseMove(pos: Position, move: string): Move | undefined {
+  if (UCI_RE.test(move)) {
+    const m = parseUci(move);
+    if (!m) return undefined;
+    const n = normalizeMove(pos, m);
+    return pos.isLegal(n) ? n : undefined;
   }
+  const m = parseSan(pos, move);
+  if (m) return m;
+  const cleaned = move.replace(/0/g, 'O').replace(/[+#!?]+$/, '').replace(/^P(?=[a-h])/, '');
+  return cleaned !== move ? parseSan(pos, cleaned) : undefined;
+}
+
+/** Aplica o lance a `pos` (muta) e devolve SAN + UCI standard. */
+export function playMove(pos: Position, move: Move): { san: string; uci: string } {
+  const uci = stdUci(pos, move);
+  const san = makeSanAndPlay(pos, move);
+  return { san, uci };
 }
 
 /** Aplica um lance (SAN ou UCI) e devolve {san, uci, toFen normalizada}; null se ilegal. */
 export function applyMove(fen: string, move: string): { san: string; uci: string; toFen: string } | null {
-  const chess = new Chess(fullFen(fen));
+  let pos: Position;
   try {
-    const isUci = /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(move);
-    const m = isUci
-      ? chess.move({ from: move.slice(0, 2), to: move.slice(2, 4), promotion: move[4] })
-      : chess.move(move, { strict: false });
-    return { san: m.san, uci: uciOf(m), toFen: normalizeFen(m.after) };
+    pos = posFromFen(fullFen(fen));
   } catch {
     return null;
   }
+  const m = parseMove(pos, move);
+  if (!m) return null;
+  const r = playMove(pos, m);
+  return { ...r, toFen: epd(pos) };
+}
+
+export function uciToSan(fen: string, uci: string): string | null {
+  return applyMove(fen, uci)?.san ?? null;
 }
 
 /** Mapa origem -> destinos legais, no formato do chessground. */
 export function legalDests(fen: string): Map<string, string[]> {
-  const chess = new Chess(fullFen(fen));
-  const dests = new Map<string, string[]>();
-  for (const m of chess.moves({ verbose: true })) {
-    const arr = dests.get(m.from);
-    if (arr) arr.push(m.to);
-    else dests.set(m.from, [m.to]);
-  }
-  return dests;
+  return chessgroundDests(posFromFen(fullFen(fen))) as Map<string, string[]>;
 }
 
 export function isPromotion(fen: string, from: string, to: string): boolean {
-  const chess = new Chess(fullFen(fen));
-  return chess.moves({ verbose: true }).some((m) => m.from === from && m.to === to && !!m.promotion);
+  const pos = posFromFen(fullFen(fen));
+  const sq = parseUci(from + to);
+  if (!sq || !('from' in sq)) return false;
+  const p = pos.board.get(sq.from);
+  const r = squareRank(sq.to);
+  return p?.role === 'pawn' && (r === 7 || r === 0);
 }
 
 export function inCheck(fen: string): boolean {
-  return new Chess(fullFen(fen)).inCheck();
+  return posFromFen(fullFen(fen)).isCheck();
 }

@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useApp } from '../app';
 import { Board, type Arrow } from '../components/Board';
-import { fmtEval, markPunishable, mergeCandidates, pickPractical, type Candidate } from '../lib/candidates';
-import { db } from '../lib/db';
+import { analyzePosition, isBlunderNag, isDubiousNag } from '../lib/analysis';
+import { fmtEval, type Candidate } from '../lib/candidates';
 import { applyMove, START, turnOf } from '../lib/fen';
-import { cloudEval, explorer } from '../lib/lichess';
 import { moveKey, type RepGraph } from '../lib/repertoire';
-import { addMove, listRepertoires, loadGraph, removeMoveSubtree } from '../lib/store';
-import type { CloudEval, Repertoire } from '../lib/types';
+import { addMove, getRepMoves, listRepertoires, loadGraph, removeMoveSubtree, setMoveComment } from '../lib/store';
+import type { Repertoire } from '../lib/types';
 
 interface Hist { fen: string; san: string; uci: string }
 
@@ -77,24 +76,8 @@ export function BuilderView() {
     const t = setTimeout(async () => {
       setLoading(true);
       try {
-        const [ex, ev] = await Promise.all([explorer(fen, settings), cloudEval(fen, settings)]);
-        if (!alive) return;
-        let merged = mergeCandidates(fen, ex, ev);
-        setCands(merged);
-        // avalia as posições filhas dos lances frequentes sem eval (sequencial, com cache)
-        const child = new Map<string, CloudEval | null | undefined>();
-        const need = merged.filter((c) => c.evalCp === undefined && c.games > 0 && (myTurn ? c.games >= settings.practicalMinGames : c.share >= settings.punishMinShare)).slice(0, 6);
-        for (const c of need) {
-          if (!alive) return;
-          const to = applyMove(fen, c.uci);
-          if (!to) continue;
-          try { child.set(c.uci, await cloudEval(to.toFen, settings, 1)); } catch { /* ignora */ }
-        }
-        if (!alive) return;
-        merged = mergeCandidates(fen, ex, ev, child);
-        if (myTurn) pickPractical(merged, settings.practicalMaxLossCp, settings.practicalMinGames);
-        else markPunishable(merged, settings.punishMinLossCp, settings.punishMinShare);
-        setCands(merged);
+        const r = await analyzePosition(fen, settings, myTurn, { onPartial: (c) => alive && setCands(c), cancelled: () => !alive });
+        if (alive && r) setCands(r);
       } catch (e) {
         if (alive) setErr((e as Error).message);
       } finally {
@@ -106,7 +89,7 @@ export function BuilderView() {
 
   const inRep = useMemo(() => (graph ? graph.edges(fen) : []), [graph, fen]);
   const arrows: Arrow[] = useMemo(() => {
-    const a: Arrow[] = inRep.map((e) => ({ uci: e.uci, brush: e.repIds.includes(repId ?? '') ? 'green' : 'blue' }));
+    const a: Arrow[] = inRep.map((e) => ({ uci: e.uci, brush: !e.mine && isBlunderNag(e.nags) ? 'red' : e.repIds.includes(repId ?? '') ? 'green' : 'blue' }));
     const pr = cands?.find((c) => c.practical);
     if (pr && !inRep.some((e) => e.uci === pr.uci)) a.push({ uci: pr.uci, brush: 'yellow' });
     for (const c of cands ?? []) if (c.punish) a.push({ uci: c.uci, brush: 'red' });
@@ -144,13 +127,11 @@ export function BuilderView() {
 
   async function editComment(uci: string) {
     if (!rep) return;
-    const d = await db();
-    const k = moveKey(rep.id, fen, uci);
-    const mv = await d.get('moves', k);
+    const mv = (await getRepMoves(rep.id)).find((m) => m.key === moveKey(rep.id, fen, uci));
     if (!mv) return;
     const c = prompt(`Comentário para ${mv.san}:`, mv.comment);
     if (c === null) return;
-    await d.put('moves', { ...mv, comment: c.trim() });
+    await setMoveComment(rep.id, fen, uci, c.trim());
     bump();
   }
 
@@ -182,6 +163,8 @@ export function BuilderView() {
               <button class="san" onClick={() => play(e.uci)}>{e.san}</button>
               {!e.repIds.includes(repId ?? '') && <span class="tag">outro rep.</span>}
               {myTurn && inRep.length > 1 && <span class="tag warn">conflito</span>}
+              {!e.mine && isBlunderNag(e.nags) && <span class="tag bad">erro — punir</span>}
+              {!e.mine && isDubiousNag(e.nags) && <span class="tag">duvidoso</span>}
               <span class="muted small">{e.comment}</span>
               {e.repIds.includes(repId ?? '') && (
                 <span class="acts">

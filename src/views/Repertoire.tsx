@@ -3,7 +3,7 @@ import { useApp } from '../app';
 import { db } from '../lib/db';
 import type { Color } from '../lib/fen';
 import { exportPgn, type Conflict } from '../lib/repertoire';
-import { createBuiltRepertoire, deleteRepertoire, importPgn, listRepertoires, type ImportResult } from '../lib/store';
+import { createBuiltRepertoire, deleteRepertoire, getRepMoves, importPgn, listRepertoires, type ImportResult } from '../lib/store';
 import type { Repertoire } from '../lib/types';
 import { START } from '../lib/fen';
 
@@ -53,7 +53,7 @@ export function RepertoireView() {
       const rs = await listRepertoires();
       const d = await db();
       const c: Record<string, number> = {};
-      for (const r of rs) c[r.id] = await d.countFromIndex('moves', 'byRep', r.id);
+      for (const r of rs) c[r.id] = (await d.get('repMoves', r.id))?.moves.length ?? 0;
       setReps(rs);
       setCounts(c);
     })();
@@ -66,11 +66,9 @@ export function RepertoireView() {
     const out: ImportResult[] = [];
     try {
       for (const it of items) {
-        const t0 = performance.now();
         const existing = replaceId ? reps.find((r) => r.id === replaceId) : undefined;
         const r = await importPgn({ text: it.text, name: existing?.name ?? (name.trim() || it.name || 'Repertório'), color: existing?.color ?? color, replaceId });
         out.push(r);
-        console.info(`import ${r.positions} posições em ${Math.round(performance.now() - t0)} ms`);
       }
       setResults(out);
       setPaste('');
@@ -85,7 +83,7 @@ export function RepertoireView() {
   }
 
   async function exportRep(r: Repertoire) {
-    const moves = await (await db()).getAllFromIndex('moves', 'byRep', r.id);
+    const moves = await getRepMoves(r.id);
     download(`${r.name}.pgn`, exportPgn(moves, { Event: r.name, White: r.color === 'white' ? 'Eu' : '?', Black: r.color === 'black' ? 'Eu' : '?' }, r.rootFen));
   }
 
@@ -124,7 +122,7 @@ export function RepertoireView() {
 
       {results.map((r) => (
         <div class="card ok" key={r.repertoire.id + r.moves}>
-          <b>{r.repertoire.name}</b>: {r.positions} posições, {r.moves} lances · {r.newCards} cartões novos · {r.keptCards} mantidos
+          <b>{r.repertoire.name}</b>: {r.positions} posições, {r.moves} lances em {r.ms} ms (parse {r.parseMs} ms) · {r.newCards} cartões novos · {r.keptCards} mantidos
           {r.removedMoves > 0 && ` · ${r.removedMoves} lances removidos`}
           {r.errors.length > 0 && (
             <details><summary>{r.errors.length} aviso(s) de parse</summary><ul>{r.errors.map((e) => <li key={e}>{e}</li>)}</ul></details>

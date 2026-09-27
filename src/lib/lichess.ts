@@ -1,53 +1,18 @@
-import { db } from './db';
+import { cachedFetch, lichessQueue, queuedJson } from './http';
 import { fullFen } from './fen';
-import type { CacheEntry, CloudEval, ExplorerData, Settings } from './types';
+import type { CloudEval, ExplorerData, Settings } from './types';
 
-const CACHE_TTL = 30 * 24 * 3600 * 1000; // 30 dias
+const CACHE_TTL = 30 * 24 * 3600 * 1000; // 30 dias: estatísticas de aberturas mudam devagar
 
-async function cached<T>(key: string, fetcher: () => Promise<T | null>, opts: { offlineOnly?: boolean } = {}): Promise<T | null | undefined> {
-  const d = await db();
-  const hit = (await d.get('cache', key)) as CacheEntry<T> | undefined;
-  if (hit && (Date.now() - hit.ts < CACHE_TTL || opts.offlineOnly || !navigator.onLine)) return hit.data;
-  if (opts.offlineOnly || !navigator.onLine) return hit?.data;
-  try {
-    const data = await fetcher();
-    await d.put('cache', { key, ts: Date.now(), data });
-    return data;
-  } catch (e) {
-    if (hit) return hit.data;
-    throw e;
-  }
-}
-
-function headers(s: Settings): HeadersInit {
-  return s.lichessToken ? { Authorization: `Bearer ${s.lichessToken}` } : {};
-}
-
-async function getJson<T>(url: string, s: Settings, timeoutMs = 8000): Promise<T | null> {
-  const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), timeoutMs);
-  try {
-    let r: Response;
-    try {
-      r = await fetch(url, { headers: headers(s), signal: ctl.signal });
-    } catch {
-      throw new Error('Sem ligação ao Lichess (rede em baixo, bloqueada ou sem resposta).');
-    }
-    if (r.status === 404) return null;
-    if (r.status === 429) throw new Error('Lichess: demasiados pedidos (429). Espera um minuto.');
-    if (r.status === 401) throw new Error('Lichess: pedido não autorizado (401). Define um token pessoal nas Definições.');
-    if (!r.ok) throw new Error(`Lichess: HTTP ${r.status}`);
-    return (await r.json()) as T;
-  } finally {
-    clearTimeout(t);
-  }
+function authHeaders(s: Settings): RequestInit {
+  return s.lichessToken ? { headers: { Authorization: `Bearer ${s.lichessToken}` } } : {};
 }
 
 /** Avaliação na cloud do Lichess (RF-40). null se a posição não estiver na cloud. */
 export function cloudEval(fen: string, s: Settings, multiPv = 5): Promise<CloudEval | null | undefined> {
   const url = `https://lichess.org/api/cloud-eval?fen=${encodeURIComponent(fullFen(fen))}&multiPv=${multiPv}`;
-  return cached(`eval|${multiPv}|${fen}`, async () => {
-    const j = await getJson<{ depth: number; pvs: { moves: string; cp?: number; mate?: number }[] }>(url, s);
+  return cachedFetch(`eval|${multiPv}|${fen}`, CACHE_TTL, async () => {
+    const j = await queuedJson<{ depth: number; pvs: { moves: string; cp?: number; mate?: number }[] }>(lichessQueue, url, authHeaders(s));
     return j ? { depth: j.depth, pvs: j.pvs } : null;
   });
 }
@@ -68,8 +33,8 @@ export function explorer(fen: string, s: Settings, opts: { offlineOnly?: boolean
     recentGames: '0',
   });
   const url = `https://explorer.lichess.ovh/lichess?${params}`;
-  return cached(explorerKey(fen, s), async () => {
-    const j = await getJson<ExplorerData & { moves: (ExplorerData['moves'][number] & Record<string, unknown>)[] }>(url, s, opts.timeoutMs);
+  return cachedFetch(explorerKey(fen, s), CACHE_TTL, async () => {
+    const j = await queuedJson<ExplorerData & { moves: (ExplorerData['moves'][number] & Record<string, unknown>)[] }>(lichessQueue, url, authHeaders(s), opts.timeoutMs);
     if (!j) return null;
     return {
       white: j.white,

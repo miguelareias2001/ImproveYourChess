@@ -1,5 +1,4 @@
-import { Chess } from 'chess.js';
-import { START_FEN, normalizeFen, uciOf } from './fen';
+import { epd, parseMove, playMove, posFromFen, START_FEN, type Position } from './fen';
 
 export interface ParsedMove {
   fen: string; // posição normalizada antes do lance
@@ -115,8 +114,10 @@ function lineLabel(prev: string, ply0: number, ply: number, san: string): string
 }
 
 interface State {
-  chess: Chess;
-  fenBefore: string | null; // FEN completa antes do último lance
+  pos: Position;
+  posBefore: Position | null; // posição antes do último lance
+  fen: string | null; // FEN normalizada de `pos` (cache)
+  fenBefore: string | null;
   last: ParsedMove | null;
   ply: number;
   line: string;
@@ -136,7 +137,7 @@ export function parsePgn(text: string): ParsedGame[] {
   let rootPly0 = 0;
 
   const startGame = () => {
-    game = { headers: {}, rootFen: normalizeFen(START_FEN), moves: [], errors: [] };
+    game = { headers: {}, rootFen: '', moves: [], errors: [] };
     games.push(game);
     stack = [];
     st = null as unknown as State;
@@ -145,17 +146,17 @@ export function parsePgn(text: string): ParsedGame[] {
     if (!game) startGame();
     if (!st) {
       const g = game!;
-      let fen = START_FEN;
+      let pos = posFromFen(START_FEN);
       if (g.headers.FEN) {
         try {
-          fen = new Chess(g.headers.FEN).fen();
+          pos = posFromFen(g.headers.FEN);
         } catch {
           g.errors.push(`FEN inválida no cabeçalho: ${g.headers.FEN}`);
         }
       }
-      g.rootFen = normalizeFen(fen);
-      rootPly0 = fen.split(' ')[1] === 'b' ? 1 : 0;
-      st = { chess: new Chess(fen), fenBefore: null, last: null, ply: 0, line: '', lineBefore: '', dead: false, pendingComment: '', firstInVariation: true };
+      g.rootFen = epd(pos);
+      rootPly0 = pos.turn === 'black' ? 1 : 0;
+      st = { pos, posBefore: null, fen: null, fenBefore: null, last: null, ply: 0, line: '', lineBefore: '', dead: false, pendingComment: '', firstInVariation: true };
     }
   };
 
@@ -188,12 +189,14 @@ export function parsePgn(text: string): ParsedGame[] {
         break;
       case 'open': {
         stack.push(st);
-        if (st.fenBefore === null) {
+        if (st.posBefore === null) {
           g.errors.push('Variante antes de qualquer lance — ignorada.');
-          st = { ...st, dead: true, chess: new Chess(st.chess.fen()) };
+          st = { ...st, dead: true, pos: st.pos.clone() };
         } else {
           st = {
-            chess: new Chess(st.fenBefore),
+            pos: st.posBefore.clone(),
+            posBefore: null,
+            fen: st.fenBefore,
             fenBefore: null,
             last: null,
             ply: st.ply - 1,
@@ -212,22 +215,23 @@ export function parsePgn(text: string): ParsedGame[] {
       case 'move': {
         if (st.dead) break;
         if (tok.v === '--' || tok.v === 'Z0') { st.dead = true; break; }
-        const before = st.chess.fen();
-        let m;
-        try {
-          m = st.chess.move(tok.v, { strict: false });
-        } catch {
+        const mv = parseMove(st.pos, tok.v);
+        if (!mv) {
           g.errors.push(`Lance ilegal "${tok.v}" após: ${st.line || '(início)'} — resto da variante ignorado.`);
           st.dead = true;
           break;
         }
+        const before = st.pos.clone();
+        const fen = st.fen ?? epd(st.pos);
+        const { san, uci } = playMove(st.pos, mv);
+        const toFen = epd(st.pos);
         const ply = st.ply + 1;
-        const line = lineLabel(st.line, rootPly0, ply, m.san);
+        const line = lineLabel(st.line, rootPly0, ply, san);
         const pm: ParsedMove = {
-          fen: normalizeFen(before),
-          toFen: normalizeFen(m.after),
-          san: m.san,
-          uci: uciOf(m),
+          fen,
+          toFen,
+          san,
+          uci,
           comment: st.pendingComment,
           nags: [],
           main: !(st.firstInVariation && stack.length > 0),
@@ -235,7 +239,9 @@ export function parsePgn(text: string): ParsedGame[] {
           line,
         };
         g.moves.push(pm);
-        st.fenBefore = before;
+        st.posBefore = before;
+        st.fenBefore = fen;
+        st.fen = toFen;
         st.lineBefore = st.line;
         st.line = line;
         st.last = pm;

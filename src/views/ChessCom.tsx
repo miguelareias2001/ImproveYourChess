@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import { useApp } from '../app';
-import { analyzeGame, fetchRecentGames, winRateByOpening } from '../lib/chesscom';
+import { importChessComGames, winRateByOpening } from '../lib/chesscom';
 import { db } from '../lib/db';
-import { applyMove, type Color } from '../lib/fen';
-import { cardKey } from '../lib/repertoire';
+import { applyMove } from '../lib/fen';
 import { loadGraph } from '../lib/store';
 import type { ChessComGameRecord, Gap } from '../lib/types';
 
@@ -27,38 +26,9 @@ export function ChessComView() {
     setBusy(true);
     try {
       await setSettings({ ...settings, chesscomUsername: user.trim() });
-      const api = await fetchRecentGames(user, settings.chesscomMonths);
-      const graphs = { white: await loadGraph('white'), black: await loadGraph('black') } as Record<Color, Awaited<ReturnType<typeof loadGraph>>>;
-      const d = await db();
-      let dev = 0;
-      let gp = 0;
-      let fresh = 0;
-      for (const g of api) {
-        const rec = analyzeGame(g, user, graphs);
-        if (!rec) continue;
-        const seen = await d.get('games', rec.url);
-        await d.put('games', rec);
-        if (seen) continue; // já contabilizado
-        fresh++;
-        if (rec.deviation) {
-          // RF-22: prioriza os cartões da posição onde saíste do repertório
-          dev++;
-          for (const e of graphs[rec.color].myEdges(rec.deviation.fen)) {
-            const c = await d.get('cards', cardKey(e.fen, e.uci));
-            if (c) await d.put('cards', { ...c, priority: c.priority + 1 });
-          }
-        }
-        if (rec.gap) {
-          // RF-23: lance do adversário que não está no repertório
-          gp++;
-          const m = applyMove(rec.gap.fen, rec.gap.played);
-          if (!m) continue;
-          const k = cardKey(rec.gap.fen, m.uci);
-          const prev = await d.get('gaps', k);
-          await d.put('gaps', { key: k, fen: rec.gap.fen, uci: m.uci, san: m.san, color: rec.color, line: rec.gap.line, count: (prev?.count ?? 0) + 1, lastSeen: rec.endTime, gameUrl: rec.url });
-        }
-      }
-      toast(`${api.length} partidas lidas (${fresh} novas): ${dev} desvios, ${gp} lacunas.`);
+      const graphs = { white: await loadGraph('white'), black: await loadGraph('black') };
+      const r = await importChessComGames(user, settings.chesscomMonths, graphs);
+      toast(`${r.fetched} partidas lidas (${r.fresh} novas): ${r.deviations} desvios, ${r.gaps} lacunas.`);
       bump();
     } catch (e) {
       toast(`Erro: ${(e as Error).message}`);

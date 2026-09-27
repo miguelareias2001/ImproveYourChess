@@ -1,29 +1,12 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useApp, type DrillScope } from '../app';
 import { Board, type Arrow } from '../components/Board';
-import { turnOf, type Color } from '../lib/fen';
-import { advance, canReachSet, makeLine, nextStep, weightedPick, type LineCtx } from '../lib/drill';
+import type { Color } from '../lib/fen';
 import { explorer } from '../lib/lichess';
-import { cardKey, type Edge, type RepGraph } from '../lib/repertoire';
-import { activeCardKeys, buildQueue, gradeCard, isNew, type QueueInfo } from '../lib/srs';
+import { DrillSession } from '../lib/session';
+import { loadSummary, type DrillSummary } from '../lib/stats';
 import { allCards, listRepertoires, loadGraph, logReview, newIntroducedToday, putCard } from '../lib/store';
-import type { Repertoire, SrsCard } from '../lib/types';
-
-interface Engine {
-  graphs: Record<Color, RepGraph>;
-  cards: Map<string, SrsCard>;
-  active: Set<string>;
-  skip: Set<string>;
-  newToday: number;
-  color: Color;
-  fen: string;
-  ctx: LineCtx | null;
-  expected: Edge[];
-  wrong: boolean;
-  awaiting: boolean; // à espera de um lance do utilizador
-  running: boolean;
-  lineId: number;
-}
+import type { Repertoire } from '../lib/types';
 
 interface View {
   phase: 'setup' | 'running' | 'done';
@@ -55,193 +38,145 @@ export function DrillView() {
   const { settings, nav, go, bump, dataVersion } = useApp();
   const [reps, setReps] = useState<Repertoire[]>([]);
   const [scope, setScope] = useState<DrillScope>(nav.drill ?? {});
-  const [summary, setSummary] = useState<Record<Color, QueueInfo> | null>(null);
-  const eng = useRef<Engine | null>(null);
+  const [summary, setSummary] = useState<DrillSummary | null>(null);
+  const sess = useRef<DrillSession | null>(null);
+  const run = useRef({ id: 0, running: false });
   const [v, setV] = useState<View>({ phase: 'setup', fen: '', orientation: 'white', interactive: false, arrows: [], comment: '', line: '', feedback: null, nonce: 0, counts: { due: 0, fresh: 0, done: 0, correct: 0 } });
+  const vRef = useRef(v);
+  vRef.current = v;
   const patch = (p: Partial<View>) => setV((x) => ({ ...x, ...p }));
 
   // Resumo para o ecrã inicial (RF-30)
   useEffect(() => {
     let alive = true;
     (async () => {
-      const rs = await listRepertoires();
-      const cards = await allCards();
-      const nt = await newIntroducedToday();
-      const out = {} as Record<Color, QueueInfo>;
-      for (const c of ['white', 'black'] as Color[]) {
-        const g = await loadGraph(c);
-        const act = activeCardKeys(g);
-        out[c] = buildQueue(cards.filter((k) => act.has(k.key)), new Date(), settings.newPerDay - nt, () => 0);
-      }
-      if (alive) { setReps(rs); setSummary(out); }
+      const [rs, sum] = await Promise.all([listRepertoires(), loadSummary(settings.newPerDay)]);
+      if (alive) { setReps(rs); setSummary(sum); }
     })();
-    return () => { alive = false; if (eng.current) eng.current.running = false; };
+    return () => { alive = false; run.current.running = false; };
   }, [dataVersion, settings.newPerDay]);
 
   useEffect(() => { if (nav.drill) setScope(nav.drill); }, [nav.drill]);
 
   async function start() {
     const colors: Color[] = scope.repId ? [reps.find((r) => r.id === scope.repId)!.color] : scope.color ? [scope.color] : ['white', 'black'];
-    const graphs = { white: await loadGraph('white', scope.repId), black: await loadGraph('black', scope.repId) } as Record<Color, RepGraph>;
-    const active = new Set<string>();
-    for (const c of colors) for (const k of activeCardKeys(graphs[c], scope.rootFen)) active.add(k);
-    const cards = new Map((await allCards()).map((c) => [c.key, c]));
-    eng.current = { graphs, cards, active, skip: new Set(), newToday: await newIntroducedToday(), color: colors[0], fen: '', ctx: null, expected: [], wrong: false, awaiting: false, running: true, lineId: 0 };
+    const [white, black, cards, newToday] = await Promise.all([loadGraph('white', scope.repId), loadGraph('black', scope.repId), allCards(), newIntroducedToday()]);
+    sess.current = new DrillSession(
+      {
+        graphs: { white, black },
+        cards,
+        newToday,
+        newPerDay: settings.newPerDay,
+        retention: settings.desiredRetention,
+        save: async (c, correct, wasNew) => { await putCard(c); await logReview(c.key, correct, wasNew); },
+      },
+      { colors, rootFen: scope.rootFen },
+    );
+    run.current = { id: run.current.id + 1, running: true };
     patch({ phase: 'running', counts: { due: 0, fresh: 0, done: 0, correct: 0 } });
     nextLine();
   }
 
-  function queue(): QueueInfo {
-    const e = eng.current!;
-    const list = [...e.active].map((k) => e.cards.get(k)).filter((c): c is SrsCard => !!c && !e.skip.has(c.key));
-    const depth = (c: SrsCard) => e.graphs[turnOf(c.fen)].edges(c.fen).find((x) => x.uci === c.uci)?.ply ?? 99;
-    return buildQueue(list, new Date(), settings.newPerDay - e.newToday, depth, 20 * 60 * 1000);
+  function counts() {
+    const s = sess.current!;
+    const q = s.queue();
+    return { due: q.due.length, fresh: q.fresh.length, done: s.stats.answered, correct: s.stats.correct };
   }
 
   function nextLine() {
-    const e = eng.current!;
-    if (!e.running) return;
-    const q = queue();
-    patch({ counts: { ...vRef.current.counts, due: q.due.length, fresh: q.fresh.length } });
-    const target = q.due[0] ?? q.fresh[0];
-    if (!target) {
-      e.running = false;
-      patch({ phase: 'done', nextDue: q.nextDue, interactive: false });
+    const s = sess.current!;
+    if (!run.current.running) return;
+    if (!s.startLine()) {
+      run.current.running = false;
+      patch({ phase: 'done', nextDue: s.queue().nextDue, interactive: false, counts: counts() });
       bump();
       return;
     }
-    const color = turnOf(target.fen);
-    const graph = e.graphs[color];
-    const queuedFens = new Set([...q.due, ...q.fresh].filter((c) => turnOf(c.fen) === color).map((c) => c.fen));
-    const root = scope.rootFen && graph.reachable(scope.rootFen).has(target.fen) ? scope.rootFen : undefined;
-    const ctx = makeLine(graph, target.fen, queuedFens, root);
-    if (!ctx) { e.skip.add(target.key); nextLine(); return; }
-    e.color = color;
-    e.ctx = ctx;
-    e.fen = ctx.path[0]?.fen ?? target.fen;
-    e.lineId++;
-    patch({ fen: e.fen, orientation: color, lastMove: undefined, arrows: [], comment: '', line: '', feedback: null, interactive: false });
-    run(e.lineId);
+    run.current.id++;
+    patch({ fen: s.fen, orientation: s.color, lastMove: undefined, arrows: [], comment: '', line: '', feedback: null, interactive: false, counts: counts() });
+    loop(run.current.id);
   }
 
-  const vRef = useRef(v);
-  vRef.current = v;
-
-  async function chooseOpponent(fen: string, options: Edge[]): Promise<Edge> {
-    if (options.length === 1) return options[0];
-    if (settings.opponentWeighting === 'explorer') {
-      try {
-        const ex = await explorer(fen, settings, { timeoutMs: 1500 });
-        if (ex && ex.moves.length) {
-          const games = new Map(ex.moves.map((m) => [m.uci, m.white + m.draws + m.black]));
-          if (options.some((o) => (games.get(o.uci) ?? 0) > 0)) return weightedPick(options, (o) => (games.get(o.uci) ?? 0) + 1);
-        }
-      } catch { /* sem rede: usa pesos do PGN */ }
+  async function opponentGames(fen: string): Promise<Map<string, number> | undefined> {
+    if (settings.opponentWeighting !== 'explorer') return undefined;
+    try {
+      const ex = await explorer(fen, settings, { timeoutMs: 1500 });
+      return ex ? new Map(ex.moves.map((m) => [m.uci, m.white + m.draws + m.black])) : undefined;
+    } catch {
+      return undefined; // sem rede ou limite atingido: pesos do PGN
     }
-    return weightedPick(options, (o) => o.weight);
   }
 
-  async function run(lineId: number) {
-    const e = eng.current!;
-    while (e.running && e.lineId === lineId) {
-      const graph = e.graphs[e.color];
-      const step = nextStep(graph, e.fen, e.ctx!);
+  async function loop(id: number) {
+    const s = sess.current!;
+    const alive = () => run.current.running && run.current.id === id;
+    while (alive()) {
+      const step = s.step();
       if (step.type === 'end') {
         patch({ interactive: false, feedback: vRef.current.feedback ?? { kind: 'info', text: 'Linha concluída' } });
         await sleep(Math.max(600, settings.autoplayDelayMs * 2));
-        if (e.lineId === lineId) nextLine();
+        if (alive()) nextLine();
         return;
       }
       if (step.type === 'quiz') {
-        e.expected = step.expected;
-        e.wrong = false;
-        e.awaiting = true;
-        const cards = step.expected.map((x) => e.cards.get(cardKey(e.fen, x.uci))).filter(Boolean) as SrsCard[];
-        const fresh = cards.length > 0 && cards.every(isNew);
+        const q = s.quiz!;
+        const sans = q.expected.map((x) => x.san).join(' ou ');
         patch({
           interactive: true,
-          arrows: fresh ? step.expected.map((x) => ({ uci: x.uci, brush: 'green' as const })) : [],
-          feedback: fresh ? { kind: 'new', text: `Lance novo: ${step.expected.map((x) => x.san).join(' ou ')} — joga-o.` } : { kind: 'info', text: 'A tua vez.' },
+          arrows: q.isNew ? q.expected.map((x) => ({ uci: x.uci, brush: 'green' as const })) : [],
+          feedback: q.isNew
+            ? { kind: 'new', text: `Lance novo: ${sans} — joga-o.` }
+            : q.opponentBlunder
+              ? { kind: 'info', text: `⚠ ${q.opponentBlunder.san} é um erro — pune-o!` }
+              : { kind: 'info', text: 'A tua vez.' },
         });
         return; // espera pelo utilizador
       }
-      const edge = step.type === 'auto' ? step.edge : await chooseOpponent(e.fen, step.options);
+      const edge = step.type === 'auto' ? step.edge : s.pickOpponent(step.options, step.options.length > 1 ? await opponentGames(s.fen) : undefined);
       await sleep(settings.autoplayDelayMs);
-      if (!e.running || e.lineId !== lineId) return;
-      playEdge(edge);
+      if (!alive()) return;
+      s.play(edge);
+      patch({ fen: edge.toFen, lastMove: edge.uci, comment: edge.comment, line: edge.line, arrows: [] });
     }
-  }
-
-  function playEdge(edge: Edge) {
-    const e = eng.current!;
-    advance(e.ctx!, e.fen, edge);
-    e.fen = edge.toFen;
-    patch({ fen: edge.toFen, lastMove: edge.uci, comment: edge.comment, line: edge.line, arrows: [] });
-  }
-
-  async function grade(c: SrsCard, correct: boolean) {
-    const e = eng.current!;
-    const wasNew = isNew(c);
-    const upd = gradeCard(c, correct, settings.desiredRetention);
-    e.cards.set(upd.key, upd);
-    if (wasNew) e.newToday++;
-    await putCard(upd);
-    await logReview(upd.key, correct, wasNew);
   }
 
   async function onUserMove(uci: string) {
-    const e = eng.current;
-    if (!e || !e.awaiting) return;
-    const match = e.expected.find((x) => x.uci === uci);
-    if (match) e.awaiting = false;
-    const counts = { ...vRef.current.counts };
-    if (match) {
-      const c = e.cards.get(cardKey(e.fen, match.uci));
-      if (!e.wrong && c && e.ctx!.queued.has(e.fen)) {
-        await grade(c, true);
-        counts.done++;
-        if (!isNew(c)) counts.correct++;
-      }
-      e.ctx!.queued.delete(e.fen);
-      e.ctx!.canReach = canReachSet(e.graphs[e.color], e.ctx!.queued);
-      const wasWrong = e.wrong;
-      patch({ interactive: false, counts, feedback: wasWrong ? { kind: 'info', text: `${match.san} — vai voltar a aparecer em breve.` } : { kind: 'ok', text: `✓ ${match.san}` } });
-      playEdge(match);
-      run(e.lineId);
-      return;
+    const s = sess.current;
+    if (!s || !s.quiz) return;
+    const r = await s.answer(uci);
+    if (r.kind === 'correct') {
+      const e = r.edge;
+      patch({
+        interactive: false,
+        counts: counts(),
+        fen: e.toFen,
+        lastMove: e.uci,
+        comment: e.comment,
+        line: e.line,
+        arrows: [],
+        feedback: r.graded || s.stats.answered === 0 ? { kind: 'ok', text: `✓ ${e.san}` } : { kind: 'info', text: `${e.san} — vai voltar a aparecer em breve.` },
+      });
+      loop(run.current.id);
+    } else if (r.kind === 'wrong') {
+      // RF-12: mostra o lance correto e obriga a jogá-lo
+      patch({
+        counts: counts(),
+        nonce: vRef.current.nonce + 1,
+        arrows: [...r.expected.map((x) => ({ uci: x.uci, brush: 'green' as const })), ...(uci === '0000' ? [] : [{ uci, brush: 'red' as const }])],
+        feedback: { kind: 'bad', text: `✗ Correto: ${r.expected.map((x) => x.san).join(' ou ')}. Joga-o.` },
+        comment: r.expected.map((x) => x.comment).filter(Boolean).join(' | '),
+      });
     }
-    // Erro (RF-12): mostra o lance correto, obriga a jogá-lo e reagenda.
-    if (!e.wrong) {
-      e.wrong = true;
-      const c = e.expected.map((x) => e.cards.get(cardKey(e.fen, x.uci))).find((x) => !!x);
-      if (c && e.ctx!.queued.has(e.fen)) {
-        await grade(c, false);
-        counts.done++;
-      }
-    }
-    patch({
-      counts,
-      nonce: vRef.current.nonce + 1,
-      arrows: [...e.expected.map((x) => ({ uci: x.uci, brush: 'green' as const })), ...(uci === '0000' ? [] : [{ uci, brush: 'red' as const }])],
-      feedback: { kind: 'bad', text: `✗ Correto: ${e.expected.map((x) => x.san).join(' ou ')}. Joga-o.` },
-      comment: e.expected.map((x) => x.comment).filter(Boolean).join(' | '),
-    });
-  }
-
-  function giveUp() {
-    const e = eng.current;
-    if (!e || !e.awaiting) return;
-    onUserMove('0000');
   }
 
   function stop() {
-    if (eng.current) eng.current.running = false;
+    run.current.running = false;
     patch({ phase: 'setup', interactive: false });
     bump();
   }
 
   if (v.phase === 'setup' || v.phase === 'done') {
-    const total = (k: 'due' | 'fresh') => (summary ? summary.white[k].length + summary.black[k].length : 0);
+    const total = (k: 'due' | 'fresh' | 'newAvailable' | 'learned') => (summary ? summary.white[k] + summary.black[k] : 0);
     return (
       <div class="page">
         <h1>Treino</h1>
@@ -255,8 +190,8 @@ export function DrillView() {
           <div class="counters">
             <div><b>{total('due')}</b><span>em atraso</span></div>
             <div><b>{total('fresh')}</b><span>novos hoje</span></div>
-            <div><b>{summary.white.newAvailable + summary.black.newAvailable}</b><span>por aprender</span></div>
-            <div><b>{summary.white.learnedCount + summary.black.learnedCount}</b><span>aprendidos</span></div>
+            <div><b>{total('newAvailable')}</b><span>por aprender</span></div>
+            <div><b>{total('learned')}</b><span>aprendidos</span></div>
           </div>
         )}
         <div class="card">
@@ -292,7 +227,7 @@ export function DrillView() {
       <div class="line">{v.line || ' '}</div>
       {v.feedback && <div class={`feedback ${v.feedback.kind}`}>{v.feedback.text}</div>}
       {v.comment && <div class="comment">💡 {v.comment}</div>}
-      {v.interactive && <button class="secondary" onClick={giveUp}>Não sei — mostrar</button>}
+      {v.interactive && <button class="secondary" onClick={() => onUserMove('0000')}>Não sei — mostrar</button>}
     </div>
   );
 }

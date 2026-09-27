@@ -8,7 +8,7 @@ Sem servidor: alojamento estático + dados locais (IndexedDB). Custo 0 €.
 ```bash
 npm install
 npm run dev      # desenvolvimento
-npm test         # testes (parser PGN, grafo, drill, FSRS, candidatos, Chess.com, IndexedDB)
+npm test         # testes unitários da lógica (src/lib) — RNF-07
 npm run build    # gera dist/ (estático)
 ```
 
@@ -25,16 +25,19 @@ npm run build    # gera dist/ (estático)
 | Pasta | Conteúdo |
 |---|---|
 | `src/lib/pgn.ts` | Parser PGN próprio: vários jogos, variantes (RAV), comentários `{}`/`;`, NAGs, `[%w N]`, FEN inicial |
-| `src/lib/fen.ts` | FEN normalizada (sem contadores; en passant só se capturável) |
+| `src/lib/fen.ts` | Regras (chessops): FEN normalizada (sem contadores; en passant só se capturável), SAN/UCI |
 | `src/lib/repertoire.ts` | Arestas por FEN (transposições partilham nó), conflitos, grafo, exportação PGN |
 | `src/lib/srs.ts` | FSRS (`ts-fsrs`), fila diária, limite de novos, prioridades |
 | `src/lib/drill.ts` | Motor de linhas: caminho até ao alvo, exploração ponderada |
+| `src/lib/session.ts` | Sessão de drill sem UI: fila, respostas, FSRS, aviso de erros do adversário |
+| `src/lib/analysis.ts` / `stats.ts` | Análise de candidatos; contadores e piores posições |
+| `src/lib/http.ts` | Fila de pedidos por serviço (1 de cada vez, intervalo mínimo, pausa em 429) + cache |
 | `src/lib/candidates.ts` | Junta Explorer + cloud eval, lance prático, erros comuns |
 | `src/lib/lichess.ts` / `chesscom.ts` | APIs públicas + cache em IndexedDB |
 | `src/lib/store.ts` / `db.ts` / `backup.ts` | IndexedDB, importação/reimportação, backup JSON |
 | `src/views/*` | Treino, Repertório, Construir, Partidas, Stats, Definições |
 
-Bibliotecas: `chess.js` (regras), `chessground` (tabuleiro do Lichess, GPL-3.0), `ts-fsrs`, `idb`, `preact`, `vite-plugin-pwa`.
+Bibliotecas: `chessops` (regras, GPL-3.0), `chessground` (tabuleiro, GPL-3.0) — ambas do Lichess; `ts-fsrs`, `idb`, `preact`, `vite-plugin-pwa`.
 
 ## Como funciona o treino
 
@@ -45,6 +48,7 @@ Bibliotecas: `chess.js` (regras), `chessground` (tabuleiro do Lichess, GPL-3.0),
   Depois do alvo continua enquanto houver cartões em fila mais abaixo.
 - Lance novo: mostrado com seta; joga-o. Erro: mostra o correto, obriga a jogá-lo, cartão → *Again*.
 - Cartões em aprendizagem que vencem nos próximos 20 min voltam na mesma sessão.
+- Lance do adversário anotado com `?` ou `??` no PGN: o treino avisa "é um erro — pune-o!" e o Construir marca-o a vermelho.
 - Lances do adversário: peso = frequência no Explorer (cache offline) ou, sem dados, peso do PGN
   (`{[%w 30]}` no comentário; por omissão linha principal 3, variantes 1).
 
@@ -60,6 +64,9 @@ Bibliotecas: `chess.js` (regras), `chessground` (tabuleiro do Lichess, GPL-3.0),
 | RF-40..44, RF-46 | ✅ (avaliação de lances fora do multiPv via cloud eval da posição seguinte, até 6 por posição) |
 | RF-45 (C) | ❌ Stockfish WASM não implementado |
 | RNF-01..05 | ✅ |
+| RNF-06 | ✅ ~2000 posições: importar ≈ 170 ms (desktop) / ≈ 600 ms (CPU 4× mais lento, telemóvel médio); o ecrã de importação mostra o tempo medido |
+| RNF-07 | ✅ toda a lógica em `src/lib` (sem Preact); ecrãs só apresentam. 40 testes |
+| RNF-08 | ✅ Lichess: 1 pedido de cada vez, ≥250 ms entre pedidos, pausa de 60 s após 429; cache 30 dias. Chess.com: pedidos em série, meses passados em cache permanente, mês atual 10 min |
 
 ### Limitações conhecidas
 

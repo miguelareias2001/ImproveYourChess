@@ -1,7 +1,9 @@
 import type { Color } from './fen';
-import { START, turnOf } from './fen';
+import { applyMove, START, turnOf } from './fen';
+import { db } from './db';
+import { cachedFetch, chessComQueue, queuedJson } from './http';
 import { parsePgn } from './pgn';
-import { lineBefore, type RepGraph } from './repertoire';
+import { cardKey, lineBefore, type RepGraph } from './repertoire';
 import type { ChessComGameRecord } from './types';
 
 interface ApiPlayer { username: string; result: string; rating?: number }
@@ -18,27 +20,33 @@ export interface ApiGame {
 
 const DRAWS = new Set(['agreed', 'repetition', 'stalemate', 'insufficient', '50move', 'timevsinsufficient']);
 
-async function getJson<T>(url: string): Promise<T> {
-  let r: Response;
-  try {
-    r = await fetch(url);
-  } catch {
-    throw new Error('Sem ligação ao Chess.com.');
-  }
-  if (r.status === 404) throw new Error('Chess.com: utilizador não encontrado.');
-  if (!r.ok) throw new Error(`Chess.com: HTTP ${r.status}`);
-  return r.json() as Promise<T>;
+const HOUR = 3600_000;
+
+/** Arquivos de meses passados não mudam: cache permanente. O mês corrente: 10 minutos. */
+export function archiveTtl(archiveUrl: string, now = new Date()): number {
+  const m = archiveUrl.match(/\/(\d{4})\/(\d{2})$/);
+  if (!m) return HOUR;
+  const current = Number(m[1]) === now.getUTCFullYear() && Number(m[2]) === now.getUTCMonth() + 1;
+  return current ? 10 * 60_000 : Infinity;
 }
 
-/** Partidas dos últimos `months` arquivos mensais (RF-20). API pública, sem autenticação. */
+async function getJson<T>(url: string): Promise<T> {
+  const j = await queuedJson<T>(chessComQueue, url);
+  if (j === null) throw new Error('Chess.com: utilizador não encontrado.');
+  return j;
+}
+
+const slim = (g: ApiGame): ApiGame => ({ url: g.url, pgn: g.pgn, end_time: g.end_time, rules: g.rules, eco: g.eco, time_class: g.time_class, white: { username: g.white.username, result: g.white.result }, black: { username: g.black.username, result: g.black.result } });
+
+/** Partidas dos últimos `months` arquivos mensais (RF-20). API pública; pedidos em série e em cache (RNF-08). */
 export async function fetchRecentGames(username: string, months: number): Promise<ApiGame[]> {
   const u = encodeURIComponent(username.trim().toLowerCase());
-  const { archives } = await getJson<{ archives: string[] }>(`https://api.chess.com/pub/player/${u}/games/archives`);
-  const recent = archives.slice(-Math.max(1, months));
+  const list = await cachedFetch(`cc|archives|${u}`, HOUR, () => getJson<{ archives: string[] }>(`https://api.chess.com/pub/player/${u}/games/archives`));
+  const recent = (list?.archives ?? []).slice(-Math.max(1, months));
   const out: ApiGame[] = [];
   for (const a of recent) {
-    const { games } = await getJson<{ games: ApiGame[] }>(a);
-    out.push(...games);
+    const month = await cachedFetch(`cc|${a}`, archiveTtl(a), async () => ({ games: (await getJson<{ games: ApiGame[] }>(a)).games.map(slim) }));
+    out.push(...(month?.games ?? []));
   }
   return out.filter((g) => g.rules === 'chess' && g.pgn);
 }
@@ -96,4 +104,46 @@ export function winRateByOpening(games: ChessComGameRecord[]) {
     map.set(k, e);
   }
   return [...map.values()].sort((a, b) => b.n - a.n);
+}
+
+export interface ChessComImportSummary {
+  fetched: number;
+  fresh: number;
+  deviations: number;
+  gaps: number;
+}
+
+/**
+ * Importa e analisa partidas (RF-20..23) e grava o resultado:
+ * desvios → prioridade nos cartões da posição (RF-22); lacunas → lista a preencher (RF-23).
+ * Partidas já vistas não voltam a contar.
+ */
+export async function importChessComGames(username: string, months: number, graphs: Record<Color, RepGraph>): Promise<ChessComImportSummary> {
+  const api = await fetchRecentGames(username, months);
+  const d = await db();
+  const sum: ChessComImportSummary = { fetched: api.length, fresh: 0, deviations: 0, gaps: 0 };
+  for (const g of api) {
+    const rec = analyzeGame(g, username, graphs);
+    if (!rec) continue;
+    const seen = await d.getKey('games', rec.url);
+    await d.put('games', rec);
+    if (seen !== undefined) continue;
+    sum.fresh++;
+    if (rec.deviation) {
+      sum.deviations++;
+      for (const e of graphs[rec.color].myEdges(rec.deviation.fen)) {
+        const c = await d.get('cards', cardKey(e.fen, e.uci));
+        if (c) await d.put('cards', { ...c, priority: c.priority + 1 });
+      }
+    }
+    if (rec.gap) {
+      const m = applyMove(rec.gap.fen, rec.gap.played);
+      if (!m) continue;
+      sum.gaps++;
+      const k = cardKey(rec.gap.fen, m.uci);
+      const prev = await d.get('gaps', k);
+      await d.put('gaps', { key: k, fen: rec.gap.fen, uci: m.uci, san: m.san, color: rec.color, line: rec.gap.line, count: (prev?.count ?? 0) + 1, lastSeen: rec.endTime, gameUrl: rec.url });
+    }
+  }
+  return sum;
 }

@@ -1,6 +1,7 @@
-import { db, STORES, type StoreName } from './db';
+import { db, groupByRep, STORES, type StoreName } from './db';
+import type { RepMove } from './types';
 
-const VERSION = 1;
+const VERSION = 2; // v2: lances agrupados por repertório (repMoves)
 
 /** Backup completo em JSON: repertório + histórico de treino + definições (RNF-04). */
 export async function exportBackup(): Promise<string> {
@@ -36,6 +37,9 @@ export async function importBackup(json: string): Promise<void> {
   const data = JSON.parse(json);
   if (data?.app !== 'improveyourchess') throw new Error('Ficheiro não é um backup desta app.');
   if (data.version > VERSION) throw new Error('Backup de uma versão mais recente da app.');
+  if (data.version < 2 && Array.isArray(data.moves)) {
+    data.repMoves = [...groupByRep(data.moves as RepMove[])].map(([repId, moves]) => ({ repId, moves }));
+  }
   const d = await db();
   const tx = d.transaction([...STORES], 'readwrite');
   for (const s of STORES) {

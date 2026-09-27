@@ -1,10 +1,11 @@
-import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
+import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from 'idb';
 import type { CacheEntry, ChessComGameRecord, Gap, RepMove, Repertoire, ReviewLogEntry, Settings, SrsCard } from './types';
 import { DEFAULT_SETTINGS } from './types';
 
 interface ChessDB extends DBSchema {
   repertoires: { key: string; value: Repertoire };
-  moves: { key: string; value: RepMove; indexes: { byRep: string; byFen: string } };
+  /** Lances de um repertório num só registo: gravar/ler 2000 lances = 1 operação (RNF-06). */
+  repMoves: { key: string; value: { repId: string; moves: RepMove[] } };
   cards: { key: string; value: SrsCard };
   reviews: { key: number; value: ReviewLogEntry; indexes: { byTs: number } };
   gaps: { key: string; value: Gap };
@@ -13,26 +14,35 @@ interface ChessDB extends DBSchema {
   kv: { key: string; value: unknown };
 }
 
-export const STORES = ['repertoires', 'moves', 'cards', 'reviews', 'gaps', 'games', 'cache', 'kv'] as const;
+export const STORES = ['repertoires', 'repMoves', 'cards', 'reviews', 'gaps', 'games', 'cache', 'kv'] as const;
 export type StoreName = (typeof STORES)[number];
 
 let dbp: Promise<IDBPDatabase<ChessDB>> | null = null;
 
 export function db(): Promise<IDBPDatabase<ChessDB>> {
   if (!dbp) {
-    dbp = openDB<ChessDB>('improveyourchess', 1, {
-      upgrade(d) {
-        d.createObjectStore('repertoires', { keyPath: 'id' });
-        const mv = d.createObjectStore('moves', { keyPath: 'key' });
-        mv.createIndex('byRep', 'repId');
-        mv.createIndex('byFen', 'fen');
-        d.createObjectStore('cards', { keyPath: 'key' });
-        const rv = d.createObjectStore('reviews', { keyPath: 'id', autoIncrement: true });
-        rv.createIndex('byTs', 'ts');
-        d.createObjectStore('gaps', { keyPath: 'key' });
-        d.createObjectStore('games', { keyPath: 'url' });
-        d.createObjectStore('cache', { keyPath: 'key' });
-        d.createObjectStore('kv');
+    dbp = openDB<ChessDB>('improveyourchess', 2, {
+      async upgrade(d, oldVersion, _newVersion, tx) {
+        if (oldVersion < 1) {
+          d.createObjectStore('repertoires', { keyPath: 'id' });
+          d.createObjectStore('cards', { keyPath: 'key' });
+          const rv = d.createObjectStore('reviews', { keyPath: 'id', autoIncrement: true });
+          rv.createIndex('byTs', 'ts');
+          d.createObjectStore('gaps', { keyPath: 'key' });
+          d.createObjectStore('games', { keyPath: 'url' });
+          d.createObjectStore('cache', { keyPath: 'key' });
+          d.createObjectStore('kv');
+        }
+        if (oldVersion < 2) {
+          const rm = d.createObjectStore('repMoves', { keyPath: 'repId' });
+          // v1 guardava um registo por lance: agrupa por repertório
+          const raw = d as unknown as IDBPDatabase;
+          if (raw.objectStoreNames.contains('moves')) {
+            const old = (await (tx as unknown as IDBPTransaction<unknown, string[], 'versionchange'>).objectStore('moves').getAll()) as RepMove[];
+            for (const [repId, moves] of groupByRep(old)) await rm.put({ repId, moves });
+            raw.deleteObjectStore('moves');
+          }
+        }
       },
     });
   }
@@ -51,4 +61,14 @@ export async function getSettings(): Promise<Settings> {
 
 export async function saveSettings(s: Settings) {
   await (await db()).put('kv', s, 'settings');
+}
+
+export function groupByRep(moves: RepMove[]): Map<string, RepMove[]> {
+  const m = new Map<string, RepMove[]>();
+  for (const x of moves) {
+    const a = m.get(x.repId);
+    if (a) a.push(x);
+    else m.set(x.repId, [x]);
+  }
+  return m;
 }

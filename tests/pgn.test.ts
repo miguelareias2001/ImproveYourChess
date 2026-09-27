@@ -103,3 +103,20 @@ describe('parsePgn', () => {
     expect(dt).toBeLessThan(3000);
   });
 });
+
+describe('regras (chessops)', () => {
+  it('roque em UCI standard, 0-0 tolerado, promoção', async () => {
+    const { applyMove, legalDests, isPromotion } = await import('../src/lib/fen');
+    const fen = 'r3k2r/8/8/8/8/8/8/R3K2R w KQkq -';
+    expect(applyMove(fen, 'O-O')).toMatchObject({ uci: 'e1g1', san: 'O-O' });
+    expect(applyMove(fen, '0-0-0')).toMatchObject({ uci: 'e1c1', san: 'O-O-O' });
+    expect(applyMove(fen, 'e1g1')?.san).toBe('O-O');
+    expect(applyMove(fen, 'e1h1')?.uci).toBe('e1g1'); // arrastar rei para a torre
+    expect(legalDests(fen).get('e1')).toContain('g1');
+    const p = '8/4P3/8/8/8/8/k7/4K3 w - -';
+    expect(isPromotion(p, 'e7', 'e8')).toBe(true);
+    expect(applyMove(p, 'e7e8n')?.san).toBe('e8=N');
+    expect(applyMove(p, 'e8=Q+')?.uci).toBe('e7e8q');
+    expect(applyMove(START, 'e5')).toBeNull();
+  });
+});
