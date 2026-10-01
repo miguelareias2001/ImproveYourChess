@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'preact/hooks';
 import { useApp } from '../app';
-import { importChessComGames, winRateByOpening } from '../lib/chesscom';
+import { lichessLookup, syncChessCom } from '../lib/autorep';
+import { winRateByOpening } from '../lib/chesscom';
 import { db } from '../lib/db';
 import { applyMove } from '../lib/fen';
-import { loadGraph } from '../lib/store';
 import type { ChessComGameRecord, Gap } from '../lib/types';
 
 export function ChessComView() {
   const { settings, setSettings, go, bump, dataVersion, toast } = useApp();
   const [user, setUser] = useState(settings.chesscomUsername);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
   const [games, setGames] = useState<ChessComGameRecord[]>([]);
   const [gaps, setGaps] = useState<Gap[]>([]);
 
@@ -23,20 +23,16 @@ export function ChessComView() {
 
   async function run() {
     if (!user.trim()) return;
-    setBusy(true);
+    setBusy('A importar…');
     try {
       await setSettings({ ...settings, chesscomUsername: user.trim() });
-      const graphs = { white: await loadGraph('white'), black: await loadGraph('black') };
-      const r = await importChessComGames(user, settings.chesscomMonths, graphs);
-      const noRep = !graphs.white.byFen.size && !graphs.black.byFen.size;
-      toast(noRep
-        ? `${r.fetched} partidas lidas, mas não tens repertório: o treino é feito sobre o repertório. Importa um PGN e volta a importar as partidas.`
-        : `${r.fetched} partidas lidas (${r.fresh} novas): ${r.deviations} desvios, ${r.gaps} lacunas.`);
+      const r = await syncChessCom(user, lichessLookup(settings), setBusy);
+      toast(`${r.fetched} partidas lidas (${r.fresh} novas): ${r.repertoires} aberturas no repertório, ${r.deviations} desvios, ${r.gaps} lacunas.`);
       bump();
     } catch (e) {
       toast(`Erro: ${(e as Error).message}`);
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
@@ -53,12 +49,8 @@ export function ChessComView() {
       <h1>Partidas (Chess.com)</h1>
       <div class="card">
         <input placeholder="username do Chess.com" value={user} onInput={(e) => setUser((e.target as HTMLInputElement).value)} />
-        <div class="row">
-          <label>Meses:</label>
-          <input type="number" min={1} max={12} value={settings.chesscomMonths} onChange={(e) => setSettings({ ...settings, chesscomMonths: Math.max(1, Number((e.target as HTMLInputElement).value) || 1) })} />
-          <button class="primary" onClick={run} disabled={busy || !navigator.onLine}>{busy ? 'A importar…' : 'Importar partidas'}</button>
-        </div>
-        <p class="muted small">Os desvios passam para o topo da fila de treino. As lacunas são posições para completar no Construir.</p>
+        <button class="primary" onClick={run} disabled={!!busy || !navigator.onLine}>{busy ?? 'Importar todas as partidas'}</button>
+        <p class="muted small">Monta um repertório por cada abertura que jogas (com o melhor lance da cloud eval do Lichess nas tuas posições e os lances mais jogados pelos teus adversários). A primeira vez pode demorar alguns minutos. Desvios dos últimos 30 dias passam para o topo da fila de treino; as lacunas são posições para completar no Construir.</p>
       </div>
 
       <div class="card">

@@ -21,6 +21,8 @@ export interface ApiGame {
 const DRAWS = new Set(['agreed', 'repetition', 'stalemate', 'insufficient', '50move', 'timevsinsufficient']);
 
 const HOUR = 3600_000;
+/** Só desvios recentes dão prioridade no treino: o histórico todo passaria tudo à frente do limite diário. */
+const PRIORITY_WINDOW = 30 * 24 * HOUR;
 /** Meios-lances da abertura cujos lances do adversário ficam registados. */
 const OPP_PLIES = 40;
 
@@ -40,13 +42,12 @@ async function getJson<T>(url: string): Promise<T> {
 
 const slim = (g: ApiGame): ApiGame => ({ url: g.url, pgn: g.pgn, end_time: g.end_time, rules: g.rules, eco: g.eco, time_class: g.time_class, white: { username: g.white.username, result: g.white.result }, black: { username: g.black.username, result: g.black.result } });
 
-/** Partidas dos últimos `months` arquivos mensais (RF-20). API pública; pedidos em série e em cache (RNF-08). */
-export async function fetchRecentGames(username: string, months: number): Promise<ApiGame[]> {
+/** Todas as partidas (arquivos mensais) — RF-20. API pública; pedidos em série e em cache (RNF-08). */
+export async function fetchAllGames(username: string): Promise<ApiGame[]> {
   const u = encodeURIComponent(username.trim().toLowerCase());
   const list = await cachedFetch(`cc|archives|${u}`, HOUR, () => getJson<{ archives: string[] }>(`https://api.chess.com/pub/player/${u}/games/archives`));
-  const recent = (list?.archives ?? []).slice(-Math.max(1, months));
   const out: ApiGame[] = [];
-  for (const a of recent) {
+  for (const a of list?.archives ?? []) {
     const month = await cachedFetch(`cc|${a}`, archiveTtl(a), async () => ({ games: (await getJson<{ games: ApiGame[] }>(a)).games.map(slim) }));
     out.push(...(month?.games ?? []));
   }
@@ -131,12 +132,11 @@ export interface ChessComImportSummary {
 }
 
 /**
- * Importa e analisa partidas (RF-20..23) e grava o resultado:
- * desvios → prioridade nos cartões da posição (RF-22); lacunas → lista a preencher (RF-23).
+ * Analisa partidas (RF-20..23) e grava o resultado:
+ * desvios recentes → prioridade nos cartões da posição (RF-22); lacunas → lista a preencher (RF-23).
  * Um desvio ou lacuna já contado numa importação anterior não volta a contar.
  */
-export async function importChessComGames(username: string, months: number, graphs: Record<Color, RepGraph>): Promise<ChessComImportSummary> {
-  const api = await fetchRecentGames(username, months);
+export async function importChessComGames(username: string, api: ApiGame[], graphs: Record<Color, RepGraph>, now = Date.now()): Promise<ChessComImportSummary> {
   const d = await db();
   const sum: ChessComImportSummary = { fetched: api.length, fresh: 0, deviations: 0, gaps: 0 };
   for (const g of api) {
@@ -150,7 +150,7 @@ export async function importChessComGames(username: string, months: number, grap
     const same = (a?: { fen: string; played: string }, b?: { fen: string; played: string }) => a?.fen === b?.fen && a?.played === b?.played;
     if (rec.deviation && !same(rec.deviation, prev?.deviation)) {
       sum.deviations++;
-      for (const e of graphs[rec.color].myEdges(rec.deviation.fen)) {
+      if (now - rec.endTime < PRIORITY_WINDOW) for (const e of graphs[rec.color].myEdges(rec.deviation.fen)) {
         const c = await d.get('cards', cardKey(e.fen, e.uci));
         if (c) await d.put('cards', { ...c, priority: c.priority + 1 });
       }

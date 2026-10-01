@@ -51,3 +51,11 @@ export async function loadSummary(newPerDay: number): Promise<DrillSummary> {
   const [white, black, cards, nt] = await Promise.all([loadGraph('white'), loadGraph('black'), allCards(), newIntroducedToday()]);
   return summarize({ white, black }, cards, newPerDay - nt);
 }
+
+/** Domínio de um ramo: cartões já em revisão (aprendidos) sobre os cartões ativos abaixo de `rootFen`. */
+export function branchProgress(graph: RepGraph, cards: Map<string, SrsCard>, rootFen?: string): { learned: number; total: number } {
+  const keys = activeCardKeys(graph, rootFen);
+  let learned = 0;
+  for (const k of keys) if (cards.get(k)?.card.state === State.Review) learned++;
+  return { learned, total: keys.size };
+}

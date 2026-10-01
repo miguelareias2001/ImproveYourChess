@@ -104,7 +104,7 @@ function cleanComment(raw: string): { text: string; weight?: number } {
   return { text, weight: wm ? Number(wm[1]) : undefined };
 }
 
-function lineLabel(prev: string, ply0: number, ply: number, san: string): string {
+export function lineLabel(prev: string, ply0: number, ply: number, san: string): string {
   // ply0: meio-lance da raiz (0 se começa nas brancas); ply: índice deste lance
   const abs = ply0 + ply; // 1-based absoluto
   const moveNo = Math.ceil(abs / 2);

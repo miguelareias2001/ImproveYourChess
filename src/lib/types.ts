@@ -5,11 +5,19 @@ export interface Repertoire {
   id: string;
   name: string;
   color: Color;
-  source: 'pgn' | 'built';
+  source: 'pgn' | 'built' | 'auto'; // auto: montado a partir das partidas do Chess.com
   pgn?: string; // texto original (para referência/reimportação)
   rootFen: string;
   createdAt: number;
   updatedAt: number;
+  variants?: Variant[];
+}
+
+/** Variante com nome (Opening Explorer) dentro de um repertório: treina-se o ramo a partir de `fen`. */
+export interface Variant {
+  fen: string;
+  name: string;
+  line: string;
 }
 
 /** Aresta do repertório: um lance numa posição, pertencente a um repertório. */
@@ -73,6 +81,7 @@ export interface ExplorerData {
   draws: number;
   black: number;
   moves: ExplorerMove[];
+  opening?: { eco: string; name: string } | null;
 }
 
 export interface CloudPv {
@@ -118,7 +127,6 @@ export interface Settings {
   punishMinShare: number; // fração (0.05 = 5%)
   lichessToken: string;
   chesscomUsername: string;
-  chesscomMonths: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -135,5 +143,4 @@ export const DEFAULT_SETTINGS: Settings = {
   punishMinShare: 0.05,
   lichessToken: '',
   chesscomUsername: '',
-  chesscomMonths: 2,
 };

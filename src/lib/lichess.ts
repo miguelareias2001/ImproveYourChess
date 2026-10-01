@@ -41,6 +41,7 @@ export function explorer(fen: string, s: Settings, opts: { offlineOnly?: boolean
       draws: j.draws,
       black: j.black,
       moves: j.moves.map((m) => ({ uci: m.uci, san: m.san, white: m.white, draws: m.draws, black: m.black })),
+      opening: j.opening ?? null,
     };
   }, opts);
 }

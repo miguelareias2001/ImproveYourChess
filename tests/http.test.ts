@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cachedFetch, queuedJson, RateLimitedError, RequestQueue } from '../src/lib/http';
-import { archiveTtl, fetchRecentGames } from '../src/lib/chesscom';
+import { archiveTtl, fetchAllGames } from '../src/lib/chesscom';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -76,8 +76,8 @@ describe('cache local (RNF-08)', () => {
         : { games: [{ url: 'g1', pgn: '1. e4 *', end_time: 1, rules: 'chess', white: { username: 'eu', result: 'win', rating: 1 }, black: { username: 'o', result: 'resigned' }, accuracies: {} }] };
       return new Response(JSON.stringify(body), { status: 200 });
     }));
-    expect(await fetchRecentGames('Eu', 1)).toHaveLength(1);
-    expect(await fetchRecentGames('Eu', 1)).toHaveLength(1);
+    expect(await fetchAllGames('Eu')).toHaveLength(1);
+    expect(await fetchAllGames('Eu')).toHaveLength(1);
     expect(calls).toHaveLength(2); // lista de arquivos (1h) + mês antigo, ambos em cache na 2.ª vez
   });
 });

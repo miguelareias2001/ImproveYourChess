@@ -3,7 +3,8 @@ import { useApp } from '../app';
 import { db } from '../lib/db';
 import type { Color } from '../lib/fen';
 import { exportPgn, type Conflict } from '../lib/repertoire';
-import { createBuiltRepertoire, deleteRepertoire, getRepMoves, importPgn, listRepertoires, type ImportResult } from '../lib/store';
+import { branchProgress } from '../lib/stats';
+import { allCards, createBuiltRepertoire, deleteRepertoire, getRepMoves, importPgn, listRepertoires, loadGraph, type ImportResult } from '../lib/store';
 import type { Repertoire } from '../lib/types';
 import { START } from '../lib/fen';
 
@@ -19,6 +20,15 @@ function download(name: string, text: string, type = 'application/x-chess-pgn') 
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+const SOURCE = { pgn: 'PGN', built: 'construído', auto: 'das tuas partidas' };
+
+type Progress = { learned: number; total: number };
+
+function Bar({ p }: { p: Progress }) {
+  const pct = p.total ? Math.round((p.learned / p.total) * 100) : 0;
+  return <span class="small muted">{pct}% dominado ({p.learned}/{p.total})</span>;
 }
 
 function ConflictList({ conflicts, reps }: { conflicts: Conflict[]; reps: Map<string, string> }) {
@@ -42,6 +52,7 @@ export function RepertoireView() {
   const { go, bump, dataVersion, toast } = useApp();
   const [reps, setReps] = useState<Repertoire[]>([]);
   const [counts, setCounts] = useState<Record<string, number>>({});
+  const [progress, setProgress] = useState<Record<string, Progress>>({}); // repId e `${repId}|${fen}` das variantes
   const [color, setColor] = useState<Color>('white');
   const [name, setName] = useState('');
   const [paste, setPaste] = useState('');
@@ -53,9 +64,17 @@ export function RepertoireView() {
       const rs = await listRepertoires();
       const d = await db();
       const c: Record<string, number> = {};
-      for (const r of rs) c[r.id] = (await d.get('repMoves', r.id))?.moves.length ?? 0;
+      const cards = new Map((await allCards()).map((x) => [x.key, x]));
+      const p: Record<string, Progress> = {};
+      for (const r of rs) {
+        c[r.id] = (await d.get('repMoves', r.id))?.moves.length ?? 0;
+        const g = await loadGraph(r.color, r.id);
+        p[r.id] = branchProgress(g, cards);
+        for (const v of r.variants ?? []) p[`${r.id}|${v.fen}`] = branchProgress(g, cards, v.fen);
+      }
       setReps(rs);
       setCounts(c);
+      setProgress(p);
     })();
   }, [dataVersion]);
 
@@ -102,21 +121,38 @@ export function RepertoireView() {
         <div class="card rep" key={r.id}>
           <div class="rep-head">
             <b>{r.color === 'white' ? '⚪' : '⚫'} {r.name}</b>
-            <span class="muted">{counts[r.id] ?? 0} lances · {r.source === 'pgn' ? 'PGN' : 'construído'}</span>
+            <span class="muted">{counts[r.id] ?? 0} lances · {SOURCE[r.source]}</span>
           </div>
+          {progress[r.id] && <Bar p={progress[r.id]} />}
           <div class="row-btns">
             <button onClick={() => go({ tab: 'build', builder: { repId: r.id, fen: r.rootFen } })}>Explorar/editar</button>
             <button onClick={() => go({ tab: 'drill', drill: { repId: r.id } })}>Treinar</button>
             <button onClick={() => exportRep(r)}>Exportar PGN</button>
-            <label class="btn">
+            {r.source !== 'auto' && <label class="btn">
               Reimportar
               <input type="file" accept=".pgn,text/plain" hidden onChange={async (e) => {
                 const files = await readFiles((e.target as HTMLInputElement).files);
                 if (files[0]) doImport([{ name: r.name, text: files[0].text }], r.id);
               }} />
-            </label>
+            </label>}
             <button class="danger" onClick={async () => { if (confirm(`Apagar "${r.name}"? O histórico de treino fica guardado.`)) { await deleteRepertoire(r.id); bump(); } }}>Apagar</button>
           </div>
+          {!!r.variants?.length && (
+            <details>
+              <summary>Variantes ({r.variants.length})</summary>
+              <ul class="list">
+                {r.variants.map((v) => (
+                  <li key={v.fen}>
+                    <b>{v.name}</b> <code>{v.line}</code>
+                    <div class="small">
+                      {progress[`${r.id}|${v.fen}`] && <Bar p={progress[`${r.id}|${v.fen}`]} />} ·{' '}
+                      <button class="link" onClick={() => go({ tab: 'drill', drill: { repId: r.id, rootFen: v.fen, label: v.name } })}>Treinar</button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
         </div>
       ))}
 

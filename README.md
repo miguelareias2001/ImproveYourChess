@@ -32,12 +32,24 @@ O workflow `.github/workflows/ci.yml` corre os testes e o build em cada push.
 | `src/lib/session.ts` | Sessão de drill sem UI: fila, respostas, FSRS, aviso de erros do adversário |
 | `src/lib/analysis.ts` / `stats.ts` | Análise de candidatos; contadores e piores posições |
 | `src/lib/http.ts` | Fila de pedidos por serviço (1 de cada vez, intervalo mínimo, pausa em 429) + cache |
+| `src/lib/autorep.ts` | Repertórios automáticos a partir de todas as partidas do Chess.com (melhor lance da cloud eval, adversário pelas tuas partidas/Explorer, variantes com nome do Explorer) |
 | `src/lib/candidates.ts` | Junta Explorer + cloud eval, lance prático, erros comuns |
 | `src/lib/lichess.ts` / `chesscom.ts` | APIs públicas + cache em IndexedDB |
 | `src/lib/store.ts` / `db.ts` / `backup.ts` | IndexedDB, importação/reimportação, backup JSON |
 | `src/views/*` | Treino, Repertório, Construir, Partidas, Stats, Definições |
 
 Bibliotecas: `chessops` (regras, GPL-3.0), `chessground` (tabuleiro, GPL-3.0) — ambas do Lichess; `ts-fsrs`, `idb`, `preact`, `vite-plugin-pwa`.
+
+## Repertórios automáticos (Partidas → Importar todas as partidas)
+
+- Descarrega todas as partidas do Chess.com e monta, por cor, uma árvore: nas tuas posições o **melhor lance** da cloud eval
+  do Lichess (sem eval: o mais jogado no Explorer); nas do adversário, os lances que os teus adversários jogaram
+  (fora das tuas partidas, o Explorer).
+- Uma posição entra se for esperada em ≥ 3 partidas (ou 1% das partidas dessa cor); até 20 meios-lances.
+  Cada abertura (posição após 2 meios-lances) com ≥ 5% das partidas vira um repertório com o nome do Explorer.
+- Variantes = nomes de abertura do Explorer dentro do repertório; cada uma mostra a % dominada (cartões em revisão)
+  e tem botão **Treinar** só desse ramo. Reimportar reconstrói os repertórios e mantém o histórico dos cartões.
+- Precisa do token do Lichess nas Definições. A primeira montagem faz centenas de pedidos (minutos); depois fica em cache.
 
 ## Como funciona o treino
 
@@ -67,7 +79,7 @@ Bibliotecas: `chessops` (regras, GPL-3.0), `chessground` (tabuleiro, GPL-3.0) �
 | RNF-01..05 | ✅ |
 | RNF-06 | ✅ ~2000 posições: importar ≈ 170 ms (desktop) / ≈ 600 ms (CPU 4× mais lento, telemóvel médio); o ecrã de importação mostra o tempo medido |
 | RNF-07 | ✅ toda a lógica em `src/lib` (sem Preact); ecrãs só apresentam. 42 testes |
-| RNF-08 | ✅ Lichess: 1 pedido de cada vez, ≥250 ms entre pedidos, pausa de 60 s após 429; cache 30 dias. Chess.com: pedidos em série, meses passados em cache permanente, mês atual 10 min |
+| RNF-08 | ✅ Lichess: 1 pedido de cada vez, ≥250 ms entre pedidos, pausa de 60 s após 429; cache 30 dias. Chess.com: pedidos em série, todos os meses, passados em cache permanente, mês atual 10 min |
 
 ### Limitações conhecidas
 

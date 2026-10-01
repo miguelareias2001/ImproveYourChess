@@ -58,28 +58,37 @@ export async function importPgn(opts: { text: string; name: string; color: Color
   for (const r of otherReps) otherMoves.push(...(await getRepMoves(r.id)));
   const conflicts = findConflicts([...moves, ...otherMoves]).filter((c) => c.moves.some((m) => m.repIds.includes(id)));
 
-  const tx = d.transaction(['repertoires', 'repMoves', 'cards'], 'readwrite');
+  const { newCards, keptCards: kept, removedMoves: removed } = await saveRepertoire(rep, moves);
+  const positions = new RepGraph(opts.color, moves, [rootFen]).size;
+  const ms = performance.now() - t0;
+  return { repertoire: rep, moves: moves.length, positions, newCards, keptCards: kept, removedMoves: removed, conflicts, errors, ms: Math.round(ms), parseMs: Math.round(parseMs) };
+}
+
+/**
+ * Grava um repertório e os seus lances; cria cartões para lances próprios ainda sem cartão.
+ * Os cartões existentes (mesma FEN e lance) mantêm o histórico.
+ */
+export async function saveRepertoire(rep: Repertoire, moves: RepMove[]): Promise<{ newCards: number; keptCards: number; removedMoves: number }> {
+  const tx = (await db()).transaction(['repertoires', 'repMoves', 'cards'], 'readwrite');
   const newKeys = new Set(moves.map((m) => m.key));
-  const prev = opts.replaceId ? (await tx.objectStore('repMoves').get(id))?.moves ?? [] : [];
-  const removed = prev.filter((m) => !newKeys.has(m.key)).length;
+  const prev = (await tx.objectStore('repMoves').get(rep.id))?.moves ?? [];
+  const removedMoves = prev.filter((m) => !newKeys.has(m.key)).length;
   const cstore = tx.objectStore('cards');
   const have = new Set((await cstore.getAllKeys()) as string[]);
-  const pending: Promise<unknown>[] = [tx.objectStore('repertoires').put(rep), tx.objectStore('repMoves').put({ repId: id, moves })];
+  const pending: Promise<unknown>[] = [tx.objectStore('repertoires').put(rep), tx.objectStore('repMoves').put({ repId: rep.id, moves })];
   let newCards = 0;
-  let kept = 0;
+  let keptCards = 0;
   for (const m of moves) {
     if (!m.mine) continue;
     const k = cardKey(m.fen, m.uci);
-    if (have.has(k)) { kept++; continue; }
+    if (have.has(k)) { keptCards++; continue; }
     have.add(k);
     pending.push(cstore.put(newSrsCard(m.fen, m.uci)));
     newCards++;
   }
   await Promise.all(pending);
   await tx.done;
-  const positions = new RepGraph(opts.color, moves, [rootFen]).size;
-  const ms = performance.now() - t0;
-  return { repertoire: rep, moves: moves.length, positions, newCards, keptCards: kept, removedMoves: removed, conflicts, errors, ms: Math.round(ms), parseMs: Math.round(parseMs) };
+  return { newCards, keptCards, removedMoves };
 }
 
 export async function listRepertoires(): Promise<Repertoire[]> {
