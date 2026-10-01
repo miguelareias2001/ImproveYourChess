@@ -49,7 +49,8 @@ Bibliotecas: `chessops` (regras, GPL-3.0), `chessground` (tabuleiro, GPL-3.0) �
 - Lance novo: mostrado com seta; joga-o. Erro: mostra o correto, obriga a jogá-lo, cartão → *Again*.
 - Cartões em aprendizagem que vencem nos próximos 20 min voltam na mesma sessão.
 - Lance do adversário anotado com `?` ou `??` no PGN: o treino avisa "é um erro — pune-o!" e o Construir marca-o a vermelho.
-- Lances do adversário: peso = frequência no Explorer (cache offline) ou, sem dados, peso do PGN
+- Lances do adversário: peso = quantas vezes os teus adversários os jogaram nas partidas importadas do Chess.com;
+  sem partidas nessa posição, frequência no Explorer (cache offline); sem dados, peso do PGN
   (`{[%w 30]}` no comentário; por omissão linha principal 3, variantes 1).
 
 ## Estado dos requisitos
@@ -65,7 +66,7 @@ Bibliotecas: `chessops` (regras, GPL-3.0), `chessground` (tabuleiro, GPL-3.0) �
 | RF-45 (C) | ❌ Stockfish WASM não implementado |
 | RNF-01..05 | ✅ |
 | RNF-06 | ✅ ~2000 posições: importar ≈ 170 ms (desktop) / ≈ 600 ms (CPU 4× mais lento, telemóvel médio); o ecrã de importação mostra o tempo medido |
-| RNF-07 | ✅ toda a lógica em `src/lib` (sem Preact); ecrãs só apresentam. 40 testes |
+| RNF-07 | ✅ toda a lógica em `src/lib` (sem Preact); ecrãs só apresentam. 42 testes |
 | RNF-08 | ✅ Lichess: 1 pedido de cada vez, ≥250 ms entre pedidos, pausa de 60 s após 429; cache 30 dias. Chess.com: pedidos em série, meses passados em cache permanente, mês atual 10 min |
 
 ### Limitações conhecidas

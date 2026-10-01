@@ -143,7 +143,22 @@ describe('Chess.com → fila de treino', () => {
     expect(nf3.priority).toBe(1);
     expect((await (await db()).getAll('gaps')).map((g) => g.san)).toEqual(['d5']);
     const again = await importChessComGames('eu', 1, graphs);
-    expect(again.fresh).toBe(0);
+    expect(again).toMatchObject({ fresh: 0, deviations: 0, gaps: 0 });
+    expect((await allCards()).find((c) => c.key === nf3.key)!.priority).toBe(1);
+  });
+
+  it('partidas importadas antes do repertório contam quando se reimporta', async () => {
+    const pgn = '1. d4 d5 2. Bf4 *';
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith('/archives')
+      ? { archives: ['https://api.chess.com/pub/player/eu2/games/2021/01'] }
+      : { games: [{ url: 'h1', pgn, end_time: 1, rules: 'chess', white: { username: 'Eu2', result: 'win' }, black: { username: 'o', result: 'resigned' } }] }), { status: 200 })));
+    const empty = { white: await loadGraph('white', 'none'), black: await loadGraph('black', 'none') };
+    expect(await importChessComGames('eu2', 1, empty)).toMatchObject({ fresh: 1, deviations: 0 });
+    await importPgn({ text: '1. d4 d5 2. c4 *', name: 'QG2', color: 'white' });
+    const graphs = { white: await loadGraph('white'), black: await loadGraph('black') };
+    expect(await importChessComGames('eu2', 1, graphs)).toMatchObject({ fresh: 0, deviations: 1 });
+    const afterD5 = applyMove(applyMove(START, 'd4')!.toFen, 'd5')!.toFen;
+    expect((await allCards()).find((c) => c.key === cardKey(afterD5, 'c2c4'))!.priority).toBe(1);
   });
 });
 

@@ -3,7 +3,7 @@ import { parsePgn } from '../src/lib/pgn';
 import { gamesToMoves, RepGraph } from '../src/lib/repertoire';
 import { makeLine, nextStep, advance, weightedPick } from '../src/lib/drill';
 import { mergeCandidates, pickPractical, markPunishable } from '../src/lib/candidates';
-import { analyzeGame, type ApiGame } from '../src/lib/chesscom';
+import { analyzeGame, opponentMoveCounts, type ApiGame } from '../src/lib/chesscom';
 import { buildQueue, gradeCard, newSrsCard, isNew } from '../src/lib/srs';
 import { START, applyMove } from '../src/lib/fen';
 
@@ -126,6 +126,15 @@ describe('chess.com', () => {
     expect(r.deviation).toBeUndefined();
     expect(r.gap).toBeUndefined();
     expect(r.lastBookLine).toBe('1. e4 e5 2. Nf3');
+  });
+
+  it('conta os lances dos teus adversários por posição', () => {
+    const recs = ['1. e4 e5 2. Nf3 Nc6 *', '1. e4 e5 2. Nf3 Nc6 *', '1. e4 c5 *'].map((p) => analyzeGame(game(p), 'me', graphs)!);
+    recs.push(analyzeGame(game('1. e4 e5 *', 'Opp', 'Me'), 'me', graphs)!); // eu de pretas: 1.e4 é do adversário
+    const counts = opponentMoveCounts(recs);
+    const afterE4 = applyMove(START, 'e4')!.toFen;
+    expect(Object.fromEntries(counts.get(afterE4)!)).toEqual({ e7e5: 2, c7c5: 1 });
+    expect(Object.fromEntries(counts.get(START)!)).toEqual({ e2e4: 1 });
   });
 });
 

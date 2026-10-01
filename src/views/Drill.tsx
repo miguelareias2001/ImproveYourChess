@@ -2,10 +2,13 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { useApp, type DrillScope } from '../app';
 import { Board, type Arrow } from '../components/Board';
 import type { Color } from '../lib/fen';
+import { opponentMoveCounts } from '../lib/chesscom';
+import { db } from '../lib/db';
 import { explorer } from '../lib/lichess';
 import { DrillSession } from '../lib/session';
 import { loadSummary, type DrillSummary } from '../lib/stats';
 import { allCards, listRepertoires, loadGraph, logReview, newIntroducedToday, putCard } from '../lib/store';
+import type { Edge } from '../lib/repertoire';
 import type { Repertoire } from '../lib/types';
 
 interface View {
@@ -41,6 +44,7 @@ export function DrillView() {
   const [summary, setSummary] = useState<DrillSummary | null>(null);
   const sess = useRef<DrillSession | null>(null);
   const run = useRef({ id: 0, running: false });
+  const oppCounts = useRef(new Map<string, Map<string, number>>());
   const [v, setV] = useState<View>({ phase: 'setup', fen: '', orientation: 'white', interactive: false, arrows: [], comment: '', line: '', feedback: null, nonce: 0, counts: { due: 0, fresh: 0, done: 0, correct: 0 } });
   const vRef = useRef(v);
   vRef.current = v;
@@ -60,7 +64,8 @@ export function DrillView() {
 
   async function start() {
     const colors: Color[] = scope.repId ? [reps.find((r) => r.id === scope.repId)!.color] : scope.color ? [scope.color] : ['white', 'black'];
-    const [white, black, cards, newToday] = await Promise.all([loadGraph('white', scope.repId), loadGraph('black', scope.repId), allCards(), newIntroducedToday()]);
+    const [white, black, cards, newToday, games] = await Promise.all([loadGraph('white', scope.repId), loadGraph('black', scope.repId), allCards(), newIntroducedToday(), db().then((d) => d.getAll('games'))]);
+    oppCounts.current = opponentMoveCounts(games);
     sess.current = new DrillSession(
       {
         graphs: { white, black },
@@ -97,8 +102,11 @@ export function DrillView() {
     loop(run.current.id);
   }
 
-  async function opponentGames(fen: string): Promise<Map<string, number> | undefined> {
+  /** Lances dos teus adversários no Chess.com; sem partidas nesta posição, Explorer do Lichess. */
+  async function opponentGames(fen: string, options: Edge[]): Promise<Map<string, number> | undefined> {
     if (settings.opponentWeighting !== 'explorer') return undefined;
+    const own = oppCounts.current.get(fen);
+    if (own && options.some((o) => own.has(o.uci))) return own;
     try {
       const ex = await explorer(fen, settings, { timeoutMs: 1500 });
       return ex ? new Map(ex.moves.map((m) => [m.uci, m.white + m.draws + m.black])) : undefined;
@@ -131,7 +139,7 @@ export function DrillView() {
         });
         return; // espera pelo utilizador
       }
-      const edge = step.type === 'auto' ? step.edge : s.pickOpponent(step.options, step.options.length > 1 ? await opponentGames(s.fen) : undefined);
+      const edge = step.type === 'auto' ? step.edge : s.pickOpponent(step.options, step.options.length > 1 ? await opponentGames(s.fen, step.options) : undefined);
       await sleep(settings.autoplayDelayMs);
       if (!alive()) return;
       s.play(edge);

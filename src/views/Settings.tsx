@@ -53,7 +53,7 @@ export function SettingsView() {
         <label class="field">
           <span>Escolha dos lances do adversário</span>
           <select value={s.opponentWeighting} onChange={(e) => set({ opponentWeighting: (e.target as HTMLSelectElement).value as Settings['opponentWeighting'] })}>
-            <option value="explorer">Frequência real (Explorer, com cache offline)</option>
+            <option value="explorer">As tuas partidas do Chess.com, senão Explorer (cache offline)</option>
             <option value="pgn">Pesos do PGN</option>
           </select>
         </label>

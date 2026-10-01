@@ -101,6 +101,7 @@ export interface ChessComGameRecord {
   deviation?: { fen: string; played: string; expected: string[]; line: string };
   gap?: { fen: string; played: string; line: string };
   lastBookLine: string;
+  oppMoves?: string[]; // `${fen}|${uci}` dos lances do adversário na abertura (peso no treino)
 }
 
 export interface Settings {

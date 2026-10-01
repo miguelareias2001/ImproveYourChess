@@ -21,6 +21,8 @@ export interface ApiGame {
 const DRAWS = new Set(['agreed', 'repetition', 'stalemate', 'insufficient', '50move', 'timevsinsufficient']);
 
 const HOUR = 3600_000;
+/** Meios-lances da abertura cujos lances do adversário ficam registados. */
+const OPP_PLIES = 40;
 
 /** Arquivos de meses passados não mudam: cache permanente. O mês corrente: 10 minutos. */
 export function archiveTtl(archiveUrl: string, now = new Date()): number {
@@ -73,10 +75,11 @@ export function analyzeGame(g: ApiGame, username: string, graphs: Record<Color, 
   if (!pg || pg.rootFen !== START) return null;
   const mine = color === 'white' ? g.white : g.black;
   const result: ChessComGameRecord['result'] = mine.result === 'win' ? 'win' : DRAWS.has(mine.result) ? 'draw' : 'loss';
-  const rec: ChessComGameRecord = { url: g.url, endTime: g.end_time * 1000, color, result, opening: openingName(g, pg.headers), lastBookLine: '' };
+  const main = pg.moves.filter((m) => m.main);
+  const oppMoves = main.slice(0, OPP_PLIES).filter((m) => turnOf(m.fen) !== color).map((m) => `${m.fen}|${m.uci}`);
+  const rec: ChessComGameRecord = { url: g.url, endTime: g.end_time * 1000, color, result, opening: openingName(g, pg.headers), lastBookLine: '', oppMoves };
   const graph = graphs[color];
-  for (const m of pg.moves) {
-    if (!m.main) continue;
+  for (const m of main) {
     const edges = graph.edges(m.fen);
     if (!edges.length) break; // fim do repertório: nada a apontar
     const hit = edges.find((e) => e.uci === m.uci);
@@ -89,6 +92,20 @@ export function analyzeGame(g: ApiGame, username: string, graphs: Record<Color, 
     break;
   }
   return rec;
+}
+
+/** Quantas vezes os teus adversários jogaram cada lance, por posição: FEN → (UCI → n). */
+export function opponentMoveCounts(games: ChessComGameRecord[]): Map<string, Map<string, number>> {
+  const out = new Map<string, Map<string, number>>();
+  for (const g of games) for (const k of g.oppMoves ?? []) {
+    const i = k.lastIndexOf('|');
+    const fen = k.slice(0, i);
+    const uci = k.slice(i + 1);
+    let m = out.get(fen);
+    if (!m) out.set(fen, (m = new Map()));
+    m.set(uci, (m.get(uci) ?? 0) + 1);
+  }
+  return out;
 }
 
 /** Taxa de vitória por abertura (RF-24). */
@@ -116,7 +133,7 @@ export interface ChessComImportSummary {
 /**
  * Importa e analisa partidas (RF-20..23) e grava o resultado:
  * desvios → prioridade nos cartões da posição (RF-22); lacunas → lista a preencher (RF-23).
- * Partidas já vistas não voltam a contar.
+ * Um desvio ou lacuna já contado numa importação anterior não volta a contar.
  */
 export async function importChessComGames(username: string, months: number, graphs: Record<Color, RepGraph>): Promise<ChessComImportSummary> {
   const api = await fetchRecentGames(username, months);
@@ -125,18 +142,20 @@ export async function importChessComGames(username: string, months: number, grap
   for (const g of api) {
     const rec = analyzeGame(g, username, graphs);
     if (!rec) continue;
-    const seen = await d.getKey('games', rec.url);
+    const prev = await d.get('games', rec.url);
     await d.put('games', rec);
-    if (seen !== undefined) continue;
-    sum.fresh++;
-    if (rec.deviation) {
+    if (!prev) sum.fresh++;
+    // Só conta o que esta análise encontra de novo: partidas importadas antes do repertório
+    // (ou antes de o repertório mudar) passam a contar quando se reimporta.
+    const same = (a?: { fen: string; played: string }, b?: { fen: string; played: string }) => a?.fen === b?.fen && a?.played === b?.played;
+    if (rec.deviation && !same(rec.deviation, prev?.deviation)) {
       sum.deviations++;
       for (const e of graphs[rec.color].myEdges(rec.deviation.fen)) {
         const c = await d.get('cards', cardKey(e.fen, e.uci));
         if (c) await d.put('cards', { ...c, priority: c.priority + 1 });
       }
     }
-    if (rec.gap) {
+    if (rec.gap && !same(rec.gap, prev?.gap)) {
       const m = applyMove(rec.gap.fen, rec.gap.played);
       if (!m) continue;
       sum.gaps++;

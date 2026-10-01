@@ -28,7 +28,10 @@ export function ChessComView() {
       await setSettings({ ...settings, chesscomUsername: user.trim() });
       const graphs = { white: await loadGraph('white'), black: await loadGraph('black') };
       const r = await importChessComGames(user, settings.chesscomMonths, graphs);
-      toast(`${r.fetched} partidas lidas (${r.fresh} novas): ${r.deviations} desvios, ${r.gaps} lacunas.`);
+      const noRep = !graphs.white.byFen.size && !graphs.black.byFen.size;
+      toast(noRep
+        ? `${r.fetched} partidas lidas, mas não tens repertório: o treino é feito sobre o repertório. Importa um PGN e volta a importar as partidas.`
+        : `${r.fetched} partidas lidas (${r.fresh} novas): ${r.deviations} desvios, ${r.gaps} lacunas.`);
       bump();
     } catch (e) {
       toast(`Erro: ${(e as Error).message}`);
