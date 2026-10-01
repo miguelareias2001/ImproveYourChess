@@ -121,14 +121,13 @@ export function DrillView() {
       if (step.type === 'quiz') {
         const q = s.quiz!;
         const sans = q.expected.map((x) => x.san).join(' ou ');
+        const blunder = q.opponentBlunder ? `⚠ ${q.opponentBlunder.san} é um erro — pune-o!` : '';
         patch({
           interactive: true,
           arrows: q.isNew ? q.expected.map((x) => ({ uci: x.uci, brush: 'green' as const })) : [],
           feedback: q.isNew
-            ? { kind: 'new', text: `Lance novo: ${sans} — joga-o.` }
-            : q.opponentBlunder
-              ? { kind: 'info', text: `⚠ ${q.opponentBlunder.san} é um erro — pune-o!` }
-              : { kind: 'info', text: 'A tua vez.' },
+            ? { kind: 'new', text: `${blunder} Lance novo: ${sans} — joga-o.`.trim() }
+            : { kind: 'info', text: blunder || 'A tua vez.' },
         });
         return; // espera pelo utilizador
       }
