@@ -5,9 +5,8 @@ import { winRateByOpening } from '../lib/chesscom';
 import { checkLichessToken } from '../lib/oauth';
 import { db } from '../lib/db';
 import { applyMove, turnOf } from '../lib/fen';
+import { resultsByColor, score } from '../lib/stats';
 import type { ChessComGameRecord, Gap } from '../lib/types';
-
-const score = (w: number, d: number, n: number) => (n ? (w + d / 2) / n : 0);
 
 export function GamesView() {
   const { settings, setSettings, go, bump, dataVersion, runJob, job, toast } = useApp();
@@ -47,11 +46,8 @@ export function GamesView() {
       h.last = Math.max(h.last, g.endTime);
       habits.set(k, h);
     }
-    const avg = { white: 0, black: 0 } as Record<'white' | 'black', number>;
-    for (const c of ['white', 'black'] as const) {
-      const gs = games.filter((g) => g.color === c);
-      avg[c] = score(gs.filter((g) => g.result === 'win').length, gs.filter((g) => g.result === 'draw').length, gs.length);
-    }
+    const byColor = resultsByColor(games);
+    const avg = { white: score(byColor.white), black: score(byColor.black) };
     return { habitList: [...habits.values()].sort((a, b) => b.n - a.n || b.last - a.last), rates: winRateByOpening(games).filter((r) => r.n >= 3), avg };
   }, [games]);
 
@@ -91,7 +87,7 @@ export function GamesView() {
               <thead><tr><th>Abertura</th><th>Jogos</th><th>Pontos</th><th>vs média</th></tr></thead>
               <tbody>
                 {rates.slice(0, 20).map((r) => {
-                  const s = score(r.w, r.d, r.n);
+                  const s = score(r);
                   const diff = Math.round((s - avg[r.color]) * 100);
                   return (
                     <tr key={r.color + r.opening}>

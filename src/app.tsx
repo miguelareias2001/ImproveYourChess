@@ -64,7 +64,8 @@ export const useApp = () => useContext(AppCtx);
 
 const TABS: { route: Route; label: string; icon: string }[] = [
   { route: { name: 'home' }, label: 'Aberturas', icon: '♞' },
-  { route: { name: 'games' }, label: 'Partidas', icon: '📈' },
+  { route: { name: 'games' }, label: 'Partidas', icon: '♟' },
+  { route: { name: 'stats' }, label: 'Estatísticas', icon: '📊' },
   { route: { name: 'profile' }, label: 'Perfil', icon: '👤' },
 ];
 

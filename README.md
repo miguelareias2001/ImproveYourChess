@@ -31,7 +31,7 @@ O workflow `.github/workflows/ci.yml` corre os testes e o build em cada push.
 | `src/lib/srs.ts` | FSRS (`ts-fsrs`), fila diária, limite de novos, prioridades |
 | `src/lib/drill.ts` | Motor de linhas: caminho até ao alvo, exploração ponderada |
 | `src/lib/session.ts` | Sessão de drill sem UI: fila, respostas, FSRS, aviso de erros do adversário |
-| `src/lib/analysis.ts` / `stats.ts` | Análise de candidatos; contadores e piores posições |
+| `src/lib/analysis.ts` / `stats.ts` | Análise de candidatos; estatísticas de treino e partidas (atividade, precisão, progresso, linhas, resultados, saídas da teoria, rating) |
 | `src/lib/http.ts` | Fila de pedidos por serviço (1 de cada vez, intervalo mínimo, pausa em 429) + cache |
 | `src/lib/autorep.ts` | Repertórios automáticos a partir de todas as partidas do Chess.com (melhor lance da cloud eval, adversário pelas tuas partidas/Explorer, variantes com nome do Explorer) |
 | `src/lib/candidates.ts` | Junta Explorer + cloud eval, lance prático, erros comuns |
@@ -42,7 +42,7 @@ O workflow `.github/workflows/ci.yml` corre os testes e o build em cada push.
 | `src/lib/catalog.ts` | Catálogo de 20 aberturas populares montadas com o Lichess; "Adotar o meu lance" |
 | `src/lib/overview.ts` | Resumo para o ecrã inicial: domínio, revisões, próxima lição, sequência de dias |
 | `src/lib/oauth.ts` | "Entrar com Lichess" (OAuth PKCE, sem permissões) para o Opening Explorer |
-| `src/views/*` | Configuração inicial, Aberturas (início), Abertura, Treino, Catálogo, Partidas, Perfil; Avançado: Explorador, PGN, Stats, Parâmetros |
+| `src/views/*` | Configuração inicial, Aberturas (início), Abertura, Treino, Catálogo, Partidas, Estatísticas, Perfil; Avançado: Explorador, PGN, Parâmetros |
 
 Bibliotecas: `chessops` (regras, GPL-3.0), `chessground` (tabuleiro, GPL-3.0) — ambas do Lichess; `ts-fsrs`, `idb`, `preact`, `vite-plugin-pwa`.
 
@@ -75,6 +75,9 @@ Bibliotecas: `chessops` (regras, GPL-3.0), `chessground` (tabuleiro, GPL-3.0) �
   Numa linha fixa, cartões em revisão que ainda não venceram só contam se errares.
 - **Lance diferente mas bom** (cloud eval a ≤ 15 cp): "Manter" (não conta como erro) ou "Adotar" (troca o lance no
   repertório; aberturas automáticas/do catálogo voltam a crescer a partir dele).
+- **Estatísticas** (separador): atividade de 90 dias e sequências, precisão por semana, progresso do repertório, linhas mais
+  fracas/fortes; das partidas, resultados por abertura e cor, onde sais da teoria (tu ou o adversário), treino × resultados e
+  rating por ritmo. Cada métrica tem uma frase de leitura e, quando aponta um problema, um botão para treinar essa linha.
 - **Erros habituais** (Chess.com): na lição, seta vermelha no lance que costumas jogar; em Partidas, lista com **Treinar**.
 - Lance do adversário anotado com `?`/`??`: "é um erro — pune-o!". Lances do adversário pesados pelas tuas partidas,
   senão Explorer, senão pesos do PGN (`{[%w 30]}`).

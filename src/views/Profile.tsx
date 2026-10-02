@@ -79,7 +79,6 @@ export function ProfileView() {
       <div class="card list">
         <div class="item" onClick={() => go({ name: 'builder' })}><div><b>Explorador de lances</b><div class="muted small">Ver e editar a árvore com dados do Lichess</div></div><span class="chev">›</span></div>
         <div class="item" onClick={() => go({ name: 'pgn' })}><div><b>Importar PGN</b><div class="muted small">Repertórios teus em PGN</div></div><span class="chev">›</span></div>
-        <div class="item" onClick={() => go({ name: 'stats' })}><div><b>Estatísticas detalhadas</b><div class="muted small">Cartões, posições com mais erros</div></div><span class="chev">›</span></div>
         <div class="item" onClick={() => go({ name: 'params' })}><div><b>Parâmetros</b><div class="muted small">Ratings do Explorer, FSRS…</div></div><span class="chev">›</span></div>
       </div>
       <p class="muted small center">Os teus dados ficam só neste dispositivo.</p>
