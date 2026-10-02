@@ -64,6 +64,19 @@ function lessonStages(repId: string, l: Lesson, replay: boolean): Stage[] {
 async function planStages(plan: TrainPlan, settings: Settings): Promise<Stage[]> {
   const cards = new Map((await allCards()).map((c) => [c.key, c]));
   const isLearned = (l: Lesson) => l.newKeys.every((k) => { const c = cards.get(k); return !!c && !isNew(c); });
+  if (plan.kind === 'review' && plan.rootFen) {
+    // posição escolhida por ti: treina já as linhas que passam por ela, venham ou não para revisão hoje
+    const fen = plan.rootFen;
+    const reps = (await (await db()).getAll('repertoires')).filter((r) => (!plan.repId || r.id === plan.repId) && (!plan.color || r.color === plan.color));
+    const found: Stage[] = [];
+    for (const rep of reps) {
+      const ls = buildLessons(await loadGraph(rep.color, rep.id), rep.rootFen, rep.variants).filter((l) => l.edges.some((e) => e.fen === fen));
+      // uma lição cortada em blocos repete a linha: fica só o bloco mais longo
+      const prefixOf = (a: Lesson, b: Lesson) => b.edges.length > a.edges.length && a.edges.every((e, i) => b.edges[i] === e);
+      for (const l of ls) if (!ls.some((m) => prefixOf(l, m))) found.push({ kind: 'recall', repId: rep.id, lesson: l, intro: { title: l.name, text: 'Joga de memória a linha que passa por esta posição.' } });
+    }
+    if (found.length) return found.slice(0, 3).map((s, i, a) => ({ ...s, intro: { ...s.intro!, title: `${plan.label || s.intro!.title} · ${i + 1}/${a.length}` } }));
+  }
   if (plan.kind === 'review') return [{ kind: 'review', colors: plan.color ? [plan.color] : COLORS, repId: plan.repId, rootFen: plan.rootFen }];
   if (plan.kind === 'practice') {
     const rep = await (await db()).get('repertoires', plan.repId);
