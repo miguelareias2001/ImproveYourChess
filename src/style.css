@@ -96,6 +96,7 @@ input[type='checkbox'] { width: auto; margin: 0; }
 .topbar h1 { flex: 1; font-size: 1.2rem; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .home-head { display: flex; justify-content: space-between; align-items: center; margin: 6px 0 4px; }
 button.icon.fs { display: grid; place-items: center; opacity: 0.8; }
+.fs-corner { position: absolute; top: calc(8px + env(safe-area-inset-top)); right: 8px; }
 .tabs button.fs .ico { margin: 2px 0; }
 .steps { margin: 12px 0 18px; padding-left: 20px; line-height: 1.9; }
 .brand { font-size: 1.35rem; font-weight: 800; letter-spacing: -0.02em; }
@@ -268,7 +269,7 @@ details summary { cursor: pointer; font-weight: 700; }
 .end-stats span { color: var(--muted); font-size: 13px; }
 
 /* primeira utilização */
-.onboard { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 24px 20px; }
+.onboard { position: relative; min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 24px 20px; }
 .ob-step { width: 100%; max-width: 420px; text-align: center; display: flex; flex-direction: column; gap: 10px; }
 .ob-step h1 { font-size: 1.8rem; font-weight: 900; }
 .ob-logo { font-size: 64px; width: 104px; height: 104px; margin: 0 auto 6px; display: grid; place-items: center; border-radius: 30px; background: var(--grad); color: #fff; box-shadow: 0 10px 30px rgba(239, 68, 68, 0.3); }

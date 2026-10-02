@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { useApp } from '../app';
+import { FullscreenButton } from '../components/FullscreenButton';
 import { lichessLookup, syncChessCom } from '../lib/autorep';
 import { checkLichessToken, startLichessLogin } from '../lib/oauth';
 
@@ -37,6 +38,7 @@ export function OnboardingView() {
 
   return (
     <div class="onboard">
+      <div class="fs-corner"><FullscreenButton /></div>
       {step === 'welcome' && (
         <div class="ob-step">
           <div class="ob-logo">♞</div>

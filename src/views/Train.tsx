@@ -348,6 +348,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
   if (ui.phase === 'empty') {
     return (
       <div class="page train-end">
+        <div class="fs-corner"><FullscreenButton /></div>
         <div class="end-emoji">✅</div>
         <h1>Nada para treinar agora</h1>
         <p class="muted">Estás em dia. Volta mais tarde ou aprende uma linha nova.</p>
@@ -362,6 +363,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
     const today = new Date().getDay();
     return (
       <div class="page train-end">
+        <div class="fs-corner"><FullscreenButton /></div>
         <div class="end-emoji">🔥</div>
         <h1>{end.streak.days} {end.streak.days === 1 ? 'dia seguido' : 'dias seguidos'}</h1>
         <div class="week">
