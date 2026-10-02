@@ -3,7 +3,7 @@ import { Chessground } from 'chessground';
 import type { Api } from 'chessground/api';
 import type { Key } from 'chessground/types';
 import type { DrawShape } from 'chessground/draw';
-import { fullFen, inCheck, isPromotion, legalDests, turnOf, type Color } from '../lib/fen';
+import { applyMove, fullFen, inCheck, isPromotion, legalDests, turnOf, type Color } from '../lib/fen';
 
 export interface Arrow {
   uci: string;
@@ -50,7 +50,8 @@ export function Board({ fen, orientation, interactive, onMove, lastMove, arrows,
               setPromo({ from: orig, to: dest });
               return;
             }
-            onMoveRef.current?.(orig + dest);
+            // Rei-para-torre e rei-duas-casas são o mesmo roque: entrega sempre o UCI standard (e1g1).
+            onMoveRef.current?.(applyMove(f, orig + dest)?.uci ?? orig + dest);
           },
         },
       },

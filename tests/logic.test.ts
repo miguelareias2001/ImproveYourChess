@@ -152,3 +152,12 @@ describe('learn ahead', () => {
     expect(buildQueue([c], now, 0, () => 0, 20 * 60e3).due).toHaveLength(1);
   });
 });
+
+describe('roque', () => {
+  it('rei para a torre e rei duas casas dão o mesmo lance', () => {
+    const fen = ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5'].reduce((f, s) => applyMove(f, s)!.toFen, START);
+    expect(applyMove(fen, 'e1h1')!.uci).toBe('e1g1');
+    expect(applyMove(fen, 'e1g1')!.uci).toBe('e1g1');
+    expect(applyMove(fen, 'e1h1')!.san).toBe('O-O');
+  });
+});
