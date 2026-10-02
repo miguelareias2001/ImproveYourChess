@@ -2,6 +2,7 @@ import { createContext } from 'preact';
 import { useCallback, useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { getSettings, saveSettings } from './lib/db';
 import type { Color } from './lib/fen';
+import { autoSync } from './lib/autosync';
 import { UnauthorizedError } from './lib/http';
 import { pruneLichessCache } from './lib/lichess';
 import { finishLichessLogin } from './lib/oauth';
@@ -76,6 +77,7 @@ export function App() {
   const [toastMsg, setToast] = useState<string | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
   const [job, setJob] = useState<Job | null>(null);
+  const [syncNote, setSyncNote] = useState<string | null>(null);
   const jobRef = useRef(false);
 
   const toast = useCallback((m: string) => { setToast(m); setTimeout(() => setToast((x) => (x === m ? null : x)), 4000); }, []);
@@ -106,6 +108,26 @@ export function App() {
 
   const setSettings = useCallback(async (x: Settings) => { setS(x); await saveSettings(x); }, []);
 
+  // partidas do Chess.com em segundo plano ao abrir a app e ao voltar a ela (no máximo de 15 em 15 min)
+  useEffect(() => {
+    if (!settings?.onboarded) return;
+    const run = async () => {
+      let started = false;
+      const r = await autoSync(() => { started = true; setSyncNote('A atualizar partidas…'); });
+      if (!started) return; // outra já em curso, ou ainda não passaram 15 min
+      if (!r) { setSyncNote(null); return; }
+      setS(await getSettings()); // carimbo da sincronização
+      bump();
+      const note = r.fresh ? `${r.fresh} ${r.fresh === 1 ? 'partida nova' : 'partidas novas'}` : null;
+      setSyncNote(note);
+      if (note) setTimeout(() => setSyncNote((x) => (x === note ? null : x)), 4000);
+    };
+    const onVisible = () => { if (document.visibilityState === 'visible') run(); };
+    run();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [settings?.onboarded]);
+
   const runJob = useCallback(async (label: string, fn: (p: (m: string) => void) => Promise<string | void>) => {
     if (jobRef.current) { toast('Espera que acabe a montagem em curso.'); return; }
     jobRef.current = true;
@@ -122,6 +144,7 @@ export function App() {
     } finally {
       jobRef.current = false;
       setJob(null);
+      setS(await getSettings()); // o job pode ter gravado definições (ex.: carimbo da sincronização)
       bump();
     }
   }, []);
@@ -179,6 +202,7 @@ export function App() {
             )}
           </>
         )}
+        {syncNote && !training && <div class="sync-note" role="status">{syncNote}</div>}
         {toastMsg && <div class={training ? 'toast high' : 'toast'} onClick={() => setToast(null)}>{toastMsg}</div>}
       </div>
     </AppCtx.Provider>

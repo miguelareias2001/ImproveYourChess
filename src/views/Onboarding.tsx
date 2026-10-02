@@ -1,7 +1,8 @@
 import { useState } from 'preact/hooks';
 import { useApp } from '../app';
 import { FullscreenButton } from '../components/FullscreenButton';
-import { lichessLookup, syncChessCom } from '../lib/autorep';
+import { lichessLookup } from '../lib/autorep';
+import { lockedSync } from '../lib/autosync';
 import { checkLichessToken, startLichessLogin } from '../lib/oauth';
 
 /** Primeira utilização: Lichess (base de dados) → de onde vem o repertório (Chess.com ou catálogo). */
@@ -24,11 +25,12 @@ export function OnboardingView() {
       return;
     }
     const s = { ...settings, chesscomUsername: u, onboarded: true };
-    await setSettings(s);
+    // o trinco da sincronização fica com a montagem antes de `onboarded` ligar a sincronização automática
     runJob('A montar o teu repertório', async (p) => {
-      const r = await syncChessCom(u, lichessLookup(s), p);
-      return `${r.fetched} partidas lidas: ${r.repertoires} aberturas no teu repertório ✓`;
+      const r = await lockedSync(u, lichessLookup(s), p);
+      return r ? `${r.fetched} partidas lidas: ${r.repertoires} aberturas no teu repertório ✓` : 'As partidas já estão a ser atualizadas — tenta daqui a pouco.';
     });
+    await setSettings(s);
   }
 
   async function fromCatalog() {

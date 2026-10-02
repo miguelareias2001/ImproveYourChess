@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useApp } from '../app';
-import { lichessLookup, syncChessCom } from '../lib/autorep';
+import { lichessLookup } from '../lib/autorep';
+import { lockedSync, syncing } from '../lib/autosync';
 import { winRateByOpening } from '../lib/chesscom';
 import { checkLichessToken } from '../lib/oauth';
 import { db } from '../lib/db';
 import { applyMove, turnOf } from '../lib/fen';
 import { resultsByColor, score } from '../lib/stats';
 import type { ChessComGameRecord, Gap } from '../lib/types';
+
+const BUSY = 'As partidas já estão a ser atualizadas — tenta daqui a pouco.';
 
 export function GamesView() {
   const { settings, setSettings, go, bump, dataVersion, runJob, job, toast } = useApp();
@@ -26,11 +29,12 @@ export function GamesView() {
     const u = user.trim();
     if (!u) return;
     if (!settings.lichessToken) { toast('Liga primeiro o Lichess (Perfil) — é daí que vêm os melhores lances.'); go({ name: 'profile' }); return; }
+    if (syncing()) { toast(BUSY); return; }
     await setSettings({ ...settings, chesscomUsername: u });
     runJob('A montar o teu repertório', async (p) => {
       await checkLichessToken(settings.lichessToken); // antes de descarregar as partidas, não no fim
-      const r = await syncChessCom(u, lichessLookup(settings), p);
-      return `${r.fetched} partidas lidas: ${r.repertoires} aberturas no teu repertório ✓`;
+      const r = await lockedSync(u, lichessLookup(settings), p);
+      return r ? `${r.fetched} partidas lidas: ${r.repertoires} aberturas no teu repertório ✓` : BUSY;
     });
   }
 

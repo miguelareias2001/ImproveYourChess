@@ -227,14 +227,17 @@ export interface SyncSummary extends ChessComImportSummary {
   repertoires: number;
 }
 
-/** Importa todas as partidas, monta os repertórios e depois analisa desvios/lacunas contra eles. */
-export async function syncChessCom(username: string, lookup: Lookup, onProgress: (msg: string) => void): Promise<SyncSummary> {
+/**
+ * Importa todas as partidas, monta os repertórios e depois analisa desvios/lacunas contra eles.
+ * Sem `lookup` (sincronização automática) não remonta os repertórios: só analisa as partidas contra os atuais.
+ */
+export async function syncChessCom(username: string, lookup: Lookup | null, onProgress: (msg: string) => void): Promise<SyncSummary> {
   onProgress('A descarregar partidas…');
   const api = await fetchAllGames(username);
   const read = await readGames(api, username, (n) => onProgress(`A ler partidas… ${n}/${api.length}`));
   const records = read.map((r) => r.rec);
   onProgress(`${records.length} partidas. A analisar posições…`);
-  const repertoires = await buildAutoRepertoires(records, lookup, (n) => onProgress(`${records.length} partidas. A analisar posições… ${n}`));
+  const repertoires = lookup ? await buildAutoRepertoires(records, lookup, (n) => onProgress(`${records.length} partidas. A analisar posições… ${n}`)) : 0;
   const graphs = { white: await loadGraph('white'), black: await loadGraph('black') };
   return { ...(await importChessComGames(read, graphs)), repertoires };
 }

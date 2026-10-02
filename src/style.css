@@ -354,5 +354,6 @@ button.link { background: none; border: none; color: var(--blue); padding: 0; mi
 .rchart svg { display: block; width: 100%; height: 130px; }
 .rchart polyline { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .rchart-y { position: absolute; inset: 0 auto 18px 0; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; }
+.sync-note { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 30; background: var(--card); color: var(--muted); font-size: 12px; font-weight: 600; padding: 5px 12px; border-radius: 99px; box-shadow: var(--shadow); border: 1px solid var(--line); pointer-events: none; white-space: nowrap; }
 .hscroll { overflow-x: auto; margin-top: 10px; }
 .rchart-y span { background: var(--card); align-self: flex-start; padding-right: 4px; border-radius: 4px; }

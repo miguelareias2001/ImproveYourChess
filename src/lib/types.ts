@@ -131,6 +131,7 @@ export interface Settings {
   punishMinShare: number; // fração (0.05 = 5%)
   lichessToken: string;
   chesscomUsername: string;
+  chesscomSyncedAt?: number; // última sincronização das partidas (automática ou o botão)
   onboarded: boolean;
   focusRepId?: string; // abertura de onde vem a lição do "Treino de hoje"
 }
