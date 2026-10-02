@@ -5,7 +5,6 @@ import { lichessLookup } from '../lib/autorep';
 import { canDeepen, deepenRepertoire } from '../lib/deepen';
 import type { Color } from '../lib/fen';
 import { focusRep, loadOverview, type Overview, type RepOverview } from '../lib/overview';
-import { FullscreenButton } from '../components/FullscreenButton';
 
 export const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 
@@ -79,10 +78,7 @@ export function HomeView() {
     <div class="page">
       <header class="home-head">
         <div class="brand">Improve<b>Your</b>Chess</div>
-        <div class="head-right">
-          <Streak days={o.streak.days} today={o.streak.today} />
-          <FullscreenButton />
-        </div>
+        <Streak days={o.streak.days} today={o.streak.today} />
       </header>
 
       {job && (

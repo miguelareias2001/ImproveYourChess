@@ -16,6 +16,7 @@ import { isNew } from '../lib/srs';
 import { streak } from '../lib/stats';
 import { allCards, loadGraph, logReview, newIntroducedToday, putCard, streakLogs } from '../lib/store';
 import type { Settings } from '../lib/types';
+import { FullscreenButton } from '../components/FullscreenButton';
 
 type Stage =
   | { kind: 'review'; colors: Color[]; repId?: string; rootFen?: string; intro?: Intro }
@@ -385,6 +386,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
         <button class="icon" onClick={back} aria-label="Sair">✕</button>
         <div class="stage-title">{ui.stageTitle}</div>
         <div class="score">{tally.current.ok}/{tally.current.total}</div>
+        <FullscreenButton />
       </div>
       <div class="train-board">
         <Board fen={ui.fen || START} orientation={ui.orientation} interactive={ui.phase === 'play' && ui.interactive} onMove={onUserMove} lastMove={ui.lastMove} arrows={ui.arrows} blind={settings.blindMode} nonce={ui.nonce} />

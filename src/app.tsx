@@ -7,6 +7,7 @@ import { pruneLichessCache } from './lib/lichess';
 import { finishLichessLogin } from './lib/oauth';
 import { listRepertoires } from './lib/store';
 import type { Settings } from './lib/types';
+import { FullscreenButton } from './components/FullscreenButton';
 import { HomeView } from './views/Home';
 import { OpeningView } from './views/Opening';
 import { TrainView } from './views/Train';
@@ -172,6 +173,7 @@ export function App() {
                     <span>{t.label}</span>
                   </button>
                 ))}
+                <FullscreenButton tab />
               </nav>
             )}
           </>

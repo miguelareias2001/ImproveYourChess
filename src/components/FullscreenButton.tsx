@@ -11,7 +11,7 @@ const isFullscreen = () => !!(doc.fullscreenElement || doc.webkitFullscreenEleme
 const installed = matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
 
 /** Ecrã inteiro com um clique; no iPhone (sem esta função no Safari) explica como pôr a app no ecrã principal. */
-export function FullscreenButton() {
+export function FullscreenButton({ tab }: { tab?: boolean }) {
   const [full, setFull] = useState(isFullscreen);
   const [help, setHelp] = useState(false);
 
@@ -34,10 +34,11 @@ export function FullscreenButton() {
 
   return (
     <>
-      <button class="icon fs" onClick={toggle} aria-label={full ? 'Sair do ecrã inteiro' : 'Ecrã inteiro'}>
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <button class={tab ? 'fs' : 'icon fs'} onClick={toggle} aria-label={full ? 'Sair do ecrã inteiro' : 'Ecrã inteiro'}>
+        <svg class={tab ? 'ico' : undefined} viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <path d={full ? 'M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6' : 'M3 9V3h6M21 9V3h-6M3 15v6h6M21 15v6h-6'} />
         </svg>
+        {tab && <span>{full ? 'Sair' : 'Ecrã inteiro'}</span>}
       </button>
       {help && (
         <div class="sheet-bg" onClick={() => setHelp(false)}>

@@ -95,8 +95,8 @@ input[type='checkbox'] { width: auto; margin: 0; }
 .topbar { display: flex; align-items: center; gap: 4px; margin: 0 -6px 6px; min-height: 48px; }
 .topbar h1 { flex: 1; font-size: 1.2rem; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .home-head { display: flex; justify-content: space-between; align-items: center; margin: 6px 0 4px; }
-.head-right { display: flex; align-items: center; gap: 6px; }
-button.icon.fs { display: grid; place-items: center; margin-right: -8px; opacity: 0.8; }
+button.icon.fs { display: grid; place-items: center; opacity: 0.8; }
+.tabs button.fs .ico { margin: 2px 0; }
 .steps { margin: 12px 0 18px; padding-left: 20px; line-height: 1.9; }
 .brand { font-size: 1.35rem; font-weight: 800; letter-spacing: -0.02em; }
 .brand b { color: var(--accent); }
