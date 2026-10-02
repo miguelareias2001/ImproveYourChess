@@ -44,7 +44,11 @@ async function getJson<T>(url: string): Promise<T> {
 /** Sem relógios nem cabeçalhos que não se usam: ~1/3 do tamanho na cache. */
 const slimPgn = (pgn: string) => pgn.replace(/\{[^}]*\}/g, '').split('\n').filter((l) => !l.startsWith('[') || /^\[(ECO|ECOUrl|SetUp|FEN) /.test(l)).join('\n');
 
-const slim = (g: ApiGame): ApiGame => ({ url: g.url, pgn: g.pgn && slimPgn(g.pgn), end_time: g.end_time, rules: g.rules, eco: g.eco, time_class: g.time_class, white: { username: g.white.username, result: g.white.result }, black: { username: g.black.username, result: g.black.result } });
+const slimPlayer = (p: ApiPlayer): ApiPlayer => ({ username: p.username, result: p.result, rating: p.rating });
+const slim = (g: ApiGame): ApiGame => ({ url: g.url, pgn: g.pgn && slimPgn(g.pgn), end_time: g.end_time, rules: g.rules, eco: g.eco, time_class: g.time_class, white: slimPlayer(g.white), black: slimPlayer(g.black) });
+
+/** Formato dos meses em cache: os anteriores à v2 não tinham o rating (a evolução do rating precisa dele). */
+const MONTH_V = 2;
 
 /** Todas as partidas (arquivos mensais) — RF-20. API pública; pedidos em série e em cache (RNF-08). */
 export async function fetchAllGames(username: string): Promise<ApiGame[]> {
@@ -54,12 +58,9 @@ export async function fetchAllGames(username: string): Promise<ApiGame[]> {
   const d = await db();
   for (const a of list?.archives.filter((x) => x.startsWith(ARCHIVES)) ?? []) {
     const key = `cc|${a}`;
-    const month = await cachedFetch(key, archiveTtl(a), async () => ({ games: (await getJson<{ games: ApiGame[] }>(a)).games.map(slim) }));
-    // meses guardados antes de se cortarem os relógios: reescreve-os mais pequenos (uma vez)
-    if (month?.games.some((g) => g.pgn?.includes('{'))) {
-      const e = await d.get('cache', key);
-      if (e) await d.put('cache', { ...e, data: { games: month.games.map(slim) } });
-    }
+    // meses guardados num formato antigo voltam a pedir-se uma vez (sem rede, serve o que está em cache)
+    const old = ((await d.get('cache', key))?.data as { v?: number } | null | undefined)?.v !== MONTH_V;
+    const month = await cachedFetch(key, old ? 0 : archiveTtl(a), async () => ({ v: MONTH_V, games: (await getJson<{ games: ApiGame[] }>(a)).games.map(slim) }));
     out.push(...(month?.games ?? []));
   }
   return out.filter((g) => g.rules === 'chess' && g.pgn);
@@ -91,7 +92,7 @@ export function readGame(g: ApiGame, username: string): ReadGame | null {
   const result: ChessComGameRecord['result'] = mine.result === 'win' ? 'win' : DRAWS.has(mine.result) ? 'draw' : 'loss';
   const main = pg.moves.filter((m) => m.main);
   const oppMoves = main.filter((m) => turnOf(m.fen) !== color).map((m) => `${m.fen}|${m.uci}`);
-  return { rec: { url: g.url, endTime: g.end_time * 1000, color, result, opening: openingName(g, pg.headers), lastBookLine: '', oppMoves }, main };
+  return { rec: { url: g.url, endTime: g.end_time * 1000, color, result, opening: openingName(g, pg.headers), lastBookLine: '', oppMoves, rating: mine.rating, timeClass: g.time_class }, main };
 }
 
 /** Lê todas as partidas, cedendo a vez ao ecrã de 200 em 200 (milhares de partidas congelavam a app). */

@@ -2,7 +2,8 @@ import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cachedFetch, queuedJson, RateLimitedError, RequestQueue, UnauthorizedError } from '../src/lib/http';
 import { checkLichessToken } from '../src/lib/oauth';
-import { archiveTtl, fetchAllGames } from '../src/lib/chesscom';
+import { archiveTtl, fetchAllGames, readGame } from '../src/lib/chesscom';
+import { db } from '../src/lib/db';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -88,6 +89,24 @@ describe('cache local (RNF-08)', () => {
     expect(await fetchAllGames('Eu')).toHaveLength(1);
     expect(await fetchAllGames('Eu')).toHaveLength(1);
     expect(calls).toHaveLength(2); // lista de arquivos (1h) + mês antigo, ambos em cache na 2.ª vez
+  });
+
+  it('meses guardados sem rating voltam a pedir-se uma vez; o rating e o ritmo ficam nas partidas', async () => {
+    const month = 'https://api.chess.com/pub/player/eu4/games/2020/01';
+    await (await db()).put('cache', { key: `cc|${month}`, ts: Date.now(), data: { games: [{ url: 'g1', pgn: '1. e4 *', end_time: 1, rules: 'chess', white: { username: 'eu4', result: 'win' }, black: { username: 'o', result: 'resigned' } }] } });
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      calls.push(url);
+      const body = url.endsWith('/archives')
+        ? { archives: [month] }
+        : { games: [{ url: 'g1', pgn: '1. e4 *', end_time: 1, rules: 'chess', time_class: 'blitz', white: { username: 'eu4', result: 'win', rating: 1234 }, black: { username: 'o', result: 'resigned', rating: 1200 } }] };
+      return new Response(JSON.stringify(body), { status: 200 });
+    }));
+    const [g] = await fetchAllGames('eu4');
+    expect(g.white.rating).toBe(1234);
+    expect(readGame(g, 'eu4')!.rec).toMatchObject({ rating: 1234, timeClass: 'blitz' });
+    await fetchAllGames('eu4');
+    expect(calls.filter((u) => u === month)).toHaveLength(1);
   });
 
   it('ignora arquivos fora do Chess.com e guarda o PGN sem relógios', async () => {

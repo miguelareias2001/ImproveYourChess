@@ -112,6 +112,8 @@ export interface ChessComGameRecord {
   deviation?: { fen: string; played: string; expected: string[]; line: string };
   gap?: { fen: string; played: string; line: string };
   lastBookLine: string;
+  rating?: number; // o teu rating depois da partida
+  timeClass?: string; // bullet, blitz, rapid, daily
   oppMoves?: string[]; // `${fen}|${uci}` dos lances do adversário na abertura; só durante a importação (gravado resumido em GameStats)
 }
 
