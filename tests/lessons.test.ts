@@ -2,11 +2,11 @@ import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import { buildTree, type Lookup } from '../src/lib/autorep';
 import { applyMove, START } from '../src/lib/fen';
-import { buildLessons, lessonStatuses, nextLesson } from '../src/lib/lessons';
+import { buildLessons, lessonStatuses, nextLesson, recapLessons } from '../src/lib/lessons';
 import { parsePgn } from '../src/lib/pgn';
 import { cardKey, gamesToMoves, RepGraph } from '../src/lib/repertoire';
 import { LineSession } from '../src/lib/session';
-import { isNew, newSrsCard } from '../src/lib/srs';
+import { gradeCard, isNew, newSrsCard } from '../src/lib/srs';
 import { streak } from '../src/lib/stats';
 import type { SrsCard } from '../src/lib/types';
 
@@ -50,6 +50,22 @@ describe('lições (caminho)', () => {
     const { graph } = rep(PGN);
     const lessons = buildLessons(graph, START, [{ fen: after('e4', 'c5'), name: 'Sicilian Defense', line: '1. e4 c5' }]);
     expect(lessons.map((l) => l.name)).toContain('Sicilian Defense');
+  });
+
+  it('recapitular: só lições aprendidas, a mais frágil primeiro, sem blocos repetidos nem a lição atual', () => {
+    const { graph, cards } = rep(PGN);
+    const lessons = buildLessons(graph, START);
+    const [main, cont] = lessons;
+    const c5 = lessons.find((l) => l.name === 'Contra 1...c5')!;
+    const d5 = lessons.find((l) => l.name === 'Contra 1...d5')!;
+    const now = new Date('2026-10-01T12:00:00Z');
+    const map = new Map(cards.map((c) => [c.key, newSrsCard(c.fen, c.uci, new Date(+now - 30 * 86_400_000))]));
+    const learn = (l: typeof main, ago: number) => { for (const k of l.keys) map.set(k, gradeCard(map.get(k)!, true, 0.9, new Date(+now - ago))); };
+    learn(c5, 20 * 86_400_000);
+    learn(cont, 3_600_000); // inclui os lances do primeiro bloco
+    expect(recapLessons(lessons, d5, map, 0.9, now, 3).map((l) => l.id).sort()).toEqual([cont.id, c5.id].sort());
+    expect(recapLessons(lessons, d5, map, 0.9, now, 1)).toEqual([c5]);
+    expect(recapLessons(lessons, cont, map, 0.9, now, 3)).toEqual([c5]);
   });
 });
 

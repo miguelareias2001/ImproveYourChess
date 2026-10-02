@@ -7,7 +7,7 @@ import { adoptMove } from '../lib/catalog';
 import { loadGameStats } from '../lib/chesscom';
 import { db } from '../lib/db';
 import { applyMove, START, turnOf, type Color } from '../lib/fen';
-import { buildLessons, nextLesson, type Lesson } from '../lib/lessons';
+import { buildLessons, nextLesson, recapLessons, type Lesson } from '../lib/lessons';
 import { cloudEval, explorer } from '../lib/lichess';
 import { focusRep, loadOverview } from '../lib/overview';
 import type { Edge } from '../lib/repertoire';
@@ -47,18 +47,26 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const pawns = (cp: number) => `${cp >= 0 ? '+' : ''}${(cp / 100).toFixed(2)}`;
 const COLORS: Color[] = ['white', 'black'];
 
-async function lessonFor(repId: string, lessonId?: string): Promise<Lesson | undefined> {
+async function lessonFor(repId: string, lessonId?: string): Promise<{ l: Lesson; lessons: Lesson[] } | undefined> {
   const rep = await (await db()).get('repertoires', repId);
   if (!rep) return undefined;
   const lessons = buildLessons(await loadGraph(rep.color, repId), rep.rootFen, rep.variants);
-  if (lessonId) return lessons.find((l) => l.id === lessonId);
-  return nextLesson(lessons, new Map((await allCards()).map((c) => [c.key, c])));
+  const l = lessonId ? lessons.find((x) => x.id === lessonId) : nextLesson(lessons, new Map((await allCards()).map((c) => [c.key, c])));
+  return l && { l, lessons };
 }
 
-function lessonStages(repId: string, l: Lesson, replay: boolean): Stage[] {
+/** Lição nova: com setas, de memória, 2-3 linhas antigas pelo meio (`recap`) e a nova outra vez, já com uns minutos de intervalo. */
+function lessonStages(repId: string, l: Lesson, replay: boolean, recap: Lesson[] = []): Stage[] {
   const guided: Stage = { kind: 'guided', repId, lesson: l, intro: { title: l.name, text: `${l.tail}\n\nSegue as setas verdes: aprendes ${l.newKeys.length === 1 ? '1 lance novo' : `${l.newKeys.length} lances novos`}. O adversário joga sozinho.` } };
   const recall: Stage = { kind: 'recall', repId, lesson: l, intro: { title: replay ? l.name : 'Agora de memória', text: replay ? 'Joga a linha de memória.' : 'Joga a mesma linha sem ajuda.' } };
-  return replay ? [recall] : [guided, recall];
+  if (replay) return [recall];
+  if (!recap.length) return [guided, recall];
+  return [
+    guided,
+    recall,
+    ...recap.map((r, i): Stage => ({ kind: 'recall', repId, lesson: r, intro: { title: `Recapitular · ${i + 1}/${recap.length}`, text: `${r.name}\n\nJoga de memória uma linha que já aprendeste.` } })),
+    { kind: 'recall', repId, lesson: l, intro: { title: 'Outra vez a linha nova', text: 'Passaram uns minutos: joga-a de novo de memória.' } },
+  ];
 }
 
 /** Traduz o plano em etapas. A lição do treino do dia só entra se ainda houver novos por hoje. */
@@ -86,15 +94,16 @@ async function planStages(plan: TrainPlan, settings: Settings): Promise<Stage[]>
     return lessons.map((l, i) => ({ kind: 'recall', repId: plan.repId, lesson: l, intro: { title: `${plan.label} · ${i + 1}/${lessons.length}`, text: 'Joga a linha de memória.' } }));
   }
   if (plan.kind === 'lesson') {
-    const l = await lessonFor(plan.repId, plan.lessonId);
-    if (!l) return [];
-    return [...lessonStages(plan.repId, l, isLearned(l)), { kind: 'review', colors: COLORS, repId: plan.repId, intro: { title: 'Bom trabalho!', text: 'Agora uma revisão rápida das posições desta abertura que estão a fugir-te.' } }];
+    const found = await lessonFor(plan.repId, plan.lessonId);
+    if (!found) return [];
+    const { l, lessons } = found;
+    return [...lessonStages(plan.repId, l, isLearned(l), recapLessons(lessons, l, cards, settings.desiredRetention)), { kind: 'review', colors: COLORS, repId: plan.repId, intro: { title: 'Bom trabalho!', text: 'Agora uma revisão rápida das posições desta abertura que estão a fugir-te.' } }];
   }
   // treino do dia: revisões + uma linha nova da abertura em foco
   const o = await loadOverview();
   const out: Stage[] = [{ kind: 'review', colors: COLORS }];
   const f = focusRep(o, settings.focusRepId);
-  if (f?.next && settings.newPerDay - o.newToday > 0) out.push(...lessonStages(f.rep.id, f.next, false));
+  if (f?.next && settings.newPerDay - o.newToday > 0) out.push(...lessonStages(f.rep.id, f.next, false, recapLessons(f.lessons, f.next, cards, settings.desiredRetention)));
   return out;
 }
 

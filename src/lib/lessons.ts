@@ -1,5 +1,5 @@
 import { cardKey, type Edge, type RepGraph } from './repertoire';
-import { isNew, State } from './srs';
+import { isNew, scheduler, State } from './srs';
 import type { SrsCard, Variant } from './types';
 
 /**
@@ -130,4 +130,28 @@ export function lessonStatuses(lessons: Lesson[], cards: Map<string, SrsCard>): 
 
 export function nextLesson(lessons: Lesson[], cards: Map<string, SrsCard>): Lesson | undefined {
   return lessons.find((l) => !lessonLearned(l, cards));
+}
+
+/**
+ * Linhas antigas a recapitular logo a seguir a uma lição nova (intercalar): das lições já aprendidas
+ * da mesma abertura, as `n` mais frágeis (menor probabilidade de te lembrares, pelo FSRS), por ordem baralhada.
+ * Uma linha cortada em blocos conta uma vez (o bloco mais longo); as que a lição atual já cobre ficam de fora.
+ */
+export function recapLessons(lessons: Lesson[], current: Lesson, cards: Map<string, SrsCard>, retention: number, now = new Date(), n = 3, rnd = Math.random): Lesson[] {
+  const own = new Set(current.keys);
+  const learned = lessons.filter((l) => l.id !== current.id && lessonLearned(l, cards) && l.keys.some((k) => !own.has(k)));
+  const prefixOf = (a: Lesson, b: Lesson) => b.edges.length > a.edges.length && a.edges.every((e, i) => b.edges[i] === e);
+  const f = scheduler(retention);
+  const recall = (l: Lesson) => Math.min(...l.keys.map((k) => { const c = cards.get(k); return c?.card.last_review ? f.get_retrievability(c.card, now, false) : 1; }));
+  const picked = learned
+    .filter((l) => !learned.some((m) => prefixOf(l, m)))
+    .map((l) => ({ l, r: recall(l) }))
+    .sort((a, b) => a.r - b.r)
+    .slice(0, n)
+    .map((x) => x.l);
+  for (let i = picked.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [picked[i], picked[j]] = [picked[j], picked[i]];
+  }
+  return picked;
 }
