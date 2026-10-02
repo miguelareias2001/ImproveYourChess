@@ -150,7 +150,7 @@ export function App() {
               {route.name === 'games' && <GamesView />}
               {route.name === 'profile' && <ProfileView />}
               {route.name === 'opening' && <OpeningView repId={route.repId} />}
-              {route.name === 'train' && <TrainView plan={route.plan} />}
+              {route.name === 'train' && <TrainView key={route} plan={route.plan} />}
               {route.name === 'add' && <AddOpeningView color={route.color} />}
               {route.name === 'builder' && <BuilderView repId={route.repId} fen={route.fen} />}
               {route.name === 'pgn' && <PgnView />}
