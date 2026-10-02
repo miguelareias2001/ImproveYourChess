@@ -44,6 +44,7 @@ export interface TreeOptions {
   group?: number; // idem nos 2 primeiros meios-lances
   prefix?: string[]; // SAN forçados a partir da raiz (os dois lados)
   prefs?: string[]; // SAN preferidos nos teus lances, se forem legais e bons
+  known?: Map<string, string>; // FEN → UCI: os teus lances já no repertório (ao aprofundar, mantêm-se)
   from?: { fen: string; ply: number; line: string }; // raiz (por omissão a posição inicial)
 }
 
@@ -94,7 +95,7 @@ export async function buildTree(color: Color, oppCounts: Map<string, Map<string,
     onNode?.(seen.size);
     if (info.name) tree.names.set(fen, info.name);
     if (mine) {
-      const uci = preferred(fen, info, opts.prefs ?? []) ?? info.best ?? [...info.moves].sort((a, b) => b.games - a.games)[0]?.uci;
+      const uci = opts.known?.get(fen) ?? preferred(fen, info, opts.prefs ?? []) ?? info.best ?? [...info.moves].sort((a, b) => b.games - a.games)[0]?.uci;
       if (uci) await child(fen, uci, weight, ply, line, true);
       return;
     }

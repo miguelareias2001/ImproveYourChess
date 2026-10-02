@@ -1,10 +1,31 @@
 import { useEffect, useState } from 'preact/hooks';
 import { useApp } from '../app';
 import { MiniBoard } from '../components/MiniBoard';
+import { lichessLookup } from '../lib/autorep';
+import { canDeepen, deepenRepertoire } from '../lib/deepen';
 import type { Color } from '../lib/fen';
 import { focusRep, loadOverview, type Overview, type RepOverview } from '../lib/overview';
 
 export const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
+
+const tried = new Set<string>();
+
+/** Quando o caminho de uma abertura está quase no fim, monta em segundo plano o nível seguinte de teoria (a abertura em foco primeiro). */
+export function useDeepen(o: Overview | null) {
+  const { settings, job, runJob } = useApp();
+  useEffect(() => {
+    if (!o || job || !settings.lichessToken || !navigator.onLine) return;
+    const first = (x: RepOverview) => +(x.rep.id === settings.focusRepId);
+    const r = [...o.reps].sort((a, b) => first(b) - first(a)).find((x) =>
+      canDeepen(x.rep) && x.lessons.length > 0 && x.statuses.filter((s) => s !== 'done').length <= 1 && !tried.has(`${x.rep.id}@${x.rep.level ?? 0}`));
+    if (!r) return;
+    tried.add(`${r.rep.id}@${r.rep.level ?? 0}`);
+    runJob(`Teoria nova: ${r.rep.name}`, async (p) => {
+      const n = await deepenRepertoire(r.rep, lichessLookup(settings), (k) => p(`${k} posições analisadas no Lichess…`));
+      return n ? `${r.rep.name}: ${n} ${n === 1 ? 'lance novo' : 'lances novos'} para aprender` : `${r.rep.name}: já cobres a teoria principal`;
+    });
+  }, [o]);
+}
 
 export function Streak({ days, today }: { days: number; today: boolean }) {
   return <span class={today ? 'streak on' : 'streak'} title="Dias seguidos a treinar">🔥 {days}</span>;
@@ -45,6 +66,7 @@ export function HomeView() {
   const [o, setO] = useState<Overview | null>(null);
 
   useEffect(() => { loadOverview().then(setO); }, [dataVersion]);
+  useDeepen(o);
 
   if (!o) return <div class="page" />;
   const focus = focusRep(o, settings.focusRepId);

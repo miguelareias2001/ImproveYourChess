@@ -133,3 +133,37 @@ describe('sequência de dias', () => {
     expect(streak([day(-10)], now).days).toBe(0);
   });
 });
+
+describe('teoria que cresce (níveis)', () => {
+  let best: Record<string, string> = {};
+  const lookup: Lookup = async (fen) => {
+    if (fen === after('d4')) return { moves: [{ uci: 'd7d5', games: 600 }, { uci: 'g8f6', games: 380 }, { uci: 'e7e6', games: 20 }] };
+    if (fen === after('d4', 'd5')) return { best: 'c2c4', scores: new Map([['c2c4', 40], ['c1f4', 25]]), moves: [] };
+    if (fen === after('d4', 'Nf6')) return { best: best[fen], scores: new Map([['g2g3', 50], ['c2c4', 30], ['c1f4', -60]]), moves: [] };
+    return { best: best[fen], moves: [] };
+  };
+
+  it('o nível seguinte junta respostas mais raras, mantém os teus lances e as lições novas vêm no fim', async () => {
+    const { CATALOG, buildCatalogRepertoire } = await import('../src/lib/catalog');
+    const { canDeepen, deepenRepertoire } = await import('../src/lib/deepen');
+    const { getRepMoves } = await import('../src/lib/store');
+    const london = CATALOG.find((e) => e.id === 'london')!;
+    best = { [after('d4', 'Nf6')]: 'c2c4' };
+    const rep = await buildCatalogRepertoire(london, lookup);
+    const level0 = await getRepMoves(rep.id);
+    expect(level0.some((m) => m.line === '1. d4 e6')).toBe(false); // 2% < 4%
+
+    best[after('d4', 'Nf6')] = 'g2g3'; // a cloud eval mudou de ideias: o teu 2.c4 fica
+    expect(canDeepen(rep)).toBe(true);
+    expect(await deepenRepertoire(rep, lookup)).toBe(1);
+    const moves = await getRepMoves(rep.id);
+    expect(moves.find((m) => m.line === '1. d4 e6')?.level).toBe(1);
+    expect(moves.some((m) => m.line === '1. d4 Nf6 2. g3')).toBe(false);
+    expect(moves.filter((m) => m.level === undefined)).toHaveLength(level0.length);
+
+    const lessons = buildLessons(new RepGraph('white', moves), START);
+    expect(lessons.map((l) => l.level)).toEqual([0, 0, 1]);
+    expect(lessons[2].newKeys).toEqual([cardKey(after('d4', 'e6'), 'c1f4')]);
+    expect(lessons.slice(0, 2).map((l) => l.id)).toEqual(buildLessons(new RepGraph('white', level0), START).map((l) => l.id));
+  });
+});

@@ -91,6 +91,7 @@ export interface Edge {
   repIds: string[];
   ply: number;
   line: string;
+  level: number; // nível de teoria mais baixo dos lances juntados
 }
 
 /** Grafo de um lado (cor), indexado por FEN normalizada. */
@@ -112,8 +113,9 @@ export class RepGraph {
         e.weight = Math.max(e.weight, w);
         for (const n of m.nags) if (!e.nags.includes(n)) e.nags.push(n);
         if (m.ply < e.ply) { e.ply = m.ply; e.line = m.line; }
+        e.level = Math.min(e.level, m.level ?? 0);
       } else {
-        arr.push({ fen: m.fen, uci: m.uci, san: m.san, toFen: m.toFen, comment: m.comment, nags: [...m.nags], weight: w, mine: m.mine, repIds: [m.repId], ply: m.ply, line: m.line });
+        arr.push({ fen: m.fen, uci: m.uci, san: m.san, toFen: m.toFen, comment: m.comment, nags: [...m.nags], weight: w, mine: m.mine, repIds: [m.repId], ply: m.ply, line: m.line, level: m.level ?? 0 });
       }
     }
   }

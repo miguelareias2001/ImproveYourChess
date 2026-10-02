@@ -38,6 +38,7 @@ O workflow `.github/workflows/ci.yml` corre os testes e o build em cada push.
 | `src/lib/lichess.ts` / `chesscom.ts` | APIs públicas + cache em IndexedDB |
 | `src/lib/store.ts` / `db.ts` / `backup.ts` | IndexedDB, importação/reimportação, backup JSON |
 | `src/lib/lessons.ts` | Lições de uma abertura (caminho estilo Lotus): linhas por frequência, ≤ 4 lances novos cada |
+| `src/lib/deepen.ts` | Teoria que cresce: quando o caminho de uma abertura auto/catálogo está quase no fim, monta o nível seguinte |
 | `src/lib/catalog.ts` | Catálogo de 20 aberturas populares montadas com o Lichess; "Adotar o meu lance" |
 | `src/lib/overview.ts` | Resumo para o ecrã inicial: domínio, revisões, próxima lição, sequência de dias |
 | `src/lib/oauth.ts` | "Entrar com Lichess" (OAuth PKCE, sem permissões) para o Opening Explorer |
@@ -64,6 +65,10 @@ Bibliotecas: `chessops` (regras, GPL-3.0), `chessground` (tabuleiro, GPL-3.0) �
   até ao limite de lances novos por dia) com um só botão, e as aberturas em cartões com % dominado.
 - **Abertura:** caminho de lições por frequência (a primeira por aprender está a laranja; as seguintes bloqueadas)
   e **Linhas que sei**, agrupadas por variante, com **Praticar** (jogar de memória as já aprendidas).
+- **Teoria que cresce:** quando falta ≤ 1 lição numa abertura automática ou do catálogo (e o Lichess está ligado), a app
+  monta em segundo plano o nível seguinte: +6 meios-lances e respostas do adversário com metade da frequência mínima
+  (até 3 níveis). Os teus lances já no repertório mantêm-se; os lances novos ficam marcados com o nível e as lições
+  aparecem no fim do caminho, em "Teoria mais profunda". Reimportar/atualizar volta ao nível 0 (o histórico fica).
 - **Lição:** 1) a linha com setas verdes nos lances novos; 2) a mesma linha de memória; 3) revisão rápida da abertura.
 - **Revisão:** FSRS como antes — cada decisão tua numa posição é um cartão `(FEN normalizada, lance UCI)`; a sessão joga
   o caminho até à posição e pergunta. Erro: setas verde/vermelha, obriga a jogar o certo, cartão → *Again*.
@@ -87,7 +92,7 @@ Bibliotecas: `chessops` (regras, GPL-3.0), `chessground` (tabuleiro, GPL-3.0) �
 | RF-45 (C) | ❌ Stockfish WASM não implementado |
 | RNF-01..05 | ✅ |
 | RNF-06 | ✅ ~2000 posições: importar ≈ 170 ms (desktop) / ≈ 600 ms (CPU 4× mais lento, telemóvel médio); o ecrã de importação mostra o tempo medido |
-| RNF-07 | ✅ toda a lógica em `src/lib` (sem Preact); ecrãs só apresentam. 56 testes |
+| RNF-07 | ✅ toda a lógica em `src/lib` (sem Preact); ecrãs só apresentam. 59 testes |
 | RNF-08 | ✅ Lichess: 1 pedido de cada vez, ≥250 ms entre pedidos, pausa de 60 s após 429; cache 30 dias. Chess.com: pedidos em série, todos os meses, passados em cache permanente, mês atual 10 min |
 
 ### Limitações conhecidas

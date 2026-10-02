@@ -6,7 +6,7 @@ import { lessonMastery, type Lesson } from '../lib/lessons';
 import { loadOverview, type Overview } from '../lib/overview';
 import { exportPgn } from '../lib/repertoire';
 import { deleteRepertoire, getRepMoves } from '../lib/store';
-import { pct } from './Home';
+import { pct, useDeepen } from './Home';
 
 const SOURCE = { pgn: 'importada de PGN', built: 'construída por ti', auto: 'das tuas partidas', catalog: 'do catálogo' };
 const PER_PART = 5;
@@ -25,12 +25,13 @@ function Ring({ value }: { value: number }) {
 }
 
 export function OpeningView({ repId }: { repId: string }) {
-  const { settings, setSettings, go, back, bump, dataVersion, toast, runJob } = useApp();
+  const { settings, setSettings, go, back, bump, dataVersion, toast, runJob, job } = useApp();
   const [o, setO] = useState<Overview | null>(null);
   const [tab, setTab] = useState<'path' | 'lines'>('path');
   const [menu, setMenu] = useState(false);
 
   useEffect(() => { loadOverview(repId).then(setO); }, [dataVersion, repId]);
+  useDeepen(o);
 
   const r = o?.reps.find((x) => x.rep.id === repId);
   if (!o) return <div class="page" />;
@@ -60,6 +61,18 @@ export function OpeningView({ repId }: { repId: string }) {
     if (!settings.lichessToken) { toast('Liga primeiro o Lichess no Perfil.'); return; }
     runJob(`A atualizar ${rep.name}`, async (p) => { await buildCatalogRepertoire(entry, lichessLookup(settings), (n) => p(`${n} posições analisadas`)); });
   }
+
+  // cabeçalhos do caminho: partes de PER_PART lições; cada nível de teoria começa uma parte nova
+  const parts = new Map<number, { n: number; text: string }>();
+  let start = 0;
+  lessons.forEach((l, i) => {
+    if (i && l.level !== lessons[i - 1].level) start = i;
+    if ((i - start) % PER_PART) return;
+    const text = i === 0 ? 'As linhas que mais vais encontrar'
+      : i === start && l.level ? 'Teoria mais profunda: linhas mais longas e respostas menos comuns'
+        : `Linhas ${i + 1}–${Math.min(i + PER_PART, lessons.length)} por frequência`;
+    parts.set(i, { n: parts.size + 1, text });
+  });
 
   // agrupa as linhas por variante (nome) para "Praticar"
   const groups = new Map<string, { lessons: Lesson[]; idx: number[] }>();
@@ -111,14 +124,14 @@ export function OpeningView({ repId }: { repId: string }) {
         <div class="path">
           {lessons.map((l, i) => {
             const st = statuses[i];
-            const part = Math.floor(i / PER_PART);
+            const part = parts.get(i);
             const offset = [0, 1, 2, 1][i % 4];
             return (
               <div key={l.id}>
-                {i % PER_PART === 0 && (
+                {part && (
                   <div class="part">
-                    <b>Parte {part + 1}</b>
-                    <span>{part === 0 ? 'As linhas que mais vais encontrar' : `Linhas ${i + 1}–${Math.min(i + PER_PART, lessons.length)} por frequência`}</span>
+                    <b>Parte {part.n}</b>
+                    <span>{part.text}</span>
                   </div>
                 )}
                 <div class={`node-row o${offset}`}>
@@ -134,6 +147,7 @@ export function OpeningView({ repId }: { repId: string }) {
               </div>
             );
           })}
+          {job && <p class="muted center small">{job.label} · {job.msg}</p>}
         </div>
       )}
 

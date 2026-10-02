@@ -14,20 +14,21 @@ export interface Lesson {
   edges: Edge[]; // caminho desde a raiz
   newKeys: string[]; // cartões ensinados nesta lição
   keys: string[]; // todos os teus cartões na linha
+  level: number; // nível de teoria (0 = montagem inicial; os seguintes vêm depois, mais fundo)
 }
 
 const MAX_NEW = 4;
 
 interface RawLine { edges: Edge[]; p: number }
 
-/** Linhas raiz→folha de uma árvore de cobertura (BFS: cada posição expande-se uma só vez), com a probabilidade. */
-function lines(graph: RepGraph, root: string): RawLine[] {
+/** Linhas raiz→folha de uma árvore de cobertura (BFS: cada posição expande-se uma só vez), com a probabilidade, só com lances até `level`. */
+function lines(graph: RepGraph, root: string, level: number): RawLine[] {
   const out: RawLine[] = [];
   const seen = new Set([root]);
   const queue: { fen: string; path: Edge[]; p: number }[] = [{ fen: root, path: [], p: 1 }];
   for (let i = 0; i < queue.length; i++) {
     const { fen, path, p } = queue[i];
-    const edges = graph.edges(fen);
+    const edges = graph.edges(fen).filter((e) => e.level <= level);
     if (!edges.length) { if (path.length) out.push({ edges: path, p }); continue; }
     const total = edges.reduce((a, e) => a + (e.mine ? 1 : Math.max(1, e.weight)), 0);
     for (const e of edges) {
@@ -62,10 +63,19 @@ function tailOf(edges: Edge[]): string {
   return `… ${parts.slice(i).join(' ')}`;
 }
 
+/** Lições nível a nível: primeiro a teoria inicial por frequência, depois o que cada nível seguinte acrescentou. */
 export function buildLessons(graph: RepGraph, root: string, variants: Variant[] = []): Lesson[] {
   const names = new Map(variants.map((v) => [v.fen, v.name]));
-  const sorted = lines(graph, root).sort((a, b) => b.p - a.p || a.edges.length - b.edges.length);
+  let top = 0;
+  for (const edges of graph.byFen.values()) for (const e of edges) top = Math.max(top, e.level);
   const taught = new Set<string>();
+  const out: Lesson[] = [];
+  for (let level = 0; level <= top; level++) out.push(...levelLessons(graph, root, level, names, taught));
+  return out;
+}
+
+function levelLessons(graph: RepGraph, root: string, level: number, names: Map<string, string>, taught: Set<string>): Lesson[] {
+  const sorted = lines(graph, root, level).sort((a, b) => b.p - a.p || a.edges.length - b.edges.length);
   const out: Lesson[] = [];
   for (const l of sorted) {
     const mine = l.edges.filter((e) => e.mine).map((e) => cardKey(e.fen, e.uci));
@@ -88,6 +98,7 @@ export function buildLessons(graph: RepGraph, root: string, variants: Variant[] 
         edges,
         newKeys: chunk,
         keys: edges.filter((e) => e.mine).map((e) => cardKey(e.fen, e.uci)),
+        level,
       });
       part++;
     }

@@ -1,4 +1,4 @@
-import { buildTree, namedVariants, type Lookup } from './autorep';
+import { buildTree, namedVariants, type Lookup, type TreeOptions } from './autorep';
 import { db } from './db';
 import { applyMove, START, type Color } from './fen';
 import { moveKey, RepGraph } from './repertoire';
@@ -43,13 +43,19 @@ export const CATALOG: CatalogEntry[] = [
   { id: 'dutch', name: 'Holandesa', color: 'black', prefix: ['d4'], prefs: ['f5'], show: ['d4', 'f5'], blurb: '1.d4 f5 — desequilibrada, com jogo no flanco de rei.' },
 ];
 
+/** Parâmetros da árvore de uma abertura do catálogo no nível `level`: cada nível vai 6 meios-lances mais fundo e aceita respostas com metade da frequência. */
+export function catalogTreeOptions(entry: CatalogEntry, level: number, known?: Map<string, string>): TreeOptions {
+  const min = Math.max(5, 40 / 2 ** level);
+  return { prefix: entry.prefix, prefs: entry.prefs, known, min, group: min, maxPly: entry.prefix.length + 12 + 6 * level };
+}
+
 export const catalogRepId = (e: CatalogEntry) => `cat-${e.id}`;
 export const catalogPreview = (e: CatalogEntry) => (e.show ?? e.prefix).reduce((f, san) => applyMove(f, san)?.toFen ?? f, START);
 
 /** Monta e grava uma abertura do catálogo. Mantém o histórico dos cartões se já existir. */
 export async function buildCatalogRepertoire(entry: CatalogEntry, lookup: Lookup, onNode?: (n: number) => void): Promise<Repertoire> {
   const total = 1000;
-  const tree = await buildTree(entry.color, new Map(), total, lookup, onNode, { prefix: entry.prefix, prefs: entry.prefs, min: 40, group: 40, maxPly: entry.prefix.length + 12 });
+  const tree = await buildTree(entry.color, new Map(), total, lookup, onNode, catalogTreeOptions(entry, 0));
   const id = catalogRepId(entry);
   const moves = tree.moves.map((m) => ({ ...m, repId: id, key: moveKey(id, m.fen, m.uci) }));
   const graph = new RepGraph(entry.color, moves);

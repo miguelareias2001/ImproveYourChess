@@ -11,6 +11,7 @@ export interface Repertoire {
   createdAt: number;
   updatedAt: number;
   variants?: Variant[];
+  level?: number; // níveis de teoria já acrescentados (auto/catálogo crescem à medida que aprendes)
 }
 
 /** Variante com nome (Opening Explorer) dentro de um repertório: treina-se o ramo a partir de `fen`. */
@@ -35,6 +36,7 @@ export interface RepMove {
   ply: number;
   line: string;
   mine: boolean; // lance do próprio (a cor do repertório joga nesta posição)
+  level?: number; // nível de teoria em que entrou (0 = montagem inicial)
 }
 
 /** Cartão FSRS: uma decisão própria (FEN, lance). Chave estável (RF-11). */
