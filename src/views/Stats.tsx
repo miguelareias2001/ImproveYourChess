@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { useApp } from '../app';
+import { TopBar, useApp } from '../app';
 import { db } from '../lib/db';
 import { turnOf, type Color } from '../lib/fen';
 import type { Edge } from '../lib/repertoire';
@@ -26,7 +26,7 @@ export function StatsView() {
 
   return (
     <div class="page">
-      <h1>Estatísticas</h1>
+      <TopBar title="Estatísticas detalhadas" />
       <table class="cands">
         <thead><tr><th></th><th>Em atraso</th><th>Novos hoje</th><th>Por aprender</th><th>A aprender</th><th>Aprendidos</th><th>Posições</th></tr></thead>
         <tbody>
@@ -48,8 +48,8 @@ export function StatsView() {
             <li key={card.key}>
               <b>{card.errors}×</b> <code>{edge?.line ?? card.fen}</code>
               <div class="small">
-                <button class="link" onClick={() => go({ tab: 'build', builder: { fen: card.fen } })}>ver</button> ·{' '}
-                <button class="link" onClick={() => go({ tab: 'drill', drill: { color: turnOf(card.fen), rootFen: card.fen, label: edge?.line } })}>treinar</button>
+                <button class="link" onClick={() => go({ name: 'builder', fen: card.fen })}>ver</button> ·{' '}
+                <button class="link" onClick={() => go({ name: 'train', plan: { kind: 'review', color: turnOf(card.fen), rootFen: card.fen, label: edge?.line } })}>treinar</button>
               </div>
             </li>
           ))}

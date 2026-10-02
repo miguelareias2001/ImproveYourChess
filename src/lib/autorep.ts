@@ -1,3 +1,4 @@
+import { pvScore } from './candidates';
 import { analyzeGame, fetchAllGames, importChessComGames, opponentMoveCounts, type ChessComImportSummary } from './chesscom';
 import { applyMove, START, turnOf, type Color } from './fen';
 import { lichessQueue, RateLimitedError } from './http';
@@ -25,6 +26,7 @@ export function thresholds(total: number) {
 
 export interface PositionInfo {
   best?: string; // UCI do melhor lance (cloud eval)
+  scores?: Map<string, number>; // cp do ponto de vista de quem joga, para os lances do multiPv
   moves: { uci: string; games: number }[]; // Explorer
   name?: string; // nome da abertura (Explorer)
 }
@@ -36,8 +38,36 @@ export interface AutoTree {
   weights: Map<string, number>; // partidas esperadas por posição
 }
 
-export async function buildTree(color: Color, oppCounts: Map<string, Map<string, number>>, total: number, lookup: Lookup, onNode?: (n: number) => void): Promise<AutoTree> {
-  const { min, group } = thresholds(total);
+export interface TreeOptions {
+  maxPly?: number;
+  min?: number; // partidas esperadas mínimas por posição
+  group?: number; // idem nos 2 primeiros meios-lances
+  prefix?: string[]; // SAN forçados a partir da raiz (os dois lados)
+  prefs?: string[]; // SAN preferidos nos teus lances, se forem legais e bons
+  from?: { fen: string; ply: number; line: string }; // raiz (por omissão a posição inicial)
+}
+
+/** Lance preferido aceite se estiver a ≤ 60 cp do melhor; sem avaliação dele, se for jogado em ≥ 10% das partidas. */
+function preferred(fen: string, info: PositionInfo, prefs: string[]): string | undefined {
+  const games = info.moves.reduce((a, m) => a + m.games, 0);
+  const best = info.scores && Math.max(...info.scores.values());
+  for (const san of prefs) {
+    const m = applyMove(fen, san);
+    if (!m) continue;
+    const cp = info.scores?.get(m.uci);
+    if (cp !== undefined && best !== undefined) { if (best - cp <= 60) return m.uci; continue; }
+    const share = games ? (info.moves.find((x) => x.uci === m.uci)?.games ?? 0) / games : 0;
+    if (share >= 0.1 || (!games && !info.scores?.size)) return m.uci;
+  }
+  return undefined;
+}
+
+export async function buildTree(color: Color, oppCounts: Map<string, Map<string, number>>, total: number, lookup: Lookup, onNode?: (n: number) => void, opts: TreeOptions = {}): Promise<AutoTree> {
+  const t = thresholds(total);
+  const min = opts.min ?? t.min;
+  const group = opts.group ?? t.group;
+  const maxPly = opts.maxPly ?? MAX_PLY;
+  const prefix = opts.prefix ?? [];
   const tree: AutoTree = { moves: [], names: new Map(), weights: new Map() };
   const seen = new Set<string>();
 
@@ -51,15 +81,20 @@ export async function buildTree(color: Color, oppCounts: Map<string, Map<string,
   };
 
   const expand = async (fen: string, ply: number, weight: number, line: string): Promise<void> => {
-    if (ply >= MAX_PLY || seen.has(fen)) return;
+    if (ply >= maxPly || seen.has(fen)) return;
     seen.add(fen);
     tree.weights.set(fen, weight);
+    if (ply < prefix.length) {
+      const m = applyMove(fen, prefix[ply]);
+      if (m) await child(fen, m.uci, weight, ply, line, true);
+      return;
+    }
     const mine = turnOf(fen) === color;
     const info = await lookup(fen, mine);
     onNode?.(seen.size);
     if (info.name) tree.names.set(fen, info.name);
     if (mine) {
-      const uci = info.best ?? [...info.moves].sort((a, b) => b.games - a.games)[0]?.uci;
+      const uci = preferred(fen, info, opts.prefs ?? []) ?? info.best ?? [...info.moves].sort((a, b) => b.games - a.games)[0]?.uci;
       if (uci) await child(fen, uci, weight, ply, line, true);
       return;
     }
@@ -77,7 +112,8 @@ export async function buildTree(color: Color, oppCounts: Map<string, Map<string,
     }
   };
 
-  await expand(START, 0, total, '');
+  const from = opts.from ?? { fen: START, ply: 0, line: '' };
+  await expand(from.fen, from.ply, total, from.line);
   return tree;
 }
 
@@ -87,6 +123,27 @@ export interface AutoGroup {
   weight: number;
   moves: RepMove[];
   variants: Variant[];
+}
+
+/** Variantes com nome (Explorer) abaixo de `root`, por ordem de profundidade (BFS); nomes repetidos só a primeira vez. */
+export function namedVariants(graph: RepGraph, root: string, names: Map<string, string>, family?: string): Variant[] {
+  const variants: Variant[] = [];
+  const full = names.get(root);
+  const usedNames = new Set(full ? [full] : []);
+  const seen = new Set([root]);
+  const queue = [root];
+  for (let i = 0; i < queue.length; i++) {
+    for (const e of graph.edges(queue[i])) {
+      if (seen.has(e.toFen)) continue;
+      seen.add(e.toFen);
+      queue.push(e.toFen);
+      const n = names.get(e.toFen);
+      if (!n || usedNames.has(n)) continue;
+      usedNames.add(n);
+      variants.push({ fen: e.toFen, name: family && n.startsWith(`${family}: `) ? n.slice(family.length + 2) : n, line: e.line });
+    }
+  }
+  return variants;
 }
 
 /** Divide a árvore em aberturas (posição após 2 meios-lances) com as suas variantes. */
@@ -107,22 +164,7 @@ export function groupTree(color: Color, tree: AutoTree): AutoGroup[] {
     let name = family ?? r.line;
     if (used.has(name)) name = `${name} (${r.line})`;
     used.add(name);
-    // variantes: nomes novos por ordem de profundidade (BFS)
-    const variants: Variant[] = [];
-    const names = new Set(full ? [full] : []);
-    const seen = new Set([r.toFen]);
-    const queue = [r.toFen];
-    for (let i = 0; i < queue.length; i++) {
-      for (const e of graph.edges(queue[i])) {
-        if (seen.has(e.toFen)) continue;
-        seen.add(e.toFen);
-        queue.push(e.toFen);
-        const n = tree.names.get(e.toFen);
-        if (!n || names.has(n)) continue;
-        names.add(n);
-        variants.push({ fen: e.toFen, name: family && n.startsWith(`${family}: `) ? n.slice(family.length + 2) : n, line: e.line });
-      }
-    }
+    const variants = namedVariants(graph, r.toFen, tree.names, family);
     out.push({ id, name, weight: tree.weights.get(r.toFen) ?? 0, moves, variants });
   }
   return out;
@@ -146,8 +188,10 @@ export function lichessLookup(s: Settings): Lookup {
   return async (fen, myTurn) => {
     const ex = await patient(() => explorer(fen, s));
     const ev = myTurn ? await patient(() => cloudEval(fen, s)) : null;
+    const white = turnOf(fen) === 'white';
     return {
       best: ev?.pvs[0]?.moves.split(' ')[0] || undefined,
+      scores: ev ? new Map(ev.pvs.map((p) => [p.moves.split(' ')[0], pvScore(p, white).cp])) : undefined,
       moves: (ex?.moves ?? []).map((m) => ({ uci: m.uci, games: m.white + m.draws + m.black })),
       name: ex?.opening?.name,
     };

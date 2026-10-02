@@ -5,7 +5,7 @@ export interface Repertoire {
   id: string;
   name: string;
   color: Color;
-  source: 'pgn' | 'built' | 'auto'; // auto: montado a partir das partidas do Chess.com
+  source: 'pgn' | 'built' | 'auto' | 'catalog'; // auto: das partidas do Chess.com; catalog: abertura do catálogo
   pgn?: string; // texto original (para referência/reimportação)
   rootFen: string;
   createdAt: number;
@@ -127,6 +127,8 @@ export interface Settings {
   punishMinShare: number; // fração (0.05 = 5%)
   lichessToken: string;
   chesscomUsername: string;
+  onboarded: boolean;
+  focusRepId?: string; // abertura de onde vem a lição do "Treino de hoje"
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -143,4 +145,5 @@ export const DEFAULT_SETTINGS: Settings = {
   punishMinShare: 0.05,
   lichessToken: '',
   chesscomUsername: '',
+  onboarded: false,
 };

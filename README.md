@@ -36,11 +36,15 @@ O workflow `.github/workflows/ci.yml` corre os testes e o build em cada push.
 | `src/lib/candidates.ts` | Junta Explorer + cloud eval, lance prático, erros comuns |
 | `src/lib/lichess.ts` / `chesscom.ts` | APIs públicas + cache em IndexedDB |
 | `src/lib/store.ts` / `db.ts` / `backup.ts` | IndexedDB, importação/reimportação, backup JSON |
-| `src/views/*` | Treino, Repertório, Construir, Partidas, Stats, Definições |
+| `src/lib/lessons.ts` | Lições de uma abertura (caminho estilo Lotus): linhas por frequência, ≤ 4 lances novos cada |
+| `src/lib/catalog.ts` | Catálogo de 20 aberturas populares montadas com o Lichess; "Adotar o meu lance" |
+| `src/lib/overview.ts` | Resumo para o ecrã inicial: domínio, revisões, próxima lição, sequência de dias |
+| `src/lib/oauth.ts` | "Entrar com Lichess" (OAuth PKCE, sem permissões) para o Opening Explorer |
+| `src/views/*` | Configuração inicial, Aberturas (início), Abertura, Treino, Catálogo, Partidas, Perfil; Avançado: Explorador, PGN, Stats, Parâmetros |
 
 Bibliotecas: `chessops` (regras, GPL-3.0), `chessground` (tabuleiro, GPL-3.0) — ambas do Lichess; `ts-fsrs`, `idb`, `preact`, `vite-plugin-pwa`.
 
-## Repertórios automáticos (Partidas → Importar todas as partidas)
+## Repertórios automáticos (configuração inicial ou Partidas → Importar)
 
 - Descarrega todas as partidas do Chess.com e monta, por cor, uma árvore: nas tuas posições o **melhor lance** da cloud eval
   do Lichess (sem eval: o mais jogado no Explorer); nas do adversário, os lances que os teus adversários jogaram
@@ -49,21 +53,25 @@ Bibliotecas: `chessops` (regras, GPL-3.0), `chessground` (tabuleiro, GPL-3.0) �
   Cada abertura (posição após 2 meios-lances) com ≥ 5% das partidas vira um repertório com o nome do Explorer.
 - Variantes = nomes de abertura do Explorer dentro do repertório; cada uma mostra a % dominada (cartões em revisão)
   e tem botão **Treinar** só desse ramo. Reimportar reconstrói os repertórios e mantém o histórico dos cartões.
-- Precisa do token do Lichess nas Definições. A primeira montagem faz centenas de pedidos (minutos); depois fica em cache.
+- Precisa do Lichess ligado (Perfil). A primeira montagem faz centenas de pedidos (minutos); depois fica em cache.
 
-## Como funciona o treino
+## Como funciona (inspirado no Lotus Chess)
 
-- Cada decisão tua numa posição = um cartão com chave estável `(FEN normalizada, lance UCI)`.
-  Reimportar um PGN mantém o histórico de tudo o que não mudou; lances removidos ficam inativos (histórico guardado).
-- A sessão escolhe o cartão mais urgente (prioridades do Chess.com → em atraso → novos até ao limite diário),
-  joga automaticamente o caminho até lá e pergunta. Cartões em fila no caminho também são perguntados.
-  Depois do alvo continua enquanto houver cartões em fila mais abaixo.
-- Lance novo: mostrado com seta; joga-o. Erro: mostra o correto, obriga a jogá-lo, cartão → *Again*.
-- Cartões em aprendizagem que vencem nos próximos 20 min voltam na mesma sessão.
-- Lance do adversário anotado com `?` ou `??` no PGN: o treino avisa "é um erro — pune-o!" e o Construir marca-o a vermelho.
-- Lances do adversário: peso = quantas vezes os teus adversários os jogaram nas partidas importadas do Chess.com;
-  sem partidas nessa posição, frequência no Explorer (cache offline); sem dados, peso do PGN
-  (`{[%w 30]}` no comentário; por omissão linha principal 3, variantes 1).
+- **Primeira utilização:** Entrar com Lichess → username do Chess.com (monta o repertório das tuas partidas)
+  ou escolher aberturas do catálogo. Sem Chess.com, o PGN continua em Perfil → Avançado.
+- **Início:** sequência de dias 🔥, cartão **Treino de hoje** (revisões em atraso + uma linha nova da abertura em foco,
+  até ao limite de lances novos por dia) com um só botão, e as aberturas em cartões com % dominado.
+- **Abertura:** caminho de lições por frequência (a primeira por aprender está a laranja; as seguintes bloqueadas)
+  e **Linhas que sei**, agrupadas por variante, com **Praticar** (jogar de memória as já aprendidas).
+- **Lição:** 1) a linha com setas verdes nos lances novos; 2) a mesma linha de memória; 3) revisão rápida da abertura.
+- **Revisão:** FSRS como antes — cada decisão tua numa posição é um cartão `(FEN normalizada, lance UCI)`; a sessão joga
+  o caminho até à posição e pergunta. Erro: setas verde/vermelha, obriga a jogar o certo, cartão → *Again*.
+  Numa linha fixa, cartões em revisão que ainda não venceram só contam se errares.
+- **Lance diferente mas bom** (cloud eval a ≤ 15 cp): "Manter" (não conta como erro) ou "Adotar" (troca o lance no
+  repertório; aberturas automáticas/do catálogo voltam a crescer a partir dele).
+- **Erros habituais** (Chess.com): na lição, seta vermelha no lance que costumas jogar; em Partidas, lista com **Treinar**.
+- Lance do adversário anotado com `?`/`??`: "é um erro — pune-o!". Lances do adversário pesados pelas tuas partidas,
+  senão Explorer, senão pesos do PGN (`{[%w 30]}`).
 
 ## Estado dos requisitos
 
@@ -71,19 +79,19 @@ Bibliotecas: `chessops` (regras, GPL-3.0), `chessground` (tabuleiro, GPL-3.0) �
 |---|---|
 | RF-01..05 | ✅ |
 | RF-06 (C) | ✅ parcial: adicionar/remover lances e editar comentários no ecrã Construir |
-| RF-10..17 | ✅ (RF-17: modo cego nas Definições) |
+| RF-10..17 | ✅ (RF-17: modo cego no Perfil) |
 | RF-20..24 | ✅ (RF-24 usa o nome de abertura do Chess.com/ECO) |
 | RF-30, RF-31 | ✅ |
 | RF-40..44, RF-46 | ✅ (avaliação de lances fora do multiPv via cloud eval da posição seguinte, até 6 por posição) |
 | RF-45 (C) | ❌ Stockfish WASM não implementado |
 | RNF-01..05 | ✅ |
 | RNF-06 | ✅ ~2000 posições: importar ≈ 170 ms (desktop) / ≈ 600 ms (CPU 4× mais lento, telemóvel médio); o ecrã de importação mostra o tempo medido |
-| RNF-07 | ✅ toda a lógica em `src/lib` (sem Preact); ecrãs só apresentam. 42 testes |
+| RNF-07 | ✅ toda a lógica em `src/lib` (sem Preact); ecrãs só apresentam. 51 testes |
 | RNF-08 | ✅ Lichess: 1 pedido de cada vez, ≥250 ms entre pedidos, pausa de 60 s após 429; cache 30 dias. Chess.com: pedidos em série, todos os meses, passados em cache permanente, mês atual 10 min |
 
 ### Limitações conhecidas
 
-- O Opening Explorer do Lichess pode exigir autenticação: se responder 401, cria um token pessoal
-  (sem permissões) e cola-o em Definições. Fica só no dispositivo e não vai para o backup.
+- O Opening Explorer do Lichess exige autenticação: "Entrar com Lichess" (ou um token pessoal em Perfil → Avançado →
+  Parâmetros). O token fica só no dispositivo e não vai para o backup.
 - A cloud eval só cobre posições já analisadas no Lichess; sem ela, não há avaliação nem sugestão "prática".
 - Frequências do Explorer offline só existem para posições já consultadas online (cache de 30 dias).

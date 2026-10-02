@@ -1,7 +1,7 @@
 import { turnOf, type Color } from './fen';
 import { advance, canReachSet, makeLine, nextStep, weightedPick, type LineCtx, type Step } from './drill';
 import { cardKey, type Edge, type RepGraph } from './repertoire';
-import { activeCardKeys, buildQueue, gradeCard, isNew, type QueueInfo } from './srs';
+import { activeCardKeys, buildQueue, gradeCard, isNew, State, type QueueInfo } from './srs';
 import type { SrsCard } from './types';
 
 export interface SessionScope {
@@ -37,7 +37,7 @@ export interface Quiz {
  * Sessão de drill sem UI (RNF-07): fila diária, linhas, avaliação das respostas e FSRS.
  * A UI só trata de animação/tempo e da escolha ponderada do adversário (que pode ir à rede).
  */
-export class DrillSession {
+export class DrillSession implements Trainer {
   readonly cards = new Map<string, SrsCard>();
   private active = new Set<string>();
   private skip = new Set<string>();
@@ -165,6 +165,118 @@ export class DrillSession {
         this.stats.wrong++;
         graded = true;
       }
+    }
+    return { kind: 'wrong', expected: q.expected, graded };
+  }
+}
+
+/** O que o ecrã de treino precisa de uma sessão (revisão FSRS ou linha fixa de uma lição). */
+export interface Trainer {
+  color: Color;
+  fen: string;
+  quiz: Quiz | null;
+  startLine(): boolean;
+  step(): Step;
+  pickOpponent(options: Edge[], games?: Map<string, number>, rnd?: () => number): Edge;
+  play(edge: Edge): void;
+  answer(uci: string): Promise<AnswerResult>;
+}
+
+export interface LineDeps {
+  cards: SrsCard[];
+  retention: number;
+  now?: () => Date;
+  save?: SessionDeps['save'];
+}
+
+/**
+ * Uma linha fixa de uma lição, jogada uma vez. `guided`: os teus lances novos aparecem com seta;
+ * `recall`: a mesma linha de memória. Cartões novos, em aprendizagem ou em atraso são avaliados;
+ * os que ainda não venceram só contam se errares (esqueceste-te).
+ */
+export class LineSession implements Trainer {
+  readonly cards = new Map<string, SrsCard>();
+  readonly color: Color;
+  fen: string;
+  quiz: Quiz | null = null;
+  private i = 0;
+  private started = false;
+  private wrong = false;
+  private lastEdge: Edge | null = null;
+
+  constructor(private deps: LineDeps, readonly edges: Edge[], readonly mode: 'guided' | 'recall') {
+    for (const c of deps.cards) this.cards.set(c.key, c);
+    const first = edges[0];
+    this.fen = first?.fen ?? '';
+    const own = edges.find((e) => e.mine);
+    this.color = own ? turnOf(own.fen) : first && turnOf(first.fen) === 'white' ? 'black' : 'white';
+  }
+
+  private now() {
+    return this.deps.now?.() ?? new Date();
+  }
+
+  startLine(): boolean {
+    if (this.started || !this.edges.length) return false;
+    this.started = true;
+    return true;
+  }
+
+  step(): Step {
+    const e = this.edges[this.i];
+    if (!e) return { type: 'end' };
+    if (!e.mine) return { type: 'opponent', options: [e] };
+    const c = this.cards.get(cardKey(e.fen, e.uci));
+    const last = this.lastEdge;
+    this.quiz = {
+      fen: e.fen,
+      expected: [e],
+      isNew: this.mode === 'guided' && !!c && isNew(c),
+      opponentBlunder: last && !last.mine && last.nags.some((n) => n === 2 || n === 4) ? last : undefined,
+    };
+    this.wrong = false;
+    return { type: 'quiz', expected: [e] };
+  }
+
+  pickOpponent(options: Edge[]): Edge {
+    return options[0];
+  }
+
+  play(edge: Edge) {
+    this.i++;
+    this.fen = edge.toFen;
+    this.lastEdge = edge;
+  }
+
+  private gradable(c: SrsCard, correct: boolean): boolean {
+    if (isNew(c) || c.card.state !== State.Review) return true;
+    return !correct || new Date(c.card.due) <= this.now();
+  }
+
+  private async grade(c: SrsCard, correct: boolean): Promise<boolean> {
+    if (!this.gradable(c, correct)) return false;
+    const wasNew = isNew(c);
+    const upd = gradeCard(c, correct, this.deps.retention, this.now());
+    this.cards.set(upd.key, upd);
+    await this.deps.save?.(upd, correct, wasNew);
+    return true;
+  }
+
+  async answer(uci: string): Promise<AnswerResult> {
+    const q = this.quiz;
+    if (!q) return { kind: 'ignored' };
+    const e = q.expected[0];
+    const c = this.cards.get(cardKey(e.fen, e.uci));
+    if (uci === e.uci) {
+      this.quiz = null;
+      const graded = !this.wrong && !!c && (await this.grade(c, true));
+      this.play(e);
+      return { kind: 'correct', edge: e, graded };
+    }
+    let graded = false;
+    if (!this.wrong) {
+      this.wrong = true;
+      if (c) graded = await this.grade(c, false);
     }
     return { kind: 'wrong', expected: q.expected, graded };
   }

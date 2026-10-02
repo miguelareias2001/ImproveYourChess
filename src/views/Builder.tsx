@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { useApp } from '../app';
+import { TopBar, useApp } from '../app';
 import { Board, type Arrow } from '../components/Board';
 import { analyzePosition, isBlunderNag, isDubiousNag } from '../lib/analysis';
 import { fmtEval, type Candidate } from '../lib/candidates';
@@ -24,11 +24,11 @@ function formatLine(rootFen: string, sans: string[]): string {
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
-export function BuilderView() {
-  const { settings, nav, go, bump, dataVersion, toast } = useApp();
+export function BuilderView(props: { repId?: string; fen?: string }) {
+  const { settings, go, bump, dataVersion, toast } = useApp();
   const [reps, setReps] = useState<Repertoire[]>([]);
-  const [repId, setRepId] = useState<string | undefined>(nav.builder?.repId);
-  const [root, setRoot] = useState(nav.builder?.fen ?? START);
+  const [repId, setRepId] = useState<string | undefined>(props.repId);
+  const [root, setRoot] = useState(props.fen ?? START);
   const [hist, setHist] = useState<Hist[]>([]);
   const [graph, setGraph] = useState<RepGraph | null>(null);
   const [cands, setCands] = useState<Candidate[] | null>(null);
@@ -55,7 +55,7 @@ export function BuilderView() {
 
   // navegação vinda de outros ecrãs: reconstrói o caminho a partir do repertório
   useEffect(() => {
-    const target = nav.builder?.fen;
+    const target = props.fen;
     if (!target || !graph) return;
     const path = graph.pathTo(target);
     if (path) {
@@ -65,7 +65,7 @@ export function BuilderView() {
       setRoot(target);
       setHist([]);
     }
-  }, [nav.builder?.fen, graph === null]);
+  }, [props.fen, graph === null]);
 
   // candidatos online (RF-40, RF-41, RF-43)
   useEffect(() => {
@@ -139,6 +139,7 @@ export function BuilderView() {
 
   return (
     <div class="page">
+      <TopBar title="Explorador de lances" />
       <div class="builder-top">
         <select value={repId ?? ''} onChange={(e) => setRepId((e.target as HTMLSelectElement).value || undefined)}>
           {!reps.length && <option value="">— sem repertórios —</option>}
@@ -149,7 +150,7 @@ export function BuilderView() {
       <div class="nav-btns">
         <button onClick={() => setHist([])} disabled={!hist.length}>⏮</button>
         <button onClick={() => setHist(hist.slice(0, -1))} disabled={!hist.length}>◀</button>
-        <button onClick={() => go({ tab: 'drill', drill: { repId: rep?.id, color, rootFen: fen, label: line || 'início' } })} disabled={!rep}>🎯 Treinar ramo</button>
+        <button onClick={() => go({ name: 'train', plan: { kind: 'review', repId: rep?.id, color, rootFen: fen, label: line || 'início' } })} disabled={!rep}>Rever este ramo</button>
       </div>
       <div class="line">{line || '(posição inicial)'} {myTurn ? '— a tua vez' : '— vez do adversário'}</div>
       {lastEdge?.comment && <div class="comment">💡 {lastEdge.comment}</div>}

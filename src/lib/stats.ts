@@ -1,7 +1,6 @@
 import { turnOf, type Color } from './fen';
 import type { Edge, RepGraph } from './repertoire';
 import { activeCardKeys, buildQueue, State } from './srs';
-import { allCards, loadGraph, newIntroducedToday } from './store';
 import type { ReviewLogEntry, SrsCard } from './types';
 
 export interface ColorSummary {
@@ -12,11 +11,10 @@ export interface ColorSummary {
   learned: number;
   positions: number;
 }
-export type DrillSummary = Record<Color, ColorSummary>;
 
 /** Contadores por cor (RF-30). Puro: recebe grafos e cartões. */
-export function summarize(graphs: Record<Color, RepGraph>, cards: SrsCard[], newLeft: number, now = new Date()): DrillSummary {
-  const out = {} as DrillSummary;
+export function summarize(graphs: Record<Color, RepGraph>, cards: SrsCard[], newLeft: number, now = new Date()): Record<Color, ColorSummary> {
+  const out = {} as Record<Color, ColorSummary>;
   for (const c of ['white', 'black'] as Color[]) {
     const act = activeCardKeys(graphs[c]);
     const mine = cards.filter((k) => act.has(k.key));
@@ -47,15 +45,17 @@ export function todayTotals(logs: ReviewLogEntry[]) {
   return { reviews: logs.length, correct: logs.filter((l) => l.correct && !l.wasNew).length };
 }
 
-export async function loadSummary(newPerDay: number): Promise<DrillSummary> {
-  const [white, black, cards, nt] = await Promise.all([loadGraph('white'), loadGraph('black'), allCards(), newIntroducedToday()]);
-  return summarize({ white, black }, cards, newPerDay - nt);
-}
+const dayKey = (ts: number) => new Date(ts).toDateString();
 
-/** Domínio de um ramo: cartões já em revisão (aprendidos) sobre os cartões ativos abaixo de `rootFen`. */
-export function branchProgress(graph: RepGraph, cards: Map<string, SrsCard>, rootFen?: string): { learned: number; total: number } {
-  const keys = activeCardKeys(graph, rootFen);
-  let learned = 0;
-  for (const k of keys) if (cards.get(k)?.card.state === State.Review) learned++;
-  return { learned, total: keys.size };
+/** Sequência de dias com treino (a de hoje conta se ainda não treinaste hoje mas treinaste ontem) e os últimos 7 dias. */
+export function streak(logs: ReviewLogEntry[], now = new Date()): { days: number; today: boolean; week: boolean[] } {
+  const days = new Set(logs.map((l) => dayKey(l.ts)));
+  const d = new Date(now);
+  const week: boolean[] = [];
+  for (let i = 6; i >= 0; i--) week.push(days.has(dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - i).getTime())));
+  const today = days.has(dayKey(d.getTime()));
+  if (!today) d.setDate(d.getDate() - 1);
+  let n = 0;
+  while (days.has(dayKey(d.getTime()))) { n++; d.setDate(d.getDate() - 1); }
+  return { days: n, today, week };
 }

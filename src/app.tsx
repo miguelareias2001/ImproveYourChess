@@ -1,98 +1,188 @@
 import { createContext } from 'preact';
-import { useCallback, useContext, useEffect, useState } from 'preact/hooks';
+import { useCallback, useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { getSettings, saveSettings } from './lib/db';
 import type { Color } from './lib/fen';
+import { finishLichessLogin } from './lib/oauth';
+import { listRepertoires } from './lib/store';
 import type { Settings } from './lib/types';
-import { DEFAULT_SETTINGS } from './lib/types';
-import { DrillView } from './views/Drill';
-import { RepertoireView } from './views/Repertoire';
+import { HomeView } from './views/Home';
+import { OpeningView } from './views/Opening';
+import { TrainView } from './views/Train';
+import { AddOpeningView } from './views/AddOpening';
+import { GamesView } from './views/Games';
+import { ProfileView } from './views/Profile';
+import { OnboardingView } from './views/Onboarding';
 import { BuilderView } from './views/Builder';
-import { ChessComView } from './views/ChessCom';
+import { PgnView } from './views/Pgn';
 import { StatsView } from './views/Stats';
-import { SettingsView } from './views/Settings';
+import { ParamsView } from './views/Params';
 
-export type Tab = 'drill' | 'rep' | 'build' | 'chesscom' | 'stats' | 'settings';
+/** O que treinar: o treino do dia, uma lição, uma revisão (FSRS) ou praticar linhas já aprendidas. */
+export type TrainPlan =
+  | { kind: 'daily' }
+  | { kind: 'lesson'; repId: string; lessonId?: string } // sem lessonId: a próxima
+  | { kind: 'review'; color?: Color; repId?: string; rootFen?: string; label?: string }
+  | { kind: 'practice'; repId: string; lessonIds: string[]; label: string };
 
-export interface DrillScope {
-  color?: Color;
-  repId?: string;
-  rootFen?: string; // RF-16: treinar só um ramo
-  label?: string;
-}
+export type Route =
+  | { name: 'home' }
+  | { name: 'games' }
+  | { name: 'profile' }
+  | { name: 'opening'; repId: string }
+  | { name: 'train'; plan: TrainPlan }
+  | { name: 'add'; color?: Color }
+  | { name: 'builder'; repId?: string; fen?: string }
+  | { name: 'pgn' }
+  | { name: 'stats' }
+  | { name: 'params' };
 
-export interface Nav {
-  tab: Tab;
-  builder?: { fen?: string; repId?: string };
-  drill?: DrillScope;
+export interface Job {
+  label: string;
+  msg: string;
 }
 
 interface Ctx {
   settings: Settings;
   setSettings: (s: Settings) => Promise<void>;
-  nav: Nav;
-  go: (n: Nav) => void;
+  route: Route;
+  go: (r: Route) => void; // empilha (o botão "voltar" do telemóvel regressa)
+  replace: (r: Route) => void;
+  back: () => void;
+  tab: (r: Route) => void; // muda de separador (limpa a pilha)
   dataVersion: number; // incrementa quando repertório/cartões mudam
   bump: () => void;
   toast: (msg: string) => void;
+  job: Job | null; // montagem de repertório em curso (continua enquanto navegas)
+  runJob: (label: string, fn: (progress: (msg: string) => void) => Promise<string | void>) => Promise<void>;
 }
 
 export const AppCtx = createContext<Ctx>(null as unknown as Ctx);
 export const useApp = () => useContext(AppCtx);
 
-const TABS: { id: Tab; label: string; icon: string }[] = [
-  { id: 'drill', label: 'Treino', icon: '🎯' },
-  { id: 'rep', label: 'Repertório', icon: '📚' },
-  { id: 'build', label: 'Construir', icon: '🔍' },
-  { id: 'chesscom', label: 'Partidas', icon: '♟' },
-  { id: 'stats', label: 'Stats', icon: '📊' },
-  { id: 'settings', label: 'Mais', icon: '⚙' },
+const TABS: { route: Route; label: string; icon: string }[] = [
+  { route: { name: 'home' }, label: 'Aberturas', icon: '♞' },
+  { route: { name: 'games' }, label: 'Partidas', icon: '📈' },
+  { route: { name: 'profile' }, label: 'Perfil', icon: '👤' },
 ];
 
 export function App() {
-  const [settings, setS] = useState<Settings>(DEFAULT_SETTINGS);
-  const [ready, setReady] = useState(false);
-  const [nav, setNav] = useState<Nav>({ tab: 'drill' });
+  const [settings, setS] = useState<Settings | null>(null);
+  const [stack, setStack] = useState<Route[]>([{ name: 'home' }]);
   const [dataVersion, setDV] = useState(0);
   const [toastMsg, setToast] = useState<string | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
+  const [job, setJob] = useState<Job | null>(null);
+  const jobRef = useRef(false);
 
-  useEffect(() => {
-    getSettings().then((s) => { setS(s); setReady(true); });
-    const on = () => setOnline(navigator.onLine);
-    window.addEventListener('online', on);
-    window.addEventListener('offline', on);
-    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', on); };
-  }, []);
-
-  const setSettings = useCallback(async (s: Settings) => { setS(s); await saveSettings(s); }, []);
-  const toast = useCallback((m: string) => { setToast(m); setTimeout(() => setToast((x) => (x === m ? null : x)), 3500); }, []);
+  const toast = useCallback((m: string) => { setToast(m); setTimeout(() => setToast((x) => (x === m ? null : x)), 4000); }, []);
   const bump = useCallback(() => setDV((v) => v + 1), []);
 
-  if (!ready) return <div class="loading">A carregar…</div>;
+  useEffect(() => {
+    (async () => {
+      let s = await getSettings();
+      // quem já tinha repertórios antes do novo ecrã inicial não repete a configuração
+      if (!s.onboarded && (await listRepertoires()).length) s = { ...s, onboarded: true };
+      try {
+        const token = await finishLichessLogin();
+        if (token) { s = { ...s, lichessToken: token }; toast('Lichess ligado ✓'); }
+      } catch (e) {
+        toast((e as Error).message);
+      }
+      await saveSettings(s);
+      setS(s);
+    })();
+    const on = () => setOnline(navigator.onLine);
+    const pop = () => setStack((st) => (st.length > 1 ? st.slice(0, -1) : st));
+    window.addEventListener('online', on);
+    window.addEventListener('offline', on);
+    window.addEventListener('popstate', pop);
+    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', on); window.removeEventListener('popstate', pop); };
+  }, []);
 
-  const ctx: Ctx = { settings, setSettings, nav, go: setNav, dataVersion, bump, toast };
+  const setSettings = useCallback(async (x: Settings) => { setS(x); await saveSettings(x); }, []);
+
+  const runJob = useCallback(async (label: string, fn: (p: (m: string) => void) => Promise<string | void>) => {
+    if (jobRef.current) { toast('Espera que acabe a montagem em curso.'); return; }
+    jobRef.current = true;
+    setJob({ label, msg: 'A começar…' });
+    try {
+      const done = await fn((msg) => setJob({ label, msg }));
+      toast(done || `${label}: pronto ✓`);
+    } catch (e) {
+      toast(`Erro: ${(e as Error).message}`);
+    } finally {
+      jobRef.current = false;
+      setJob(null);
+      bump();
+    }
+  }, []);
+
+  if (!settings) return <div class="loading">A carregar…</div>;
+
+  const route = stack[stack.length - 1];
+  const go = (r: Route) => { setStack((st) => [...st, r]); history.pushState(null, ''); };
+  const ctx: Ctx = {
+    settings,
+    setSettings,
+    route,
+    go,
+    replace: (r) => setStack((st) => [...st.slice(0, -1), r]),
+    back: () => (stack.length > 1 ? history.back() : setStack([{ name: 'home' }])),
+    tab: (r) => setStack([r]),
+    dataVersion,
+    bump,
+    toast,
+    job,
+    runJob,
+  };
+
+  const training = route.name === 'train';
   return (
     <AppCtx.Provider value={ctx}>
       <div class="app">
-        {!online && <div class="offline">Offline — o treino funciona; construção e Chess.com precisam de internet.</div>}
-        <main class="content">
-          {nav.tab === 'drill' && <DrillView />}
-          {nav.tab === 'rep' && <RepertoireView />}
-          {nav.tab === 'build' && <BuilderView />}
-          {nav.tab === 'chesscom' && <ChessComView />}
-          {nav.tab === 'stats' && <StatsView />}
-          {nav.tab === 'settings' && <SettingsView />}
-        </main>
-        <nav class="tabs">
-          {TABS.map((t) => (
-            <button key={t.id} class={nav.tab === t.id ? 'active' : ''} onClick={() => setNav({ tab: t.id })}>
-              <span class="ico">{t.icon}</span>
-              <span>{t.label}</span>
-            </button>
-          ))}
-        </nav>
-        {toastMsg && <div class="toast" onClick={() => setToast(null)}>{toastMsg}</div>}
+        {!online && <div class="offline">Sem internet — o treino funciona; montar aberturas precisa de rede.</div>}
+        {!settings.onboarded ? (
+          <OnboardingView />
+        ) : (
+          <>
+            <main class={training ? 'content full' : 'content'}>
+              {route.name === 'home' && <HomeView />}
+              {route.name === 'games' && <GamesView />}
+              {route.name === 'profile' && <ProfileView />}
+              {route.name === 'opening' && <OpeningView repId={route.repId} />}
+              {route.name === 'train' && <TrainView plan={route.plan} />}
+              {route.name === 'add' && <AddOpeningView color={route.color} />}
+              {route.name === 'builder' && <BuilderView repId={route.repId} fen={route.fen} />}
+              {route.name === 'pgn' && <PgnView />}
+              {route.name === 'stats' && <StatsView />}
+              {route.name === 'params' && <ParamsView />}
+            </main>
+            {!training && (
+              <nav class="tabs">
+                {TABS.map((t) => (
+                  <button key={t.label} class={stack[0].name === t.route.name ? 'active' : ''} onClick={() => ctx.tab(t.route)}>
+                    <span class="ico">{t.icon}</span>
+                    <span>{t.label}</span>
+                  </button>
+                ))}
+              </nav>
+            )}
+          </>
+        )}
+        {toastMsg && <div class={training ? 'toast high' : 'toast'} onClick={() => setToast(null)}>{toastMsg}</div>}
       </div>
     </AppCtx.Provider>
+  );
+}
+
+/** Cabeçalho de um ecrã secundário: voltar + título. */
+export function TopBar({ title, right }: { title: string; right?: preact.ComponentChildren }) {
+  const { back } = useApp();
+  return (
+    <header class="topbar">
+      <button class="icon" onClick={back} aria-label="Voltar">‹</button>
+      <h1>{title}</h1>
+      <div class="topbar-right">{right}</div>
+    </header>
   );
 }
