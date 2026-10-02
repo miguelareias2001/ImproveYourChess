@@ -330,7 +330,7 @@ function Leaving({ d }: { d: Data }) {
   return (
     <div class="card">
       <div class="stat-head"><h2>Onde sais da teoria</h2></div>
-      {!total ? <Empty text="Sem partidas para comparar com o repertório." /> : (
+      {!(dep.mine + dep.opp) ? <Empty text="Aparece quando tiveres repertório: comparamos as tuas partidas com as linhas que treinas." label="Escolher aberturas" onClick={() => go({ name: 'add' })} /> : (
         <>
           <div class="stack"><i class="bad" style={{ width: w(dep.mine) }} /><i class="blue" style={{ width: w(dep.opp) }} /><i class="good" style={{ width: w(dep.end) }} /></div>
           <div class="legend small">
