@@ -2,6 +2,7 @@ import { createContext } from 'preact';
 import { useCallback, useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { getSettings, saveSettings } from './lib/db';
 import type { Color } from './lib/fen';
+import { UnauthorizedError } from './lib/http';
 import { pruneLichessCache } from './lib/lichess';
 import { finishLichessLogin } from './lib/oauth';
 import { listRepertoires } from './lib/store';
@@ -113,6 +114,8 @@ export function App() {
       const done = await fn((msg) => { const t = Date.now(); if (t - last < 250) return; last = t; setJob({ label, msg }); });
       toast(done || `${label}: pronto ✓`);
     } catch (e) {
+      // token inválido: deixa de aparecer "Ligado" e os ecrãs voltam a pedir para entrar no Lichess
+      if (e instanceof UnauthorizedError) await setSettings({ ...(await getSettings()), lichessToken: '' });
       toast(`Erro: ${(e as Error).message}`);
     } finally {
       jobRef.current = false;

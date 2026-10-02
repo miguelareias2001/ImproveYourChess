@@ -1,11 +1,11 @@
 import { useState } from 'preact/hooks';
 import { useApp } from '../app';
 import { lichessLookup, syncChessCom } from '../lib/autorep';
-import { startLichessLogin } from '../lib/oauth';
+import { checkLichessToken, startLichessLogin } from '../lib/oauth';
 
 /** Primeira utilização: Lichess (base de dados) → de onde vem o repertório (Chess.com ou catálogo). */
 export function OnboardingView() {
-  const { settings, setSettings, runJob, go } = useApp();
+  const { settings, setSettings, runJob, go, toast } = useApp();
   const [step, setStep] = useState<'welcome' | 'lichess' | 'source'>(settings.lichessToken ? 'source' : 'welcome');
   const [user, setUser] = useState(settings.chesscomUsername);
   const [token, setToken] = useState('');
@@ -14,6 +14,14 @@ export function OnboardingView() {
   async function fromChessCom() {
     const u = user.trim();
     if (!u) return;
+    try {
+      await checkLichessToken(settings.lichessToken);
+    } catch {
+      await setSettings({ ...settings, lichessToken: '' });
+      setStep('lichess');
+      toast('A ligação ao Lichess expirou — entra outra vez.');
+      return;
+    }
     const s = { ...settings, chesscomUsername: u, onboarded: true };
     await setSettings(s);
     runJob('A montar o teu repertório', async (p) => {

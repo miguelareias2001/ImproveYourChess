@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cachedFetch, queuedJson, RateLimitedError, RequestQueue } from '../src/lib/http';
+import { cachedFetch, queuedJson, RateLimitedError, RequestQueue, UnauthorizedError } from '../src/lib/http';
+import { checkLichessToken } from '../src/lib/oauth';
 import { archiveTtl, fetchAllGames } from '../src/lib/chesscom';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -47,6 +48,14 @@ describe('RequestQueue (RNF-08)', () => {
   it('404 → null', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 404 })));
     expect(await queuedJson(new RequestQueue('X', 0), 'https://x')).toBeNull();
+  });
+
+  it('token expirado (401) → UnauthorizedError; sem rede, a verificação deixa seguir', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 401 })));
+    await expect(queuedJson(new RequestQueue('X', 0), 'https://x')).rejects.toBeInstanceOf(UnauthorizedError);
+    await expect(checkLichessToken('lip_velho')).rejects.toBeInstanceOf(UnauthorizedError);
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
+    await expect(checkLichessToken('lip_velho')).resolves.toBeUndefined();
   });
 });
 

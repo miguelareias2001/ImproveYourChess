@@ -2,6 +2,8 @@ import { db } from './db';
 import type { CacheEntry } from './types';
 
 export class RateLimitedError extends Error {}
+/** 401: o token do Lichess expirou ou foi revogado. */
+export class UnauthorizedError extends Error {}
 
 export const isOnline = () => typeof navigator === 'undefined' || navigator.onLine !== false;
 
@@ -53,11 +55,13 @@ export class RequestQueue {
   }
 }
 
+export const LICHESS_EXPIRED = 'A ligação ao Lichess expirou ou foi revogada — volta a entrar no Lichess (Perfil).';
+
 export const lichessQueue = new RequestQueue('Lichess', 250);
 export const chessComQueue = new RequestQueue('Chess.com', 100);
 
 /**
- * Pedido JSON através de uma fila. 404 → null. 429 → pausa a fila e lança erro.
+ * Pedido JSON através de uma fila. 404 → null. 429 → pausa a fila e lança erro. 401 → UnauthorizedError.
  */
 export async function queuedJson<T>(q: RequestQueue, url: string, init: RequestInit = {}, timeoutMs = 10_000): Promise<T | null> {
   return q.run(url, async () => {
@@ -76,7 +80,7 @@ export async function queuedJson<T>(q: RequestQueue, url: string, init: RequestI
       q.pause();
       throw new RateLimitedError(`${q.name}: demasiados pedidos (429). Pausa de 1 minuto.`);
     }
-    if (r.status === 401) throw new Error(`${q.name}: não autorizado (401). No Lichess, define um token pessoal nas Definições.`);
+    if (r.status === 401) throw new UnauthorizedError(LICHESS_EXPIRED);
     if (!r.ok) throw new Error(`${q.name}: HTTP ${r.status}`);
     return (await r.json()) as T;
   });

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useApp } from '../app';
 import { lichessLookup, syncChessCom } from '../lib/autorep';
 import { winRateByOpening } from '../lib/chesscom';
+import { checkLichessToken } from '../lib/oauth';
 import { db } from '../lib/db';
 import { applyMove, turnOf } from '../lib/fen';
 import type { ChessComGameRecord, Gap } from '../lib/types';
@@ -28,6 +29,7 @@ export function GamesView() {
     if (!settings.lichessToken) { toast('Liga primeiro o Lichess (Perfil) — é daí que vêm os melhores lances.'); go({ name: 'profile' }); return; }
     await setSettings({ ...settings, chesscomUsername: u });
     runJob('A montar o teu repertório', async (p) => {
+      await checkLichessToken(settings.lichessToken); // antes de descarregar as partidas, não no fim
       const r = await syncChessCom(u, lichessLookup(settings), p);
       return `${r.fetched} partidas lidas: ${r.repertoires} aberturas no teu repertório ✓`;
     });
