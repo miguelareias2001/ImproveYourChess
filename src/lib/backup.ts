@@ -1,5 +1,5 @@
-import { db, groupByRep, STORES, type StoreName } from './db';
-import type { RepMove } from './types';
+import { db, getSettings, groupByRep, STORES, type StoreName } from './db';
+import { DEFAULT_SETTINGS, type RepMove, type Settings } from './types';
 
 const VERSION = 2; // v2: lances agrupados por repertório (repMoves)
 
@@ -32,7 +32,18 @@ function reviveDates(v: unknown): unknown {
   return v;
 }
 
-/** Restaura um backup (substitui todos os dados). */
+/** Só os campos conhecidos e com o tipo certo: um backup estragado não impede a app de arrancar. */
+function cleanSettings(v: unknown): Partial<Settings> {
+  const out: Record<string, unknown> = {};
+  const defaults = DEFAULT_SETTINGS as unknown as Record<string, unknown>;
+  for (const [k, x] of Object.entries(v && typeof v === 'object' ? v : {})) {
+    const def = k === 'focusRepId' ? '' : defaults[k];
+    if (def !== undefined && (Array.isArray(def) ? Array.isArray(x) : typeof x === typeof def)) out[k] = x;
+  }
+  return out;
+}
+
+/** Restaura um backup (substitui todos os dados). O Lichess deste dispositivo continua ligado. */
 export async function importBackup(json: string): Promise<void> {
   const data = JSON.parse(json);
   if (data?.app !== 'improveyourchess') throw new Error('Ficheiro não é um backup desta app.');
@@ -40,6 +51,8 @@ export async function importBackup(json: string): Promise<void> {
   if (data.version < 2 && Array.isArray(data.moves)) {
     data.repMoves = [...groupByRep(data.moves as RepMove[])].map(([repId, moves]) => ({ repId, moves }));
   }
+  for (const s of STORES) if (data[s] !== undefined && !Array.isArray(data[s])) throw new Error('Backup inválido.');
+  const { lichessToken } = await getSettings();
   const d = await db();
   const tx = d.transaction([...STORES], 'readwrite');
   for (const s of STORES) {
@@ -50,7 +63,7 @@ export async function importBackup(json: string): Promise<void> {
   for (const s of STORES) {
     if (s === 'cache') continue;
     if (s === 'kv') {
-      for (const [k, v] of (data.kv ?? []) as [string, unknown][]) ops.push(tx.objectStore('kv').put(v, k));
+      for (const [k, v] of (data.kv ?? []) as [string, unknown][]) ops.push(tx.objectStore('kv').put(k === 'settings' ? { ...cleanSettings(v), lichessToken } : v, k));
       continue;
     }
     for (const row of (data[s] ?? []) as unknown[]) {

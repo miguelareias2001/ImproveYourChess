@@ -100,3 +100,12 @@ export async function cachedFetch<T>(key: string, ttlMs: number, fetcher: () => 
     throw e;
   }
 }
+
+/** Apaga as entradas com chave `prefix…` não atualizadas há mais de `maxAgeMs`: a cache não cresce para sempre. */
+export async function pruneCache(prefix: string, maxAgeMs: number, now = Date.now()) {
+  const tx = (await db()).transaction('cache', 'readwrite');
+  for (let c = await tx.store.openCursor(IDBKeyRange.bound(prefix, `${prefix}\uffff`)); c; c = await c.continue()) {
+    if (now - c.value.ts > maxAgeMs) await c.delete();
+  }
+  await tx.done;
+}

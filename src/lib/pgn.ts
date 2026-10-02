@@ -127,8 +127,8 @@ interface State {
   firstInVariation: boolean;
 }
 
-/** Faz parse de um ou mais jogos PGN, com variantes (RAV), comentários e NAGs (RF-01). */
-export function parsePgn(text: string): ParsedGame[] {
+/** Faz parse de um ou mais jogos PGN, com variantes (RAV), comentários e NAGs (RF-01). Lances depois de `maxPly` são ignorados. */
+export function parsePgn(text: string, maxPly = Infinity): ParsedGame[] {
   const toks = tokenize(text);
   const games: ParsedGame[] = [];
   let game: ParsedGame | null = null;
@@ -214,7 +214,7 @@ export function parsePgn(text: string): ParsedGame[] {
         break;
       case 'move': {
         if (st.dead) break;
-        if (tok.v === '--' || tok.v === 'Z0') { st.dead = true; break; }
+        if (tok.v === '--' || tok.v === 'Z0' || st.ply >= maxPly) { st.dead = true; break; }
         const mv = parseMove(st.pos, tok.v);
         if (!mv) {
           g.errors.push(`Lance ilegal "${tok.v}" após: ${st.line || '(início)'} — resto da variante ignorado.`);

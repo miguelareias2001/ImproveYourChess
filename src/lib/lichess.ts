@@ -1,4 +1,4 @@
-import { cachedFetch, lichessQueue, queuedJson } from './http';
+import { cachedFetch, lichessQueue, pruneCache, queuedJson } from './http';
 import { fullFen } from './fen';
 import type { CloudEval, ExplorerData, Settings } from './types';
 
@@ -15,6 +15,11 @@ export function cloudEval(fen: string, s: Settings, multiPv = 5): Promise<CloudE
     const j = await queuedJson<{ depth: number; pvs: { moves: string; cp?: number; mate?: number }[] }>(lichessQueue, url, authHeaders(s));
     return j ? { depth: j.depth, pvs: j.pvs } : null;
   });
+}
+
+/** Posições não consultadas há 3 meses saem da cache (sem rede, as recentes continuam a servir). */
+export async function pruneLichessCache() {
+  for (const prefix of ['eval|', 'explorer|']) await pruneCache(prefix, 3 * CACHE_TTL);
 }
 
 export function explorerKey(fen: string, s: Settings) {

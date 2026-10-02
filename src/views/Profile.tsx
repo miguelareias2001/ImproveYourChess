@@ -1,6 +1,6 @@
 import { useApp } from '../app';
 import { exportBackup, importBackup } from '../lib/backup';
-import { startLichessLogin } from '../lib/oauth';
+import { revokeLichessToken, startLichessLogin } from '../lib/oauth';
 import type { Settings } from '../lib/types';
 
 const SPEEDS: [number, string][] = [[150, 'Rápido'], [350, 'Normal'], [700, 'Lento']];
@@ -38,7 +38,7 @@ export function ProfileView() {
         <div class="item">
           <div><b>Lichess</b><div class="muted small">{s.lichessToken ? 'Ligado — base de dados e avaliações' : 'Necessário para montar aberturas'}</div></div>
           {s.lichessToken
-            ? <button class="small-btn ghost" onClick={() => confirm('Desligar o Lichess?') && set({ lichessToken: '' })}>Desligar</button>
+            ? <button class="small-btn ghost" onClick={() => { if (!confirm('Desligar o Lichess?')) return; revokeLichessToken(s.lichessToken); set({ lichessToken: '' }); }}>Desligar</button>
             : <button class="small-btn" onClick={startLichessLogin}>Entrar</button>}
         </div>
         <div class="item" onClick={() => go({ name: 'games' })}>

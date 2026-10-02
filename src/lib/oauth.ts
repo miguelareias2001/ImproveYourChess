@@ -37,3 +37,8 @@ export async function finishLichessLogin(): Promise<string | null> {
   if (!r.ok) throw new Error(`Lichess recusou a ligação (HTTP ${r.status}).`);
   return ((await r.json()) as { access_token: string }).access_token;
 }
+
+/** "Desligar": revoga o token no próprio Lichess (apagá-lo só daqui deixava-o válido). Sem rede, fica só apagado aqui. */
+export function revokeLichessToken(token: string) {
+  return fetch('https://lichess.org/api/token', { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }).catch(() => undefined);
+}

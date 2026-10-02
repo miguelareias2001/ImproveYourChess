@@ -1,5 +1,5 @@
 import { pvScore } from './candidates';
-import { analyzeGame, fetchAllGames, importChessComGames, opponentMoveCounts, type ChessComImportSummary } from './chesscom';
+import { fetchAllGames, importChessComGames, opponentMoveCounts, readGames, type ChessComImportSummary } from './chesscom';
 import { applyMove, START, turnOf, type Color } from './fen';
 import { lichessQueue, RateLimitedError } from './http';
 import { cloudEval, explorer } from './lichess';
@@ -230,10 +230,10 @@ export interface SyncSummary extends ChessComImportSummary {
 export async function syncChessCom(username: string, lookup: Lookup, onProgress: (msg: string) => void): Promise<SyncSummary> {
   onProgress('A descarregar partidas…');
   const api = await fetchAllGames(username);
-  const empty = { white: new RepGraph('white', []), black: new RepGraph('black', []) };
-  const records = api.map((g) => analyzeGame(g, username, empty)).filter((r): r is ChessComGameRecord => !!r);
+  const read = await readGames(api, username, (n) => onProgress(`A ler partidas… ${n}/${api.length}`));
+  const records = read.map((r) => r.rec);
   onProgress(`${records.length} partidas. A analisar posições…`);
   const repertoires = await buildAutoRepertoires(records, lookup, (n) => onProgress(`${records.length} partidas. A analisar posições… ${n}`));
   const graphs = { white: await loadGraph('white'), black: await loadGraph('black') };
-  return { ...(await importChessComGames(username, api, graphs)), repertoires };
+  return { ...(await importChessComGames(read, graphs)), repertoires };
 }

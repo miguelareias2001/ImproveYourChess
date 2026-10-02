@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useApp } from '../app';
 import { lichessLookup, syncChessCom } from '../lib/autorep';
 import { winRateByOpening } from '../lib/chesscom';
@@ -33,23 +33,25 @@ export function GamesView() {
     });
   }
 
-  // erros habituais: a mesma posição onde sais do repertório, agrupada
-  const habits = new Map<string, { fen: string; played: string; expected: string[]; line: string; n: number; last: number }>();
-  for (const g of games) {
-    if (!g.deviation) continue;
-    const k = `${g.deviation.fen}|${g.deviation.played}`;
-    const h = habits.get(k) ?? { ...g.deviation, n: 0, last: 0 };
-    h.n++;
-    h.last = Math.max(h.last, g.endTime);
-    habits.set(k, h);
-  }
-  const habitList = [...habits.values()].sort((a, b) => b.n - a.n || b.last - a.last);
-  const rates = winRateByOpening(games).filter((r) => r.n >= 3);
-  const avg = { white: 0, black: 0 } as Record<'white' | 'black', number>;
-  for (const c of ['white', 'black'] as const) {
-    const gs = games.filter((g) => g.color === c);
-    avg[c] = score(gs.filter((g) => g.result === 'win').length, gs.filter((g) => g.result === 'draw').length, gs.length);
-  }
+  // só quando as partidas mudam (não a cada atualização do progresso da importação)
+  const { habitList, rates, avg } = useMemo(() => {
+    // erros habituais: a mesma posição onde sais do repertório, agrupada
+    const habits = new Map<string, { fen: string; played: string; expected: string[]; line: string; n: number; last: number }>();
+    for (const g of games) {
+      if (!g.deviation) continue;
+      const k = `${g.deviation.fen}|${g.deviation.played}`;
+      const h = habits.get(k) ?? { ...g.deviation, n: 0, last: 0 };
+      h.n++;
+      h.last = Math.max(h.last, g.endTime);
+      habits.set(k, h);
+    }
+    const avg = { white: 0, black: 0 } as Record<'white' | 'black', number>;
+    for (const c of ['white', 'black'] as const) {
+      const gs = games.filter((g) => g.color === c);
+      avg[c] = score(gs.filter((g) => g.result === 'win').length, gs.filter((g) => g.result === 'draw').length, gs.length);
+    }
+    return { habitList: [...habits.values()].sort((a, b) => b.n - a.n || b.last - a.last), rates: winRateByOpening(games).filter((r) => r.n >= 3), avg };
+  }, [games]);
 
   return (
     <div class="page">

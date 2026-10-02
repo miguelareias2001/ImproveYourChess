@@ -80,4 +80,18 @@ describe('cache local (RNF-08)', () => {
     expect(await fetchAllGames('Eu')).toHaveLength(1);
     expect(calls).toHaveLength(2); // lista de arquivos (1h) + mês antigo, ambos em cache na 2.ª vez
   });
+
+  it('ignora arquivos fora do Chess.com e guarda o PGN sem relógios', async () => {
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      calls.push(url);
+      const body = url.endsWith('/archives')
+        ? { archives: ['https://evil.example/x', 'https://api.chess.com/pub/player/eu3/games/2020/01'] }
+        : { games: [{ url: 'g1', pgn: '[Event "Live"]\n[ECO "C20"]\n\n1. e4 {[%clk 0:03:00]} e5 {[%clk 0:02:59]} *', end_time: 1, rules: 'chess', white: { username: 'eu3', result: 'win' }, black: { username: 'o', result: 'resigned' } }] };
+      return new Response(JSON.stringify(body), { status: 200 });
+    }));
+    const [g] = await fetchAllGames('eu3');
+    expect(calls.some((u) => u.includes('evil'))).toBe(false);
+    expect(g.pgn).toBe('[ECO "C20"]\n\n1. e4  e5  *');
+  });
 });

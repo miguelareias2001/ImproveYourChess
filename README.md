@@ -19,6 +19,7 @@ npm run build    # gera dist/ (estático)
 3. No Android (Chrome), abrir o URL → menu → **Instalar app**.
 
 O workflow `.github/workflows/ci.yml` corre os testes e o build em cada push.
+`public/_headers` aplica a CSP (só Lichess e Chess.com na rede) e os outros cabeçalhos de segurança no Cloudflare Pages.
 
 ## Arquitetura
 
@@ -86,7 +87,7 @@ Bibliotecas: `chessops` (regras, GPL-3.0), `chessground` (tabuleiro, GPL-3.0) �
 | RF-45 (C) | ❌ Stockfish WASM não implementado |
 | RNF-01..05 | ✅ |
 | RNF-06 | ✅ ~2000 posições: importar ≈ 170 ms (desktop) / ≈ 600 ms (CPU 4× mais lento, telemóvel médio); o ecrã de importação mostra o tempo medido |
-| RNF-07 | ✅ toda a lógica em `src/lib` (sem Preact); ecrãs só apresentam. 51 testes |
+| RNF-07 | ✅ toda a lógica em `src/lib` (sem Preact); ecrãs só apresentam. 56 testes |
 | RNF-08 | ✅ Lichess: 1 pedido de cada vez, ≥250 ms entre pedidos, pausa de 60 s após 429; cache 30 dias. Chess.com: pedidos em série, todos os meses, passados em cache permanente, mês atual 10 min |
 
 ### Limitações conhecidas

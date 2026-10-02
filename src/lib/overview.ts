@@ -1,8 +1,8 @@
-import { db } from './db';
 import { buildLessons, lessonStatuses, nextLesson, type Lesson, type LessonStatus } from './lessons';
 import { activeCardKeys, isNew, State } from './srs';
 import { streak } from './stats';
-import { allCards, listRepertoires, loadGraph, newIntroducedToday } from './store';
+import { RepGraph } from './repertoire';
+import { allCards, getRepMoves, listRepertoires, newIntroducedToday, streakLogs } from './store';
 import type { Repertoire, SrsCard } from './types';
 
 /** Tudo o que o ecrã inicial e o de uma abertura mostram, calculado de uma vez. */
@@ -27,13 +27,15 @@ export interface Overview {
 
 const isDue = (c: SrsCard, now: Date) => !isNew(c) && (new Date(c.card.due) <= now || c.priority > 0);
 
-export async function loadOverview(now = new Date()): Promise<Overview> {
-  const [reps, list, newToday, logs] = await Promise.all([listRepertoires(), allCards(), newIntroducedToday(), (await db()).getAll('reviews')]);
+/** Com `repId`, só essa abertura (o ecrã de uma abertura não precisa das outras). */
+export async function loadOverview(repId?: string, now = new Date()): Promise<Overview> {
+  const [all, list, newToday, logs] = await Promise.all([listRepertoires(), allCards(), newIntroducedToday(), streakLogs(now)]);
+  const reps = all.filter((r) => !repId || r.id === repId);
   const cards = new Map(list.map((c) => [c.key, c]));
   const dueKeys = new Set<string>();
   const out: RepOverview[] = [];
   for (const rep of reps) {
-    const graph = await loadGraph(rep.color, rep.id);
+    const graph = new RepGraph(rep.color, await getRepMoves(rep.id), [rep.rootFen]);
     const keys = activeCardKeys(graph);
     let learned = 0;
     let due = 0;

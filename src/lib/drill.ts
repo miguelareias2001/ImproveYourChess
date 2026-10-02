@@ -25,17 +25,11 @@ export function makeLine(graph: RepGraph, targetFen: string, queued: Set<string>
 
 /** Conjunto de posições que alcançam alguma posição de `targets` (BFS inverso). */
 export function canReachSet(graph: RepGraph, targets: Set<string>): Set<string> {
-  const rev = new Map<string, string[]>();
-  for (const [fen, edges] of graph.byFen) for (const e of edges) {
-    const a = rev.get(e.toFen);
-    if (a) a.push(fen);
-    else rev.set(e.toFen, [fen]);
-  }
   const seen = new Set<string>(targets);
   const stack = [...targets];
   while (stack.length) {
     const f = stack.pop()!;
-    for (const p of rev.get(f) ?? []) if (!seen.has(p)) { seen.add(p); stack.push(p); }
+    for (const p of graph.parents(f)) if (!seen.has(p)) { seen.add(p); stack.push(p); }
   }
   return seen;
 }

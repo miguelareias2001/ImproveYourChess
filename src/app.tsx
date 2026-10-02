@@ -2,6 +2,7 @@ import { createContext } from 'preact';
 import { useCallback, useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { getSettings, saveSettings } from './lib/db';
 import type { Color } from './lib/fen';
+import { pruneLichessCache } from './lib/lichess';
 import { finishLichessLogin } from './lib/oauth';
 import { listRepertoires } from './lib/store';
 import type { Settings } from './lib/types';
@@ -90,6 +91,7 @@ export function App() {
       }
       await saveSettings(s);
       setS(s);
+      pruneLichessCache().catch(() => undefined);
     })();
     const on = () => setOnline(navigator.onLine);
     const pop = () => setStack((st) => (st.length > 1 ? st.slice(0, -1) : st));
@@ -106,7 +108,9 @@ export function App() {
     jobRef.current = true;
     setJob({ label, msg: 'A começar…' });
     try {
-      const done = await fn((msg) => setJob({ label, msg }));
+      // no máximo 4 atualizações por segundo: cada uma volta a desenhar o ecrã aberto
+      let last = 0;
+      const done = await fn((msg) => { const t = Date.now(); if (t - last < 250) return; last = t; setJob({ label, msg }); });
       toast(done || `${label}: pronto ✓`);
     } catch (e) {
       toast(`Erro: ${(e as Error).message}`);

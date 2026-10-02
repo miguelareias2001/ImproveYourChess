@@ -3,7 +3,7 @@ import { parsePgn } from '../src/lib/pgn';
 import { gamesToMoves, RepGraph } from '../src/lib/repertoire';
 import { makeLine, nextStep, advance, weightedPick } from '../src/lib/drill';
 import { mergeCandidates, pickPractical, markPunishable } from '../src/lib/candidates';
-import { analyzeGame, opponentMoveCounts, type ApiGame } from '../src/lib/chesscom';
+import { compareGame, opponentMoveCounts, readGame, type ApiGame } from '../src/lib/chesscom';
 import { buildQueue, gradeCard, newSrsCard, isNew } from '../src/lib/srs';
 import { START, applyMove } from '../src/lib/fen';
 
@@ -107,6 +107,7 @@ describe('candidatos', () => {
 describe('chess.com', () => {
   const graphs = { white: graphOf('1. e4 e5 2. Nf3 *', 'white'), black: graphOf('1. e4 c5 2. Nf3 d6 *', 'black') };
   const game = (pgn: string, white = 'Me', black = 'Opp'): ApiGame => ({ url: `u${Math.random()}`, pgn, end_time: 1, rules: 'chess', white: { username: white, result: 'win' }, black: { username: black, result: 'checkmated' } });
+  const analyzeGame = (g: ApiGame, user: string, gr: typeof graphs) => compareGame(readGame(g, user)!, gr);
 
   it('deteta desvio próprio', () => {
     const r = analyzeGame(game('1. e4 e5 2. Bc4 Nc6 *'), 'me', graphs)!;
@@ -126,6 +127,11 @@ describe('chess.com', () => {
     expect(r.deviation).toBeUndefined();
     expect(r.gap).toBeUndefined();
     expect(r.lastBookLine).toBe('1. e4 e5 2. Nf3');
+  });
+
+  it('só lê a abertura (40 meios-lances)', () => {
+    const long = Array.from({ length: 30 }, (_, i) => (i % 2 ? `${i + 1}. Ng1 Ng8` : `${i + 1}. Nf3 Nf6`)).join(' ');
+    expect(readGame(game(`${long} *`), 'me')!.main).toHaveLength(40);
   });
 
   it('conta os lances dos teus adversários por posição', () => {

@@ -97,6 +97,7 @@ export interface Edge {
 export class RepGraph {
   readonly byFen = new Map<string, Edge[]>();
   readonly roots = new Set<string>();
+  private rev?: Map<string, string[]>;
 
   constructor(readonly color: Color, moves: RepMove[], roots: string[] = [START]) {
     for (const r of roots) this.roots.add(r);
@@ -127,6 +128,19 @@ export class RepGraph {
 
   opponentEdges(fen: string): Edge[] {
     return this.edges(fen).filter((e) => !e.mine);
+  }
+
+  /** Posições com um lance que leva a `fen` (índice inverso, feito uma só vez). */
+  parents(fen: string): string[] {
+    if (!this.rev) {
+      this.rev = new Map();
+      for (const [from, edges] of this.byFen) for (const e of edges) {
+        const a = this.rev.get(e.toFen);
+        if (a) a.push(from);
+        else this.rev.set(e.toFen, [from]);
+      }
+    }
+    return this.rev.get(fen) ?? [];
   }
 
   /** Número de posições distintas (nós) no grafo. */

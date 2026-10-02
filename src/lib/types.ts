@@ -110,7 +110,7 @@ export interface ChessComGameRecord {
   deviation?: { fen: string; played: string; expected: string[]; line: string };
   gap?: { fen: string; played: string; line: string };
   lastBookLine: string;
-  oppMoves?: string[]; // `${fen}|${uci}` dos lances do adversário na abertura (peso no treino)
+  oppMoves?: string[]; // `${fen}|${uci}` dos lances do adversário na abertura; só durante a importação (gravado resumido em GameStats)
 }
 
 export interface Settings {

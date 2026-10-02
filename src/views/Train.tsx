@@ -4,7 +4,7 @@ import { Board, type Arrow } from '../components/Board';
 import { lichessLookup } from '../lib/autorep';
 import { pvScore } from '../lib/candidates';
 import { adoptMove } from '../lib/catalog';
-import { opponentMoveCounts } from '../lib/chesscom';
+import { loadGameStats } from '../lib/chesscom';
 import { db } from '../lib/db';
 import { applyMove, START, turnOf, type Color } from '../lib/fen';
 import { buildLessons, nextLesson, type Lesson } from '../lib/lessons';
@@ -14,7 +14,7 @@ import type { Edge } from '../lib/repertoire';
 import { DrillSession, LineSession, type Trainer } from '../lib/session';
 import { isNew } from '../lib/srs';
 import { streak } from '../lib/stats';
-import { allCards, loadGraph, logReview, newIntroducedToday, putCard } from '../lib/store';
+import { allCards, loadGraph, logReview, newIntroducedToday, putCard, streakLogs } from '../lib/store';
 import type { Settings } from '../lib/types';
 
 type Stage =
@@ -120,9 +120,9 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
   useEffect(() => {
     run.current.alive = true;
     (async () => {
-      const games = await (await db()).getAll('games');
-      opp.current = opponentMoveCounts(games);
-      for (const g of [...games].sort((a, b) => a.endTime - b.endTime)) if (g.deviation) habits.current.set(g.deviation.fen, g.deviation.played);
+      const gs = await loadGameStats();
+      opp.current = gs.opp;
+      habits.current = gs.habits;
       stages.current = await planStages(plan, settings);
       nextStage();
     })();
@@ -173,10 +173,10 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
 
   async function finish() {
     trainer.current = null;
-    const logs = await (await db()).getAll('reviews');
+    const logs = await streakLogs();
     let next: { repId: string; name: string } | undefined;
     if (plan.kind === 'lesson' || plan.kind === 'daily') {
-      const o = await loadOverview();
+      const o = await loadOverview(plan.kind === 'lesson' ? plan.repId : undefined);
       const f = plan.kind === 'lesson' ? o.reps.find((r) => r.rep.id === plan.repId) : focusRep(o, settings.focusRepId);
       if (f?.next) next = { repId: f.rep.id, name: f.next.name };
     }

@@ -3,7 +3,7 @@ import type { Color } from './fen';
 import { parsePgn } from './pgn';
 import { cardKey, findConflicts, gamesToMoves, moveKey, RepGraph, type Conflict } from './repertoire';
 import { newSrsCard } from './srs';
-import type { RepMove, Repertoire, SrsCard } from './types';
+import type { RepMove, Repertoire, ReviewLogEntry, SrsCard } from './types';
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 
@@ -176,6 +176,29 @@ export function startOfToday(): number {
   const d = new Date();
   d.setHours(0, 0, 0, 0);
   return d.getTime();
+}
+
+/** Início do dia de `ts`, `back` dias para trás. */
+function dayStart(ts: number, back = 0): number {
+  const d = new Date(ts);
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - back);
+  return d.getTime();
+}
+
+/** O que `streak` precisa: os últimos 7 dias e a sequência de dias seguidos até hoje — sem ler o histórico todo. */
+export async function streakLogs(now = new Date()): Promise<ReviewLogEntry[]> {
+  const week = dayStart(now.getTime(), 6);
+  let floor = dayStart(now.getTime(), 1); // a sequência continua se houver treino a partir deste dia
+  const out: ReviewLogEntry[] = [];
+  const index = (await db()).transaction('reviews').store.index('byTs');
+  for (let c = await index.openCursor(null, 'prev'); c; c = await c.continue()) {
+    const ts = c.value.ts;
+    if (ts >= floor) floor = Math.min(floor, dayStart(ts, 1));
+    else if (ts < week) break;
+    out.push(c.value);
+  }
+  return out;
 }
 
 export async function newIntroducedToday(): Promise<number> {

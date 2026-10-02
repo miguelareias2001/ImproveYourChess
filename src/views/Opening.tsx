@@ -30,7 +30,7 @@ export function OpeningView({ repId }: { repId: string }) {
   const [tab, setTab] = useState<'path' | 'lines'>('path');
   const [menu, setMenu] = useState(false);
 
-  useEffect(() => { loadOverview().then(setO); }, [dataVersion]);
+  useEffect(() => { loadOverview(repId).then(setO); }, [dataVersion, repId]);
 
   const r = o?.reps.find((x) => x.rep.id === repId);
   if (!o) return <div class="page" />;
