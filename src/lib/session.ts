@@ -1,8 +1,9 @@
-import { turnOf, type Color } from './fen';
+import { applyMove, turnOf, type Color } from './fen';
 import { advance, canReachSet, makeLine, nextStep, weightedPick, type LineCtx, type Step } from './drill';
 import { cardKey, type Edge, type RepGraph } from './repertoire';
-import { activeCardKeys, buildQueue, gradeCard, isNew, State, type QueueInfo } from './srs';
-import type { SrsCard } from './types';
+import { Rating } from 'ts-fsrs';
+import { activeCardKeys, buildQueue, gradeCard, isNew, scheduler, State, type QueueInfo } from './srs';
+import type { Mistake, SrsCard } from './types';
 
 export interface SessionScope {
   colors: Color[];
@@ -174,6 +175,7 @@ export class DrillSession implements Trainer {
 export interface Trainer {
   color: Color;
   fen: string;
+  lastMove?: string; // lance já feito na posição inicial da linha (para o destacar)
   quiz: Quiz | null;
   startLine(): boolean;
   step(): Step;
@@ -277,6 +279,100 @@ export class LineSession implements Trainer {
     if (!this.wrong) {
       this.wrong = true;
       if (c) graded = await this.grade(c, false);
+    }
+    return { kind: 'wrong', expected: q.expected, graded };
+  }
+}
+
+export interface MistakeDeps {
+  retention: number;
+  now?: () => Date;
+  save?: (m: Mistake, correct: boolean, wasNew: boolean) => Promise<void> | void;
+}
+
+/** Aresta "solta" (fora de um repertório) para o ecrã de treino. */
+function looseEdge(fen: string, uci: string, ply: number): Edge {
+  const m = applyMove(fen, uci)!;
+  return { fen, uci: m.uci, san: m.san, toFen: m.toFen, comment: '', nags: [], weight: 1, mine: true, repIds: [], ply, line: '', level: 0 };
+}
+
+/**
+ * Exercícios "encontra o lance" a partir dos erros das tuas partidas, um por linha, pela ordem dada.
+ * Sem ajuda antes de responderes. Errar conta como Again e o exercício volta no fim da sessão (sem contar outra vez).
+ */
+export class MistakeSession implements Trainer {
+  color: Color = 'white';
+  fen = '';
+  lastMove?: string;
+  quiz: Quiz | null = null;
+  mistake: Mistake | null = null;
+  private queue: Mistake[];
+  private repeat = new Set<string>(); // já avaliados nesta sessão: voltam só para praticar
+  private answered = false;
+  private wrong = false;
+
+  constructor(private deps: MistakeDeps, mistakes: Mistake[]) {
+    this.queue = [...mistakes];
+  }
+
+  startLine(): boolean {
+    const m = this.queue.shift();
+    if (!m) return false;
+    this.mistake = m;
+    this.color = m.color;
+    this.fen = m.fen;
+    this.lastMove = m.lastMove;
+    this.quiz = null;
+    this.answered = false;
+    this.wrong = false;
+    return true;
+  }
+
+  step(): Step {
+    const m = this.mistake!;
+    if (this.answered) return { type: 'end' };
+    const expected = m.best.map((uci) => looseEdge(m.fen, uci, m.ply));
+    this.quiz = { fen: m.fen, expected, isNew: false };
+    return { type: 'quiz', expected };
+  }
+
+  pickOpponent(options: Edge[]): Edge {
+    return options[0];
+  }
+
+  play(edge: Edge) {
+    this.fen = edge.toFen;
+    this.lastMove = edge.uci;
+  }
+
+  private async grade(m: Mistake, correct: boolean): Promise<boolean> {
+    if (this.repeat.has(m.key)) return false;
+    this.repeat.add(m.key);
+    const wasNew = isNew(m);
+    const { card } = scheduler(this.deps.retention).next(m.card, this.deps.now?.() ?? new Date(), correct ? Rating.Good : Rating.Again);
+    const upd = { ...m, card, errors: m.errors + (correct ? 0 : 1) };
+    this.mistake = upd;
+    await this.deps.save?.(upd, correct, wasNew);
+    return true;
+  }
+
+  async answer(uci: string): Promise<AnswerResult> {
+    const q = this.quiz;
+    const m = this.mistake;
+    if (!q || !m) return { kind: 'ignored' };
+    const match = q.expected.find((e) => e.uci === uci);
+    if (match) {
+      this.quiz = null;
+      this.answered = true;
+      const graded = !this.wrong && (await this.grade(m, true));
+      this.play(match);
+      return { kind: 'correct', edge: match, graded };
+    }
+    let graded = false;
+    if (!this.wrong) {
+      this.wrong = true;
+      graded = await this.grade(m, false);
+      if (graded) this.queue.push(this.mistake!);
     }
     return { kind: 'wrong', expected: q.expected, graded };
   }

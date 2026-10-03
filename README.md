@@ -37,7 +37,7 @@ na cache `engine-v1` do service worker (funcionam offline). Perfil → Avançado
 | `src/lib/repertoire.ts` | Arestas por FEN (transposições partilham nó), conflitos, grafo, exportação PGN |
 | `src/lib/srs.ts` | FSRS (`ts-fsrs`), fila diária, limite de novos, prioridades |
 | `src/lib/drill.ts` | Motor de linhas: caminho até ao alvo, exploração ponderada |
-| `src/lib/session.ts` | Sessão de drill sem UI: fila, respostas, FSRS, aviso de erros do adversário |
+| `src/lib/session.ts` | Sessão de drill sem UI: fila, respostas, FSRS, aviso de erros do adversário; exercícios dos teus erros |
 | `src/lib/analysis.ts` / `stats.ts` | Análise de candidatos; estatísticas de treino e partidas (atividade, precisão, progresso, linhas, resultados, saídas da teoria, rating) |
 | `src/lib/autosync.ts` | Sincronização automática das partidas ao abrir/voltar à app (15 min, uma de cada vez) |
 | `src/lib/http.ts` | Fila de pedidos por serviço (1 de cada vez, intervalo mínimo, pausa em 429) + cache |
@@ -50,6 +50,7 @@ na cache `engine-v1` do service worker (funcionam offline). Perfil → Avançado
 | `src/lib/catalog.ts` | Catálogo de 20 aberturas populares montadas com o Lichess; "Adotar o meu lance" |
 | `src/lib/overview.ts` | Resumo para o ecrã inicial: domínio, revisões, próxima lição, sequência de dias |
 | `src/lib/diagnose.ts` / `diagnosis.ts` | Erros das tuas partidas: perda de probabilidade de ganhar, tipo de erro, "difícil para o teu nível"; análise em segundo plano |
+| `src/lib/mistakeExplain.ts` | Frase depois de responderes a um exercício: o que o teu lance deixava e o que o melhor lance fazia (factos do motor) |
 | `src/lib/engine.ts` / `uci.ts` | Stockfish 19 lite (WASM, 1 fio) num Web Worker; pedidos em série; leitura UCI |
 | `src/lib/maia.ts` / `maiaClient.ts` / `src/workers/maia.worker.ts` | Maia-3 5M (ONNX, onnxruntime-web) num worker: lance provável de um humano de certo rating |
 | `src/lib/oauth.ts` | "Entrar com Lichess" (OAuth PKCE, sem permissões) para o Opening Explorer |
@@ -101,6 +102,11 @@ Bibliotecas: `chessops` (regras, GPL-3.0), `chessground` (tabuleiro, GPL-3.0) �
   (< 24 meios-lances), **final** (≤ 6 peças sem contar peões e reis), **meio-jogo**. **Difícil para o teu nível:** os lances certos
   têm < 10% das jogadas humanas — Explorer do Lichess até ao meio-lance 20 (com Lichess ligado), senão o Maia ao teu rating.
   Cada partida grava-se à parte (fechar a app a meio não perde nada). Medido: 100 partidas em ~4 min num portátil (~16 min estimados num telemóvel médio, CPU 4× mais lento), sem bloquear o ecrã.
+- **Exercícios "encontra o lance":** cada erro vira um cartão FSRS. Início → **Erros das tuas partidas** → Treinar mostra a posição
+  depois do lance do adversário (sem ajuda) e pede o melhor lance; contam os lances a ≤ 0,1 do melhor. Depois de responder, uma
+  frase explica o que o teu lance da partida deixava (mate, material perdido ou hipóteses de ganhar) e o que o melhor lance fazia.
+  Errar → *Again* e o exercício volta no fim da sessão. Por dia: os vencidos + até 5 novos (os mais caros primeiro; Perfil →
+  Avançado → **Exercícios novos por dia**), com os tipos de erro alternados. Não entram nas estatísticas das aberturas.
 - **Erros habituais** (Chess.com): na lição, seta vermelha no lance que costumas jogar; em Partidas, lista com **Treinar**.
 - Lance do adversário anotado com `?`/`??`: "é um erro — pune-o!". Lances do adversário pesados pelas tuas partidas,
   senão Explorer, senão pesos do PGN (`{[%w 30]}`).
@@ -118,7 +124,7 @@ Bibliotecas: `chessops` (regras, GPL-3.0), `chessground` (tabuleiro, GPL-3.0) �
 | RF-45 (C) | ✅ Stockfish 19 lite WASM no dispositivo (`src/lib/engine.ts`) |
 | RNF-01..05 | ✅ |
 | RNF-06 | ✅ ~2000 posições: importar ≈ 170 ms (desktop) / ≈ 600 ms (CPU 4× mais lento, telemóvel médio); o ecrã de importação mostra o tempo medido |
-| RNF-07 | ✅ toda a lógica em `src/lib` (sem Preact); ecrãs só apresentam. 59 testes |
+| RNF-07 | ✅ toda a lógica em `src/lib` (sem Preact); ecrãs só apresentam. 116 testes |
 | RNF-08 | ✅ Lichess: 1 pedido de cada vez, ≥250 ms entre pedidos, pausa de 60 s após 429; cache 30 dias. Chess.com: pedidos em série, todos os meses, passados em cache permanente, mês atual 10 min |
 
 ### Limitações conhecidas

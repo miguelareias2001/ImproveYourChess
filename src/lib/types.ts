@@ -148,6 +148,7 @@ export interface Mistake {
 
 export interface Settings {
   newPerDay: number;
+  mistakesPerDay: number; // exercícios novos das tuas partidas por dia
   desiredRetention: number;
   opponentWeighting: 'explorer' | 'pgn';
   blindMode: boolean;
@@ -167,6 +168,7 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   newPerDay: 10,
+  mistakesPerDay: 5,
   desiredRetention: 0.9,
   opponentWeighting: 'explorer',
   blindMode: false,

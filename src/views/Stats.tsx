@@ -57,15 +57,16 @@ async function load(newLeft: number): Promise<Data> {
   const active = new Set([...activeCardKeys(graphs.white), ...activeCardKeys(graphs.black)]);
   const reps = list.map((rep) => ({ rep, lessons: buildLessons(new RepGraph(rep.color, moves.get(rep.id)!, [rep.rootFen]), rep.rootFen, rep.variants) }));
   const st = streak(logs);
+  const openingLogs = logs.filter((l) => !l.kind); // precisão e linhas: só o treino de aberturas
   const sum = summarize(graphs, cardList, newLeft);
   return {
     days: activity(logs),
     current: st.days,
     trainedToday: st.today,
     best: bestStreak(logs),
-    weeks: weeklyAccuracy(logs),
+    weeks: weeklyAccuracy(openingLogs),
     progress: repertoireProgress(cardList.filter((c) => active.has(c.key))),
-    lines: lineErrorRates(reps.flatMap(({ rep, lessons }) => lessons.map((lesson) => ({ repId: rep.id, repName: rep.name, lesson }))), logs),
+    lines: lineErrorRates(reps.flatMap(({ rep, lessons }) => lessons.map((lesson) => ({ repId: rep.id, repName: rep.name, lesson }))), openingLogs),
     games: games.length,
     byColor: resultsByColor(games),
     openings: winRateByOpening(games).filter((r) => r.n >= 3),

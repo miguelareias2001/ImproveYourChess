@@ -1,7 +1,7 @@
 import { createEmptyCard, fsrs, generatorParameters, Rating, State, type FSRS } from 'ts-fsrs';
 import type { RepGraph } from './repertoire';
 import { cardKey } from './repertoire';
-import type { SrsCard } from './types';
+import type { Mistake, SrsCard } from './types';
 
 export { State };
 
@@ -15,7 +15,7 @@ export function newSrsCard(fen: string, uci: string, now = new Date()): SrsCard 
   return { key: cardKey(fen, uci), fen, uci, card: createEmptyCard(now), errors: 0, priority: 0 };
 }
 
-export const isNew = (c: SrsCard) => c.card.state === State.New;
+export const isNew = (c: { card: SrsCard['card'] }) => c.card.state === State.New;
 
 /**
  * Regista uma resposta. Cartão novo apresentado com a solução conta como "Good"
@@ -81,4 +81,20 @@ export function buildQueue(cards: SrsCard[], now: Date, newLimitLeft: number, de
     nextDue = cards.filter((c) => !isNew(c) && !due.includes(c)).reduce<Date | undefined>((m, c) => { const d = new Date(c.card.due); return !m || d < m ? d : m; }, undefined);
   }
   return { due, fresh: [...prio, ...rest], newAvailable: news.length, learnedCount: learned, nextDue };
+}
+
+/** Alterna os grupos (`groupOf`) mantendo a ordem dentro de cada um: A1 B1 C1 A2 B2… */
+export function interleave<T>(items: T[], groupOf: (t: T) => string): T[] {
+  const groups = new Map<string, T[]>();
+  for (const t of items) groups.set(groupOf(t), [...(groups.get(groupOf(t)) ?? []), t]);
+  const out: T[] = [];
+  for (let i = 0; out.length < items.length; i++) for (const g of groups.values()) if (g[i]) out.push(g[i]);
+  return out;
+}
+
+/** Exercícios das tuas partidas para hoje: os que venceram e até `newLimit` novos (os que custaram mais primeiro), com os tipos de erro alternados. */
+export function mistakeQueue(mistakes: Mistake[], now: Date, newLimit: number): Mistake[] {
+  const due = mistakes.filter((m) => !isNew(m) && new Date(m.card.due) <= now).sort((a, b) => +new Date(a.card.due) - +new Date(b.card.due));
+  const fresh = mistakes.filter(isNew).sort((a, b) => b.loss - a.loss).slice(0, Math.max(0, newLimit));
+  return interleave([...due, ...fresh], (m) => m.category);
 }

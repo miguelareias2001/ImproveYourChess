@@ -2,8 +2,8 @@ import { db } from './db';
 import type { Color } from './fen';
 import { parsePgn } from './pgn';
 import { cardKey, findConflicts, gamesToMoves, moveKey, RepGraph, type Conflict } from './repertoire';
-import { newSrsCard } from './srs';
-import type { RepMove, Repertoire, ReviewLogEntry, SrsCard } from './types';
+import { mistakeQueue, newSrsCard } from './srs';
+import type { Mistake, RepMove, Repertoire, ReviewLogEntry, SrsCard } from './types';
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 
@@ -168,8 +168,8 @@ export async function putCard(c: SrsCard) {
   await (await db()).put('cards', c);
 }
 
-export async function logReview(cardKey: string, correct: boolean, wasNew: boolean) {
-  await (await db()).add('reviews', { cardKey, ts: Date.now(), correct, wasNew });
+export async function logReview(cardKey: string, correct: boolean, wasNew: boolean, kind?: ReviewLogEntry['kind']) {
+  await (await db()).add('reviews', { cardKey, ts: Date.now(), correct, wasNew, ...(kind && { kind }) });
 }
 
 export function startOfToday(): number {
@@ -201,8 +201,15 @@ export async function streakLogs(now = new Date()): Promise<ReviewLogEntry[]> {
   return out;
 }
 
-export async function newIntroducedToday(): Promise<number> {
+/** Cartões novos de hoje: das aberturas (sem `kind`) ou dos exercícios das partidas (`'mistake'`). */
+export async function newIntroducedToday(kind?: ReviewLogEntry['kind']): Promise<number> {
   const d = await db();
   const logs = await d.getAllFromIndex('reviews', 'byTs', IDBKeyRange.lowerBound(startOfToday()));
-  return new Set(logs.filter((l) => l.wasNew).map((l) => l.cardKey)).size;
+  return new Set(logs.filter((l) => l.wasNew && l.kind === kind).map((l) => l.cardKey)).size;
+}
+
+/** Exercícios das tuas partidas para hoje (no máximo `perDay` novos por dia). */
+export async function mistakesToday(perDay: number, now = new Date()): Promise<Mistake[]> {
+  const [all, newToday] = await Promise.all([(await db()).getAll('mistake'), newIntroducedToday('mistake')]);
+  return mistakeQueue(all, now, perDay - newToday);
 }

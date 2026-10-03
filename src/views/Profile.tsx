@@ -92,6 +92,14 @@ export function ProfileView() {
         <div class="item" onClick={() => go({ name: 'builder' })}><div><b>Explorador de lances</b><div class="muted small">Ver e editar a árvore com dados do Lichess</div></div><span class="chev">›</span></div>
         <div class="item" onClick={() => go({ name: 'pgn' })}><div><b>Importar PGN</b><div class="muted small">Repertórios teus em PGN</div></div><span class="chev">›</span></div>
         <div class="item" onClick={() => go({ name: 'params' })}><div><b>Parâmetros</b><div class="muted small">Ratings do Explorer, FSRS…</div></div><span class="chev">›</span></div>
+        <div class="item">
+          <div><b>Exercícios novos por dia</b><div class="muted small">Erros das tuas partidas que entram no treino</div></div>
+          <div class="stepper">
+            <button onClick={() => set({ mistakesPerDay: Math.max(1, s.mistakesPerDay - 1) })}>−</button>
+            <b>{s.mistakesPerDay}</b>
+            <button onClick={() => set({ mistakesPerDay: s.mistakesPerDay + 1 })}>+</button>
+          </div>
+        </div>
         <div class="item" onClick={analyseNow}><div><b>Analisar partidas agora</b><div class="muted small">Procura os teus erros com o Stockfish, no dispositivo</div></div><span class="chev">›</span></div>
         <div class="item" onClick={deleteEngines}><div><b>Apagar motores</b><div class="muted small">Liberta ~25 MB; voltam a descarregar-se quando forem precisos</div></div><span class="chev">›</span></div>
       </div>

@@ -10,18 +10,20 @@ import { explain } from '../lib/explain';
 import { applyMove, START, turnOf, type Color } from '../lib/fen';
 import { buildLessons, nextLesson, recapLessons, type Lesson } from '../lib/lessons';
 import { cloudEval, explorer } from '../lib/lichess';
+import { explainMistake } from '../lib/mistakeExplain';
 import { focusRep, loadOverview } from '../lib/overview';
 import type { Edge } from '../lib/repertoire';
-import { DrillSession, LineSession, type Trainer } from '../lib/session';
+import { DrillSession, LineSession, MistakeSession, type Trainer } from '../lib/session';
 import { isNew } from '../lib/srs';
 import { streak } from '../lib/stats';
-import { allCards, loadGraph, logReview, newIntroducedToday, putCard, streakLogs } from '../lib/store';
-import type { Settings } from '../lib/types';
+import { allCards, loadGraph, logReview, mistakesToday, newIntroducedToday, putCard, streakLogs } from '../lib/store';
+import type { Mistake, Settings } from '../lib/types';
 import { FullscreenButton } from '../components/FullscreenButton';
 
 type Stage =
   | { kind: 'review'; colors: Color[]; repId?: string; rootFen?: string; intro?: Intro }
-  | { kind: 'guided' | 'recall'; repId: string; lesson: Lesson; intro?: Intro };
+  | { kind: 'guided' | 'recall'; repId: string; lesson: Lesson; intro?: Intro }
+  | { kind: 'mistakes'; intro?: Intro };
 
 interface Intro { title: string; text: string }
 
@@ -42,9 +44,13 @@ interface Ui {
   nonce: number;
   squares: ('todo' | 'ok' | 'bad')[] | null;
   stageTitle: string;
+  next: boolean; // exercício respondido: espera pelo "Seguinte" para dar tempo de ler a explicação
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const day = (ts: number) => new Date(ts).toLocaleDateString('pt-PT', { day: 'numeric', month: 'short', year: 'numeric' });
+/** De onde vem o exercício: abertura e data da partida. */
+const origin = (m: Mistake) => `Da tua partida de ${day(m.endTime)}${m.opening ? ` · ${m.opening}` : ''}`;
 const pawns = (cp: number) => `${cp >= 0 ? '+' : ''}${(cp / 100).toFixed(2)}`;
 const COLORS: Color[] = ['white', 'black'];
 /** Porquê dos lances da seta verde; com várias setas, diz de que lance é cada frase. */
@@ -89,6 +95,7 @@ async function planStages(plan: TrainPlan, settings: Settings): Promise<Stage[]>
     }
     if (found.length) return found.slice(0, 3).map((s, i, a) => ({ ...s, intro: { ...s.intro!, title: `${plan.label || s.intro!.title} · ${i + 1}/${a.length}` } }));
   }
+  if (plan.kind === 'mistakes') return [{ kind: 'mistakes' }];
   if (plan.kind === 'review') return [{ kind: 'review', colors: plan.color ? [plan.color] : COLORS, repId: plan.repId, rootFen: plan.rootFen }];
   if (plan.kind === 'practice') {
     const rep = await (await db()).get('repertoires', plan.repId);
@@ -112,7 +119,7 @@ async function planStages(plan: TrainPlan, settings: Settings): Promise<Stage[]>
 
 export function TrainView({ plan }: { plan: TrainPlan }) {
   const { settings, back, replace, bump, runJob } = useApp();
-  const [ui, setUi] = useState<Ui>({ phase: 'loading', fen: '', orientation: 'white', interactive: false, arrows: [], line: '', msg: null, note: '', nonce: 0, squares: null, stageTitle: '' });
+  const [ui, setUi] = useState<Ui>({ phase: 'loading', fen: '', orientation: 'white', interactive: false, arrows: [], line: '', msg: null, note: '', nonce: 0, squares: null, stageTitle: '', next: false });
   const uiRef = useRef(ui);
   uiRef.current = ui;
   const patch = (p: Partial<Ui>) => setUi((x) => ({ ...x, ...p }));
@@ -143,8 +150,13 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
   }, []);
 
   const save = async (c: Parameters<typeof putCard>[0], correct: boolean, wasNew: boolean) => { await putCard(c); await logReview(c.key, correct, wasNew); };
+  const saveMistake = async (m: Mistake, correct: boolean, wasNew: boolean) => { await (await db()).put('mistake', m); await logReview(m.key, correct, wasNew, 'mistake'); };
 
   async function makeTrainer(s: Stage): Promise<Trainer | null> {
+    if (s.kind === 'mistakes') {
+      const list = await mistakesToday(settings.mistakesPerDay);
+      return list.length ? new MistakeSession({ retention: settings.desiredRetention, save: saveMistake }, list) : null;
+    }
     const cards = await allCards();
     if (s.kind === 'review') {
       const [white, black, newToday] = await Promise.all([loadGraph('white', s.repId), loadGraph('black', s.repId), newIntroducedToday()]);
@@ -157,6 +169,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
 
   function stageTitle(s: Stage) {
     if (s.kind === 'review') return 'Revisão';
+    if (s.kind === 'mistakes') return 'Erros das tuas partidas';
     return s.kind === 'guided' ? `Nova linha · ${s.lesson.name}` : `De memória · ${s.lesson.name}`;
   }
 
@@ -171,11 +184,11 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
       if (!t) continue;
       trainer.current = t;
       started.current = true;
-      const squares = s.kind === 'review' ? null : s.lesson.edges.filter((e) => e.mine).map(() => 'todo' as const);
+      const squares = 'lesson' in s ? s.lesson.edges.filter((e) => e.mine).map(() => 'todo' as const) : null;
       square.current = 0;
       patch({ stageTitle: stageTitle(s), squares, orientation: t.color });
       if (s.intro) {
-        patch({ phase: 'intro', fen: s.kind === 'review' ? uiRef.current.fen : s.lesson.edges[0].fen, arrows: [], lastMove: undefined, msg: null, note: '', line: '', interactive: false });
+        patch({ phase: 'intro', fen: 'lesson' in s ? s.lesson.edges[0].fen : uiRef.current.fen, arrows: [], lastMove: undefined, msg: null, note: '', line: '', interactive: false });
         return;
       }
       patch({ phase: 'play' });
@@ -204,7 +217,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
     if (!run.current.alive) return;
     if (!t.startLine()) { nextStage(); return; }
     run.current.id++;
-    patch({ fen: t.fen, orientation: t.color, lastMove: undefined, arrows: [], note: '', line: '', msg: null, interactive: false });
+    patch({ fen: t.fen, orientation: t.color, lastMove: t.lastMove, arrows: [], note: '', line: '', msg: null, interactive: false, next: false });
     loop(run.current.id);
   }
 
@@ -235,6 +248,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
     while (alive()) {
       const step = t.step();
       if (step.type === 'end') {
+        if (stage.kind === 'mistakes') { patch({ interactive: false, next: true }); return; }
         patch({ interactive: false });
         await sleep(Math.max(500, settings.autoplayDelayMs * 2));
         if (alive()) nextLine();
@@ -243,6 +257,10 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
       if (step.type === 'quiz') {
         const q = t.quiz!;
         firstTry.current = true;
+        if (t instanceof MistakeSession) {
+          patch({ interactive: true, arrows: [], line: origin(t.mistake!), msg: { kind: 'info', text: 'Encontra o melhor lance.' } });
+          return;
+        }
         const blunder = q.opponentBlunder ? `⚠ ${q.opponentBlunder.san} é um erro — pune-o! ` : '';
         const habit = q.isNew ? habitArrow(q.fen, q.expected) : undefined;
         const arrows: Arrow[] = q.isNew ? q.expected.map((x) => ({ uci: x.uci, brush: 'green' as const })) : [];
@@ -291,7 +309,8 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
     const t = trainer.current;
     const q = t?.quiz;
     if (!t || !q) return;
-    if (!q.expected.some((e) => e.uci === uci) && firstTry.current) {
+    const m = t instanceof MistakeSession ? t.mistake : null;
+    if (!m && !q.expected.some((e) => e.uci === uci) && firstTry.current) {
       patch({ interactive: false });
       const a = await goodAlternative(q.fen, uci, q.expected);
       if (a) { setAlt(a); patch({ phase: 'alt' }); return; }
@@ -301,13 +320,13 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
       if (firstTry.current) { tally.current.total++; tally.current.ok++; mark(true); }
       square.current++;
       const e = r.edge;
-      const habit = !q.isNew ? habitArrow(q.fen, q.expected) : undefined;
+      const habit = !q.isNew && !m ? habitArrow(q.fen, q.expected) : undefined;
       patch({
         interactive: false,
         fen: e.toFen,
         lastMove: e.uci,
-        note: e.comment,
-        line: e.line,
+        note: m ? explainMistake(m) : e.comment,
+        line: m ? uiRef.current.line : e.line,
         arrows: [],
         msg: { kind: 'ok', text: habit ? `✓ ${e.san} — nas tuas partidas costumas jogar ${habit.san} aqui.` : `✓ ${e.san}` },
       });
@@ -320,7 +339,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
         nonce: uiRef.current.nonce + 1,
         arrows: [...r.expected.map((x) => ({ uci: x.uci, brush: 'green' as const })), ...(uci === '0000' ? [] : [{ uci, brush: 'red' as const }])],
         msg: { kind: 'bad', text: uci === '0000' ? `É ${r.expected.map((x) => x.san).join(' ou ')} — joga-o.` : 'Não é esse. Joga o lance da seta.' },
-        note: why(r.expected),
+        note: m ? explainMistake(m) : why(r.expected),
       });
     }
   }
@@ -422,6 +441,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
         {ui.phase === 'loading' && <p class="muted center">A preparar…</p>}
         {ui.phase === 'busy' && <p class="muted center">A atualizar o repertório…</p>}
         {ui.phase === 'play' && ui.interactive && <button class="text-btn" onClick={() => onUserMove('0000')}>Não sei</button>}
+        {ui.next && <button class="cta big" onClick={nextLine}>Seguinte</button>}
       </div>
       {alt && (
         <div class="sheet-bg">

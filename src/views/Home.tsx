@@ -5,6 +5,7 @@ import { lichessLookup } from '../lib/autorep';
 import { canDeepen, deepenRepertoire } from '../lib/deepen';
 import type { Color } from '../lib/fen';
 import { focusRep, loadOverview, type Overview, type RepOverview } from '../lib/overview';
+import { mistakesToday } from '../lib/store';
 
 export const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 
@@ -64,8 +65,9 @@ function Shelf({ title, color, reps }: { title: string; color: Color; reps: RepO
 export function HomeView() {
   const { settings, go, dataVersion, job } = useApp();
   const [o, setO] = useState<Overview | null>(null);
+  const [drills, setDrills] = useState(0);
 
-  useEffect(() => { loadOverview().then(setO); }, [dataVersion]);
+  useEffect(() => { loadOverview().then(setO); mistakesToday(settings.mistakesPerDay).then((l) => setDrills(l.length)); }, [dataVersion, settings.mistakesPerDay]);
   useDeepen(o);
 
   if (!o) return <div class="page" />;
@@ -117,6 +119,14 @@ export function HomeView() {
           ) : (
             <button class="cta big" onClick={() => go({ name: 'train', plan: { kind: 'daily' } })}>Começar</button>
           )}
+        </div>
+      )}
+
+      {drills > 0 && (
+        <div class="card workout">
+          <div class="workout-title">Erros das tuas partidas</div>
+          <p class="muted">{drills === 1 ? '1 exercício' : `${drills} exercícios`} para hoje: encontra o lance que te escapou.</p>
+          <button class="cta big" onClick={() => go({ name: 'train', plan: { kind: 'mistakes' } })}>Treinar</button>
         </div>
       )}
 

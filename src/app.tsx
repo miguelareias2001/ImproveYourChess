@@ -27,7 +27,8 @@ export type TrainPlan =
   | { kind: 'daily' }
   | { kind: 'lesson'; repId: string; lessonId?: string } // sem lessonId: a próxima
   | { kind: 'review'; color?: Color; repId?: string; rootFen?: string; label?: string }
-  | { kind: 'practice'; repId: string; lessonIds: string[]; label: string };
+  | { kind: 'practice'; repId: string; lessonIds: string[]; label: string }
+  | { kind: 'mistakes' }; // exercícios dos erros das tuas partidas
 
 export type Route =
   | { name: 'home' }
