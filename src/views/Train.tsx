@@ -13,6 +13,7 @@ import { cloudEval, explorer } from '../lib/lichess';
 import { explainMistake } from '../lib/mistakeExplain';
 import { focusRep, loadOverview } from '../lib/overview';
 import { patternTitle, type PatternFilter } from '../lib/patterns';
+import { ending } from '../lib/play';
 import type { Edge } from '../lib/repertoire';
 import { DrillSession, LineSession, MistakeSession, type Trainer } from '../lib/session';
 import { isNew } from '../lib/srs';
@@ -461,7 +462,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
         {ui.phase === 'busy' && <p class="muted center">A atualizar o repertório…</p>}
         {ui.phase === 'play' && ui.interactive && <button class="text-btn" onClick={() => onUserMove('0000')}>Não sei</button>}
         {ui.next && <button class="cta big" onClick={nextLine}>Seguinte</button>}
-        {ui.next && mistake && <button class="ghost big" onClick={() => go({ name: 'play', fen: ui.fen, color: mistake.color, ply: mistake.ply + 1 })}>Continuar contra o Maia</button>}
+        {ui.next && mistake && !ending(ui.fen, mistake.color) && <button class="ghost big" onClick={() => go({ name: 'play', fen: ui.fen, color: mistake.color, ply: mistake.ply + 1 })}>Continuar contra o Maia</button>}
       </div>
       {alt && (
         <div class="sheet-bg">
