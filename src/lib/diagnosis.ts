@@ -1,7 +1,7 @@
 import { analyseGame, acceptedShare, DIAGNOSIS_V, HARD_SHARE, type IsHard } from './diagnose';
 import { db, getSettings } from './db';
 import { stockfish } from './engine';
-import { humanPolicy } from './play';
+import { chessComScale, humanPolicy } from './play';
 import { createEmptyCard } from 'ts-fsrs';
 import type { ChessComGameRecord, Settings } from './types';
 
@@ -12,7 +12,7 @@ function hardFor(g: ChessComGameRecord, s: Settings): IsHard {
   return async (fen, accepted, ply) => {
     if (!g.rating) return undefined;
     try {
-      return acceptedShare(await humanPolicy(fen, ply, g.rating, g.oppRating ?? g.rating, s), accepted) < HARD_SHARE;
+      return acceptedShare(await humanPolicy(fen, ply, chessComScale(g, g.rating), chessComScale(g, g.oppRating ?? g.rating), s), accepted) < HARD_SHARE;
     } catch {
       return undefined;
     }

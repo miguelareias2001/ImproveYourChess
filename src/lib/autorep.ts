@@ -2,7 +2,7 @@ import { pvScore } from './candidates';
 import { fetchAllGames, importChessComGames, opponentMoveCounts, readGames, type ChessComImportSummary } from './chesscom';
 import { applyMove, START, turnOf, type Color } from './fen';
 import { lichessQueue, RateLimitedError } from './http';
-import { cloudEval, explorer } from './lichess';
+import { cloudEval, explorer, fetchLichessGames } from './lichess';
 import { lineLabel } from './pgn';
 import { moveKey, RepGraph } from './repertoire';
 import { db } from './db';
@@ -10,7 +10,7 @@ import { deleteRepertoire, loadGraph, saveRepertoire } from './store';
 import type { ChessComGameRecord, RepMove, Repertoire, Settings, Variant } from './types';
 
 /**
- * Repertórios automáticos a partir das partidas do Chess.com.
+ * Repertórios automáticos a partir das tuas partidas (Chess.com e Lichess).
  * Lances teus: o melhor da cloud eval do Lichess (sem eval: o mais jogado no Explorer).
  * Lances do adversário: os que os teus adversários jogaram; onde a árvore já saiu das tuas partidas, o Explorer.
  * Um repertório por abertura (posição após 2 meios-lances); variantes = nomes do Explorer dentro dela.
@@ -227,14 +227,24 @@ export interface SyncSummary extends ChessComImportSummary {
   repertoires: number;
 }
 
+/** Há conta de onde importar partidas? */
+export const hasAccount = (s: Settings) => !!(s.chesscomUsername.trim() || s.lichessUsername.trim());
+
 /**
- * Importa todas as partidas, monta os repertórios e depois analisa desvios/lacunas contra eles.
+ * Importa todas as partidas (Chess.com e Lichess), monta os repertórios e depois analisa desvios/lacunas contra eles.
  * Sem `lookup` (sincronização automática) não remonta os repertórios: só analisa as partidas contra os atuais.
  */
-export async function syncChessCom(username: string, lookup: Lookup | null, onProgress: (msg: string) => void): Promise<SyncSummary> {
-  onProgress('A descarregar partidas…');
-  const api = await fetchAllGames(username);
-  const read = await readGames(api, username, (n) => onProgress(`A ler partidas… ${n}/${api.length}`));
+export async function syncGames(s: Settings, lookup: Lookup | null, onProgress: (msg: string) => void): Promise<SyncSummary> {
+  const read = [];
+  for (const [user, get] of [
+    [s.chesscomUsername.trim(), fetchAllGames],
+    [s.lichessUsername.trim(), (u: string) => fetchLichessGames(u, s)],
+  ] as const) {
+    if (!user) continue;
+    onProgress('A descarregar partidas…');
+    const api = await get(user);
+    read.push(...(await readGames(api, user, (n) => onProgress(`A ler partidas… ${n}/${api.length}`))));
+  }
   const records = read.map((r) => r.rec);
   onProgress(`${records.length} partidas. A analisar posições…`);
   const repertoires = lookup ? await buildAutoRepertoires(records, lookup, (n) => onProgress(`${records.length} partidas. A analisar posições… ${n}`)) : 0;

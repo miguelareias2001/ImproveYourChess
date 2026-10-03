@@ -16,6 +16,7 @@ export interface ApiGame {
   black: ApiPlayer;
   eco?: string;
   time_class?: string;
+  site?: 'lichess';
 }
 
 const DRAWS = new Set(['agreed', 'repetition', 'stalemate', 'insufficient', '50move', 'timevsinsufficient']);
@@ -49,7 +50,7 @@ const slimPgn = (pgn: string) =>
       return clk ? `{${clk[0]}}` : '';
     })
     .split('\n')
-    .filter((l) => !l.startsWith('[') || /^\[(ECO|ECOUrl|SetUp|FEN|TimeControl) /.test(l))
+    .filter((l) => !l.startsWith('[') || /^\[(ECO|ECOUrl|Opening|SetUp|FEN|TimeControl) /.test(l))
     .join('\n');
 
 /** Segundos no relógio depois de cada meio-lance, pela ordem dos lances (a linha principal não tem variantes). */
@@ -61,7 +62,7 @@ export function clocksOf(pgn: string): number[] {
 const baseTimeOf = (tc?: string) => (tc && /^\d+(\+\d+)?$/.test(tc) ? Number(tc.split('+')[0]) : undefined);
 
 const slimPlayer = (p: ApiPlayer): ApiPlayer => ({ username: p.username, result: p.result, rating: p.rating });
-const slim = (g: ApiGame): ApiGame => ({ url: g.url, pgn: g.pgn && slimPgn(g.pgn), end_time: g.end_time, rules: g.rules, eco: g.eco, time_class: g.time_class, white: slimPlayer(g.white), black: slimPlayer(g.black) });
+export const slim = (g: ApiGame): ApiGame => ({ url: g.url, pgn: g.pgn && slimPgn(g.pgn), end_time: g.end_time, rules: g.rules, eco: g.eco, time_class: g.time_class, white: slimPlayer(g.white), black: slimPlayer(g.black), site: g.site });
 
 /** Formato dos meses em cache: v2 trouxe o rating, v3 os relógios (o diagnóstico precisa deles). */
 const MONTH_V = 3;
@@ -83,6 +84,8 @@ export async function fetchAllGames(username: string): Promise<ApiGame[]> {
 }
 
 function openingName(g: ApiGame, headers: Record<string, string>): string {
+  // Lichess: "Queen's Gambit Declined: Exchange Variation" → como o Chess.com, "Queens Gambit Declined Exchange Variation"
+  if (headers.Opening && headers.Opening !== '?') return headers.Opening.replace(/[:,']/g, '');
   const eco = headers.ECOUrl ?? g.eco ?? '';
   const slug = eco.split('/openings/')[1];
   if (slug) {
@@ -113,7 +116,7 @@ export function readGame(g: ApiGame, username: string): ReadGame | null {
   return {
     rec: {
       url: g.url, endTime: g.end_time * 1000, color, result, opening: openingName(g, pg.headers), lastBookLine: '', oppMoves, rating: mine.rating, timeClass: g.time_class,
-      oppRating: opp.rating, moves: all.map((m) => m.uci), clocks: clocks.length === all.length ? clocks : undefined, baseTime: baseTimeOf(pg.headers.TimeControl),
+      oppRating: opp.rating, moves: all.map((m) => m.uci), clocks: clocks.length === all.length ? clocks : undefined, baseTime: baseTimeOf(pg.headers.TimeControl), site: g.site,
     },
     main,
   };

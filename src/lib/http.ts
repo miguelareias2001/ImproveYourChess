@@ -62,8 +62,9 @@ export const chessComQueue = new RequestQueue('Chess.com', 100);
 
 /**
  * Pedido JSON através de uma fila. 404 → null. 429 → pausa a fila e lança erro. 401 → UnauthorizedError.
+ * O tempo limite conta até à resposta começar; `read` lê o corpo (por omissão, JSON).
  */
-export async function queuedJson<T>(q: RequestQueue, url: string, init: RequestInit = {}, timeoutMs = 10_000): Promise<T | null> {
+export async function queuedJson<T>(q: RequestQueue, url: string, init: RequestInit = {}, timeoutMs = 10_000, read = (r: Response) => r.json() as Promise<T>): Promise<T | null> {
   return q.run(url, async () => {
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), timeoutMs);
@@ -82,7 +83,7 @@ export async function queuedJson<T>(q: RequestQueue, url: string, init: RequestI
     }
     if (r.status === 401) throw new UnauthorizedError(LICHESS_EXPIRED);
     if (!r.ok) throw new Error(`${q.name}: HTTP ${r.status}`);
-    return (await r.json()) as T;
+    return read(r);
   });
 }
 

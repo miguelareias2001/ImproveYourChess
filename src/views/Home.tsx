@@ -100,7 +100,7 @@ export function HomeView() {
         <div class="card hero">
           <h2>Ainda não tens aberturas</h2>
           <p class="muted">Monta o teu repertório a partir das tuas partidas, ou escolhe aberturas populares.</p>
-          <button class="primary big" onClick={() => go({ name: 'games' })}>Importar do Chess.com</button>
+          <button class="primary big" onClick={() => go({ name: 'games' })}>Importar as minhas partidas</button>
           <button class="ghost big" onClick={() => go({ name: 'add' })}>Escolher aberturas</button>
         </div>
       )}

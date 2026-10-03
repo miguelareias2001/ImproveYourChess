@@ -19,7 +19,8 @@ import type { Mistake, MistakeCategory, Repertoire, SrsCard } from '../lib/types
 
 const pct = (x: number) => Math.round(x * 100);
 const COLOR_NAME: Record<Color, string> = { white: 'brancas', black: 'pretas' };
-const TIME_CLASS: Record<string, string> = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rápidas', daily: 'Diárias' };
+const TIME_CLASS: Record<string, string> = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rápidas', classical: 'Clássicas', daily: 'Diárias' };
+const seriesLabel = (x: RatingSeries) => `${TIME_CLASS[x.timeClass] ?? x.timeClass}${x.site ? ' (Lichess)' : ''}`;
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 interface RepLessons { rep: Repertoire; lessons: Lesson[] }
@@ -111,7 +112,7 @@ export function StatsView() {
         <>
           <h2 class="section-title">Treino</h2>
           <Activity d={data} />
-          <Minutes weeks={data.training} timeClass={data.ratings[0]?.timeClass} />
+          <Minutes weeks={data.training} timeClass={data.ratings[0] && seriesLabel(data.ratings[0])} />
           <Accuracy weeks={data.weeks} />
           <RepProgress p={data.progress} />
           <Lines lines={data.lines} />
@@ -193,7 +194,7 @@ const KINDS: { kind: TrainingKind; label: string; cls: string }[] = [
 ];
 
 /** Minutos de treino por semana e tipo, com a linha do rating por cima (no mesmo eixo das semanas). */
-function Minutes({ weeks, timeClass }: { weeks: TrainingWeek[]; timeClass?: string }) {
+function Minutes({ weeks, timeClass: tc }: { weeks: TrainingWeek[]; timeClass?: string }) {
   const total = (w: TrainingWeek) => w.opening + w.mistake + w.play;
   const max = Math.max(1, ...weeks.map(total));
   const minutes = Math.round(weeks.reduce((a, w) => a + total(w), 0));
@@ -202,7 +203,6 @@ function Minutes({ weeks, timeClass }: { weeks: TrainingWeek[]; timeClass?: stri
   const lo = Math.min(...rs);
   const hi = Math.max(...rs);
   const y = (r: number) => (hi > lo ? 94 - ((r - lo) / (hi - lo)) * 88 : 50);
-  const tc = timeClass && (TIME_CLASS[timeClass] ?? timeClass);
   return (
     <div class="card">
       <div class="stat-head"><h2>Treino e rating</h2><span class="muted small">minutos por semana</span></div>
@@ -331,7 +331,7 @@ function LineRow({ l, plan, bad }: { l: LineStat; plan?: TrainPlan; bad?: boolea
 
 function NoGames() {
   const { tab } = useApp();
-  return <div class="card"><Empty text="Importa as tuas partidas do Chess.com para veres resultados por abertura, onde sais da teoria e a evolução do rating." label="Importar partidas" onClick={() => tab({ name: 'games' })} /></div>;
+  return <div class="card"><Empty text="Importa as tuas partidas do Chess.com ou do Lichess para veres resultados por abertura, onde sais da teoria e a evolução do rating." label="Importar partidas" onClick={() => tab({ name: 'games' })} /></div>;
 }
 
 function Wdl({ t }: { t: Tally }) {
@@ -481,11 +481,11 @@ function Ratings({ series }: { series: RatingSeries[] }) {
         <>
           {series.length > 1 && (
             <div class="seg">
-              {series.map((x, i) => <button key={x.timeClass} class={x === s ? 'on' : ''} onClick={() => setSel(i)}>{TIME_CLASS[x.timeClass] ?? x.timeClass}</button>)}
+              {series.map((x, i) => <button key={seriesLabel(x)} class={x === s ? 'on' : ''} onClick={() => setSel(i)}>{seriesLabel(x)}</button>)}
             </div>
           )}
           <RatingChart s={s} />
-          <Insight text={`${TIME_CLASS[s.timeClass] ?? s.timeClass}: ${s.points[s.points.length - 1].r}${s.change90 ? ` (${s.change90 > 0 ? '+' : ''}${s.change90} nos últimos 90 dias)` : ', igual há 90 dias'}.`} />
+          <Insight text={`${seriesLabel(s)}: ${s.points[s.points.length - 1].r}${s.change90 ? ` (${s.change90 > 0 ? '+' : ''}${s.change90} nos últimos 90 dias)` : ', igual há 90 dias'}.`} />
         </>
       )}
     </div>

@@ -44,9 +44,9 @@ Uma versão nova da app só entra (recarrega) fora do treino e de montagens em c
 | `src/lib/analysis.ts` / `stats.ts` | Análise de candidatos; estatísticas de treino e partidas (atividade, minutos de treino × rating, precisão, progresso, linhas, resultados, saídas da teoria, rating) |
 | `src/lib/autosync.ts` | Sincronização automática das partidas ao abrir/voltar à app (15 min, uma de cada vez) |
 | `src/lib/http.ts` | Fila de pedidos por serviço (1 de cada vez, intervalo mínimo, pausa em 429) + cache |
-| `src/lib/autorep.ts` | Repertórios automáticos a partir de todas as partidas do Chess.com (melhor lance da cloud eval, adversário pelas tuas partidas/Explorer, variantes com nome do Explorer) |
+| `src/lib/autorep.ts` | Repertórios automáticos a partir de todas as partidas do Chess.com e do Lichess (melhor lance da cloud eval, adversário pelas tuas partidas/Explorer, variantes com nome do Explorer) |
 | `src/lib/candidates.ts` | Junta Explorer + cloud eval, lance prático, erros comuns |
-| `src/lib/lichess.ts` / `chesscom.ts` | APIs públicas + cache em IndexedDB |
+| `src/lib/lichess.ts` / `chesscom.ts` | APIs públicas + cache em IndexedDB; partidas do Lichess (NDJSON, incremental) convertidas para o formato do Chess.com |
 | `src/lib/store.ts` / `db.ts` / `backup.ts` | IndexedDB, importação/reimportação, backup JSON |
 | `src/lib/lessons.ts` | Lições de uma abertura (caminho estilo Lotus): linhas por frequência, ≤ 4 lances novos cada |
 | `src/lib/deepen.ts` | Teoria que cresce: quando o caminho de uma abertura auto/catálogo está quase no fim, monta o nível seguinte |
@@ -76,8 +76,8 @@ Bibliotecas: `chessops` (regras, GPL-3.0), `chessground` (tabuleiro, GPL-3.0) �
 
 ## Como funciona (inspirado no Lotus Chess)
 
-- **Primeira utilização:** Entrar com Lichess → username do Chess.com (monta o repertório das tuas partidas)
-  ou escolher aberturas do catálogo. Sem Chess.com, o PGN continua em Perfil → Avançado.
+- **Primeira utilização:** Entrar com Lichess → username do Chess.com e/ou do Lichess (monta o repertório
+  das tuas partidas) ou escolher aberturas do catálogo. Sem contas, o PGN continua em Perfil → Avançado.
 - **Início:** sequência de dias 🔥, cartão **Treino de hoje** (revisões em atraso + exercícios dos erros das tuas partidas + uma
   linha nova da abertura em foco, até ao limite de lances novos por dia) com um só botão; **O que mais te custa pontos**: os 3
   padrões de erro que mais probabilidade de ganhar te custaram (tipo de erro; na abertura, cada abertura à parte; um erro cujo
@@ -101,7 +101,7 @@ Bibliotecas: `chessops` (regras, GPL-3.0), `chessground` (tabuleiro, GPL-3.0) �
   fracas/fortes; das partidas, resultados por abertura e cor, **erros por tipo** (a mesma tendência por 10 partidas, com
   uma frase "estás a errar menos/mais"), onde sais da teoria (tu ou o adversário), treino × resultados e
   rating por ritmo. Cada métrica tem uma frase de leitura e, quando aponta um problema, um botão para treinar essa linha.
-- **Sincronização automática:** com username do Chess.com, ao abrir a app ou voltar a ela (no máximo de 15 em 15 min) importa as
+- **Sincronização automática:** com username do Chess.com ou do Lichess, ao abrir a app ou voltar a ela (no máximo de 15 em 15 min) importa as
   partidas novas em segundo plano e recalcula desvios/lacunas contra o repertório atual — não o remonta (isso é o botão Atualizar).
   Sem rede ou com erro, falha em silêncio e tenta na próxima vez.
 - **Erros nas tuas partidas:** depois de cada sincronização (e em Perfil → Avançado → **Analisar partidas agora**), o Stockfish
@@ -120,10 +120,11 @@ Bibliotecas: `chessops` (regras, GPL-3.0), `chessground` (tabuleiro, GPL-3.0) �
   Errar → *Again* e o exercício volta no fim da sessão. Por dia: os vencidos + até 5 novos (os mais caros primeiro; Perfil →
   Avançado → **Exercícios novos por dia**), com os tipos de erro alternados. Não entram nas estatísticas das aberturas.
 - **Jogar contra o Maia:** no fim de uma lição ("Jogar contra o Maia desta posição") ou depois de responderes a um exercício
-  ("Continuar contra o Maia"), continuas a partida contra um humano do teu rating do Chess.com (o da partida mais recente):
+  ("Continuar contra o Maia"), continuas a partida contra um humano do teu rating (o da partida mais recente;
+  o rating do Lichess desce 250 para a escala do Chess.com):
   Explorer do Lichess até ao meio-lance 20, depois o Maia, com o lance sorteado pela probabilidade. No fim (mate, afogamento ou
   "Acabar a partida"), a avaliação do Stockfish na posição final.
-- **Erros habituais** (Chess.com): na lição, seta vermelha no lance que costumas jogar; em Partidas, lista com **Treinar**.
+- **Erros habituais** (Chess.com e Lichess): na lição, seta vermelha no lance que costumas jogar; em Partidas, lista com **Treinar**.
 - Lance do adversário anotado com `?`/`??`: "é um erro — pune-o!". Lances do adversário pesados pelas tuas partidas,
   senão Explorer, senão pesos do PGN (`{[%w 30]}`).
 

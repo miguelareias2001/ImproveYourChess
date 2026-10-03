@@ -55,7 +55,7 @@ export function ProfileView() {
             : <button class="small-btn" onClick={startLichessLogin}>Entrar</button>}
         </div>
         <div class="item" onClick={() => go({ name: 'games' })}>
-          <div><b>Chess.com</b><div class="muted small">{s.chesscomUsername || 'Não ligado'}</div></div>
+          <div><b>Partidas</b><div class="muted small">{[s.chesscomUsername && `Chess.com: ${s.chesscomUsername}`, s.lichessUsername && `Lichess: ${s.lichessUsername}`].filter(Boolean).join(' · ') || 'Nenhuma conta'}</div></div>
           <span class="chev">›</span>
         </div>
       </div>

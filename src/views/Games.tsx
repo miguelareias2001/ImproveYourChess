@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useApp } from '../app';
-import { lichessLookup } from '../lib/autorep';
+import { hasAccount, lichessLookup } from '../lib/autorep';
 import { lockedSync, syncing } from '../lib/autosync';
 import { winRateByOpening } from '../lib/chesscom';
 import { checkLichessToken } from '../lib/oauth';
@@ -13,7 +13,9 @@ const BUSY = 'As partidas já estão a ser atualizadas — tenta daqui a pouco.'
 
 export function GamesView() {
   const { settings, setSettings, go, bump, dataVersion, runJob, job, toast } = useApp();
-  const [user, setUser] = useState(settings.chesscomUsername);
+  const [cc, setCc] = useState(settings.chesscomUsername);
+  const [li, setLi] = useState(settings.lichessUsername);
+  const accounts = { ...settings, chesscomUsername: cc.trim(), lichessUsername: li.trim() };
   const [games, setGames] = useState<ChessComGameRecord[]>([]);
   const [gaps, setGaps] = useState<Gap[]>([]);
 
@@ -26,14 +28,13 @@ export function GamesView() {
   }, [dataVersion]);
 
   async function sync() {
-    const u = user.trim();
-    if (!u) return;
+    if (!hasAccount(accounts)) return;
     if (!settings.lichessToken) { toast('Liga primeiro o Lichess (Perfil) — é daí que vêm os melhores lances.'); go({ name: 'profile' }); return; }
     if (syncing()) { toast(BUSY); return; }
-    await setSettings({ ...settings, chesscomUsername: u });
+    await setSettings(accounts);
     runJob('A montar o teu repertório', async (p) => {
       await checkLichessToken(settings.lichessToken); // antes de descarregar as partidas, não no fim
-      const r = await lockedSync(u, lichessLookup(settings), p);
+      const r = await lockedSync(accounts, lichessLookup(settings), p);
       return r ? `${r.fetched} partidas lidas: ${r.repertoires} aberturas no teu repertório ✓` : BUSY;
     });
   }
@@ -60,10 +61,10 @@ export function GamesView() {
       <h1 class="page-title">Partidas</h1>
       <div class="card">
         <label class="label">Utilizador do Chess.com</label>
-        <div class="row">
-          <input placeholder="o teu username" value={user} onInput={(e) => setUser((e.target as HTMLInputElement).value)} />
-          <button class="cta" onClick={sync} disabled={!!job || !navigator.onLine || !user.trim()}>{games.length ? 'Atualizar' : 'Importar'}</button>
-        </div>
+        <input placeholder="o teu username" value={cc} onInput={(e) => setCc((e.target as HTMLInputElement).value)} />
+        <label class="label">Utilizador do Lichess</label>
+        <input placeholder="o teu username" value={li} onInput={(e) => setLi((e.target as HTMLInputElement).value)} />
+        <button class="cta" onClick={sync} disabled={!!job || !navigator.onLine || !hasAccount(accounts)}>{games.length ? 'Atualizar' : 'Importar'}</button>
         {job ? <p class="muted small">{job.label}: {job.msg}</p> : (
           <p class="muted small">{games.length ? `${games.length} partidas importadas. Atualizar refaz o repertório com as partidas novas — o teu progresso mantém-se.` : 'A app lê as tuas partidas e monta um repertório para cada abertura que jogas. A primeira vez demora alguns minutos.'}</p>
         )}

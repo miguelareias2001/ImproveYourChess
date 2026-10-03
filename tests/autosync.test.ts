@@ -8,16 +8,19 @@ import { DEFAULT_SETTINGS } from '../src/lib/types';
 const summary: SyncSummary = { fetched: 10, fresh: 3, deviations: 0, gaps: 0, repertoires: 0 };
 const T0 = 1_000_000_000_000;
 
-describe('sincronização automática do Chess.com', () => {
+const ME = { ...DEFAULT_SETTINGS, onboarded: true, chesscomUsername: 'eu' };
+
+describe('sincronização automática das partidas', () => {
   beforeEach(async () => {
-    await saveSettings({ ...DEFAULT_SETTINGS, onboarded: true, chesscomUsername: 'eu' });
+    await saveSettings(ME);
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it('só quando há username e passaram 15 min desde a última', () => {
-    const s = { ...DEFAULT_SETTINGS, onboarded: true, chesscomUsername: 'eu' };
+  it('só quando há username (Chess.com ou Lichess) e passaram 15 min desde a última', () => {
+    const s = ME;
     expect(autoSyncDue(s, T0)).toBe(true);
     expect(autoSyncDue({ ...s, chesscomUsername: ' ' }, T0)).toBe(false);
+    expect(autoSyncDue({ ...s, chesscomUsername: '', lichessUsername: 'eu' }, T0)).toBe(true);
     expect(autoSyncDue({ ...s, onboarded: false }, T0)).toBe(false);
     expect(autoSyncDue({ ...s, chesscomSyncedAt: T0 - SYNC_EVERY + 1 }, T0)).toBe(false);
     expect(autoSyncDue({ ...s, chesscomSyncedAt: T0 - SYNC_EVERY }, T0)).toBe(true);
@@ -26,9 +29,9 @@ describe('sincronização automática do Chess.com', () => {
   it('trinco: nunca duas ao mesmo tempo, e grava a hora da sincronização', async () => {
     let release!: () => void;
     const sync = vi.fn(() => new Promise<SyncSummary>((r) => { release = () => r(summary); }));
-    const first = lockedSync('eu', null, () => undefined, sync, () => T0);
+    const first = lockedSync(ME, null, () => undefined, sync, () => T0);
     expect(syncing()).toBe(true);
-    expect(await lockedSync('eu', null, () => undefined, sync, () => T0)).toBeNull();
+    expect(await lockedSync(ME, null, () => undefined, sync, () => T0)).toBeNull();
     release();
     expect(await first).toEqual(summary);
     expect(sync).toHaveBeenCalledTimes(1);
@@ -40,7 +43,7 @@ describe('sincronização automática do Chess.com', () => {
     const sync = vi.fn(async () => summary);
     const onStart = vi.fn();
     expect(await autoSync(onStart, sync, () => T0)).toEqual(summary);
-    expect(sync).toHaveBeenCalledWith('eu', null, expect.any(Function));
+    expect(sync).toHaveBeenCalledWith(expect.objectContaining({ chesscomUsername: 'eu' }), null, expect.any(Function));
     expect(onStart).toHaveBeenCalledTimes(1);
 
     expect(await autoSync(onStart, sync, () => T0 + SYNC_EVERY - 1)).toBeNull();
@@ -53,7 +56,7 @@ describe('sincronização automática do Chess.com', () => {
 
   it('não corre se o botão manual estiver a sincronizar', async () => {
     let release!: () => void;
-    const manual = lockedSync('eu', null, () => undefined, () => new Promise<SyncSummary>((r) => { release = () => r(summary); }), () => T0);
+    const manual = lockedSync(ME, null, () => undefined, () => new Promise<SyncSummary>((r) => { release = () => r(summary); }), () => T0);
     const sync = vi.fn(async () => summary);
     expect(await autoSync(() => undefined, sync, () => T0)).toBeNull();
     expect(sync).not.toHaveBeenCalled();

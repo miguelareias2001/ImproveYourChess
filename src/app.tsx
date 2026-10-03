@@ -117,8 +117,8 @@ export function App() {
       // quem já tinha repertórios antes do novo ecrã inicial não repete a configuração
       if (!s.onboarded && (await listRepertoires()).length) s = { ...s, onboarded: true };
       try {
-        const token = await finishLichessLogin();
-        if (token) { s = { ...s, lichessToken: token }; toast('Lichess ligado ✓'); }
+        const login = await finishLichessLogin();
+        if (login) { s = { ...s, lichessToken: login.token, lichessUsername: s.lichessUsername || (login.username ?? '') }; toast('Lichess ligado ✓'); }
       } catch (e) {
         toast((e as Error).message);
       }

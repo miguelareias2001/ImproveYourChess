@@ -19,8 +19,8 @@ export async function startLichessLogin() {
   location.href = `https://lichess.org/oauth?${q}`;
 }
 
-/** No regresso do Lichess (`?code=…&state=…`): troca o código pelo token. null se não for um regresso. */
-export async function finishLichessLogin(): Promise<string | null> {
+/** No regresso do Lichess (`?code=…&state=…`): troca o código pelo token (e lê o username). null se não for um regresso. */
+export async function finishLichessLogin(): Promise<{ token: string; username?: string } | null> {
   const q = new URLSearchParams(location.search);
   const code = q.get('code');
   const state = q.get('state');
@@ -37,7 +37,10 @@ export async function finishLichessLogin(): Promise<string | null> {
     body: new URLSearchParams({ grant_type: 'authorization_code', code: code!, code_verifier: saved.verifier, redirect_uri: redirectUri(), client_id: CLIENT_ID }),
   });
   if (!r.ok) throw new Error(`Lichess recusou a ligação (HTTP ${r.status}).`);
-  return ((await r.json()) as { access_token: string }).access_token;
+  const token = ((await r.json()) as { access_token: string }).access_token;
+  // o username serve para importar as partidas do Lichess; sem ele, a ligação vale na mesma
+  const acc = await fetch('https://lichess.org/api/account', { headers: { Authorization: `Bearer ${token}` } }).then((a) => (a.ok ? a.json() : null)).catch(() => null) as { username?: string } | null;
+  return { token, username: acc?.username };
 }
 
 /** "Desligar": revoga o token no próprio Lichess (apagá-lo só daqui deixava-o válido). Sem rede, fica só apagado aqui. */

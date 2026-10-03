@@ -291,26 +291,28 @@ export function trainingImpact(games: ChessComGameRecord[], cards: SrsCard[]): {
   return out;
 }
 
-export interface RatingSeries { timeClass: string; points: { t: number; r: number }[]; games: number; change90: number }
+export interface RatingSeries { timeClass: string; site?: 'lichess'; points: { t: number; r: number }[]; games: number; change90: number }
 
 /** Rating por ritmo de jogo ao longo do tempo (o último de cada dia). Só partidas importadas com rating. */
 export function ratingSeries(games: ChessComGameRecord[], now = Date.now()): RatingSeries[] {
   const by = new Map<string, ChessComGameRecord[]>();
   for (const g of games) {
     if (g.rating === undefined || !g.timeClass) continue;
-    const a = by.get(g.timeClass) ?? [];
+    const k = `${g.site ?? ''}|${g.timeClass}`; // ratings do Lichess e do Chess.com são de escalas diferentes
+    const a = by.get(k) ?? [];
     a.push(g);
-    by.set(g.timeClass, a);
+    by.set(k, a);
   }
   const out: RatingSeries[] = [];
-  for (const [timeClass, gs] of by) {
+  for (const gs of by.values()) {
+    const { timeClass, site } = gs[0];
     gs.sort((a, b) => a.endTime - b.endTime);
     const daily = new Map<number, { t: number; r: number }>();
     for (const g of gs) daily.set(startOfDay(g.endTime), { t: g.endTime, r: g.rating! });
     const points = [...daily.values()];
     const last = points[points.length - 1].r;
     const from = [...points].reverse().find((p) => p.t <= now - 90 * DAY) ?? points[0];
-    out.push({ timeClass, points, games: gs.length, change90: last - from.r });
+    out.push({ timeClass: timeClass!, site, points, games: gs.length, change90: last - from.r });
   }
   return out.sort((a, b) => b.games - a.games);
 }

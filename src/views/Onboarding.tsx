@@ -1,21 +1,22 @@
 import { useState } from 'preact/hooks';
 import { useApp } from '../app';
 import { FullscreenButton } from '../components/FullscreenButton';
-import { lichessLookup } from '../lib/autorep';
+import { hasAccount, lichessLookup } from '../lib/autorep';
 import { lockedSync } from '../lib/autosync';
 import { checkLichessToken, startLichessLogin } from '../lib/oauth';
 
-/** Primeira utilização: Lichess (base de dados) → de onde vem o repertório (Chess.com ou catálogo). */
+/** Primeira utilização: Lichess (base de dados) → de onde vem o repertório (partidas do Chess.com/Lichess ou catálogo). */
 export function OnboardingView() {
   const { settings, setSettings, runJob, go, toast } = useApp();
   const [step, setStep] = useState<'welcome' | 'lichess' | 'source'>(settings.lichessToken ? 'source' : 'welcome');
-  const [user, setUser] = useState(settings.chesscomUsername);
+  const [cc, setCc] = useState(settings.chesscomUsername);
+  const [li, setLi] = useState(settings.lichessUsername);
+  const accounts = { ...settings, chesscomUsername: cc.trim(), lichessUsername: li.trim() };
   const [token, setToken] = useState('');
   const [manual, setManual] = useState(false);
 
-  async function fromChessCom() {
-    const u = user.trim();
-    if (!u) return;
+  async function fromGames() {
+    if (!hasAccount(accounts)) return;
     try {
       await checkLichessToken(settings.lichessToken);
     } catch {
@@ -24,10 +25,10 @@ export function OnboardingView() {
       toast('A ligação ao Lichess expirou — entra outra vez.');
       return;
     }
-    const s = { ...settings, chesscomUsername: u, onboarded: true };
+    const s = { ...accounts, onboarded: true };
     // o trinco da sincronização fica com a montagem antes de `onboarded` ligar a sincronização automática
     runJob('A montar o teu repertório', async (p) => {
-      const r = await lockedSync(u, lichessLookup(s), p);
+      const r = await lockedSync(s, lichessLookup(s), p);
       return r ? `${r.fetched} partidas lidas: ${r.repertoires} aberturas no teu repertório ✓` : 'As partidas já estão a ser atualizadas — tenta daqui a pouco.';
     });
     await setSettings(s);
@@ -46,7 +47,7 @@ export function OnboardingView() {
           <div class="ob-logo">♞</div>
           <h1>Aprende as tuas aberturas</h1>
           <ul class="ob-points">
-            <li><b>Repertório feito para ti</b><span>A partir das tuas partidas no Chess.com, ou escolhe aberturas populares.</span></li>
+            <li><b>Repertório feito para ti</b><span>A partir das tuas partidas no Chess.com ou no Lichess, ou escolhe aberturas populares.</span></li>
             <li><b>Linhas curtas</b><span>Primeiro segues as setas, depois jogas de memória.</span></li>
             <li><b>Revisão inteligente</b><span>Só voltas às posições que estás a esquecer.</span></li>
           </ul>
@@ -76,10 +77,11 @@ export function OnboardingView() {
         <div class="ob-step">
           <div class="ob-logo">♟</div>
           <h1>Onde jogas?</h1>
-          <p class="muted">Lemos as tuas partidas públicas do Chess.com e montamos um repertório para cada abertura que jogas.</p>
-          <input placeholder="Utilizador do Chess.com" value={user} onInput={(e) => setUser((e.target as HTMLInputElement).value)} />
-          <button class="cta big" disabled={!user.trim()} onClick={fromChessCom}>Montar o meu repertório</button>
-          <button class="ghost big" onClick={fromCatalog}>Não jogo no Chess.com — escolher aberturas</button>
+          <p class="muted">Lemos as tuas partidas públicas e montamos um repertório para cada abertura que jogas. Preenche uma conta ou as duas.</p>
+          <input placeholder="Utilizador do Chess.com" value={cc} onInput={(e) => setCc((e.target as HTMLInputElement).value)} />
+          <input placeholder="Utilizador do Lichess" value={li} onInput={(e) => setLi((e.target as HTMLInputElement).value)} />
+          <button class="cta big" disabled={!hasAccount(accounts)} onClick={fromGames}>Montar o meu repertório</button>
+          <button class="ghost big" onClick={fromCatalog}>Não jogo online — escolher aberturas</button>
         </div>
       )}
     </div>

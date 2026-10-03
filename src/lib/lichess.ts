@@ -1,4 +1,6 @@
-import { cachedFetch, lichessQueue, pruneCache, queuedJson } from './http';
+import { slim, type ApiGame } from './chesscom';
+import { db } from './db';
+import { cachedFetch, isOnline, lichessQueue, pruneCache, queuedJson } from './http';
 import { fullFen } from './fen';
 import type { CloudEval, ExplorerData, Settings } from './types';
 
@@ -63,4 +65,64 @@ export function bucketsForChessCom(chessComRating: number): number[] {
   if (idx + 1 < RATING_BUCKETS.length) out.push(RATING_BUCKETS[idx + 1]);
   if (idx - 1 >= 0 && li - RATING_BUCKETS[idx] < 100) out.unshift(RATING_BUCKETS[idx - 1]);
   return out;
+}
+
+interface LichessPlayer { user?: { name: string }; rating?: number }
+interface LichessGame {
+  id: string;
+  variant: string;
+  speed: string;
+  status: string;
+  lastMoveAt: number;
+  winner?: 'white' | 'black';
+  players: { white: LichessPlayer; black: LichessPlayer };
+  pgn?: string;
+}
+
+/** Ritmos do Lichess com o nome do Chess.com (as estatísticas agrupam por ritmo). */
+const SPEED: Record<string, string> = { ultraBullet: 'bullet', correspondence: 'daily' };
+const UNFINISHED = new Set(['created', 'started', 'aborted', 'noStart', 'unknownFinish']);
+
+/** Uma partida do Lichess no formato do Chess.com (o resto da importação não precisa de saber de onde vem). */
+export function fromLichess(g: LichessGame): ApiGame | null {
+  if (g.variant !== 'standard' || UNFINISHED.has(g.status) || !g.pgn) return null;
+  // vitória/derrota como o Chess.com; sem vencedor é empate ("agreed")
+  const player = (c: 'white' | 'black') => ({
+    username: g.players[c].user?.name ?? '',
+    result: !g.winner ? 'agreed' : g.winner === c ? 'win' : 'lose',
+    rating: g.players[c].rating,
+  });
+  return slim({
+    url: `https://lichess.org/${g.id}`, pgn: g.pgn, end_time: Math.floor(g.lastMoveAt / 1000), rules: 'chess',
+    time_class: SPEED[g.speed] ?? g.speed, white: player('white'), black: player('black'), site: 'lichess',
+  });
+}
+
+const DAY = 24 * 3600 * 1000;
+/** Formato das partidas em cache (muda → descarrega tudo outra vez). */
+const GAMES_V = 1;
+
+/**
+ * Todas as partidas do Lichess de `username`. Guardadas em cache; depois só se pedem as dos últimos dias
+ * (`since`, com 7 dias de margem para partidas por correspondência). Sem rede, serve as da cache.
+ */
+export async function fetchLichessGames(username: string, s: Settings): Promise<ApiGame[]> {
+  const u = encodeURIComponent(username.trim().toLowerCase());
+  const key = `li|games|${u}`;
+  const d = await db();
+  const hit = (await d.get('cache', key))?.data as { v: number; games: ApiGame[] } | undefined;
+  const old = hit?.v === GAMES_V ? hit.games : [];
+  if (!isOnline()) return old;
+  const since = old.length ? Math.max(...old.map((g) => g.end_time)) * 1000 - 7 * DAY : 0;
+  // O Lichess envia ~20 partidas/s (60 com login): só as 1000 mais recentes, para a 1.ª importação não levar minutos.
+  const params = new URLSearchParams({ since: String(since), max: '1000', pgnInJson: 'true', clocks: 'true', evals: 'false', literate: 'false' });
+  const init = { headers: { Accept: 'application/x-ndjson', ...(authHeaders(s).headers as Record<string, string> | undefined) } };
+  const text = await queuedJson(lichessQueue, `https://lichess.org/api/games/user/${u}?${params}`, init, 30_000, (r) => r.text());
+  if (text === null) throw new Error('Lichess: utilizador não encontrado.');
+  const fresh = text.split('\n').filter(Boolean).map((l) => fromLichess(JSON.parse(l) as LichessGame)).filter((g): g is ApiGame => !!g);
+  const byUrl = new Map(old.map((g) => [g.url, g]));
+  for (const g of fresh) byUrl.set(g.url, g);
+  const games = [...byUrl.values()];
+  await d.put('cache', { key, ts: Date.now(), data: { v: GAMES_V, games } });
+  return games;
 }

@@ -115,7 +115,7 @@ export function PlayView({ fen: start, color, ply: startPly }: { fen: string; co
         ) : (
           <>
             {error ? <div class="msg bad">{error}</div> : <p class="muted center">{thinking ? 'O Maia está a pensar…' : myTurn ? 'A tua vez.' : ''}</p>}
-            <p class="muted small center">O Maia joga como um humano do teu rating no Chess.com.</p>
+            <p class="muted small center">O Maia joga como um humano do teu rating.</p>
             <button class="text-btn" onClick={() => finish('Partida terminada.', fen, true)}>Acabar a partida</button>
           </>
         )}

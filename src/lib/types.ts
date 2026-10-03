@@ -114,13 +114,14 @@ export interface ChessComGameRecord {
   gap?: { fen: string; played: string; line: string };
   lastBookLine: string;
   rating?: number; // o teu rating depois da partida
-  timeClass?: string; // bullet, blitz, rapid, daily
+  timeClass?: string; // bullet, blitz, rapid, classical, daily
   oppMoves?: string[]; // `${fen}|${uci}` dos lances do adversário na abertura; só durante a importação (gravado resumido em GameStats)
   oppRating?: number;
   moves?: string[]; // UCI da partida inteira (para o diagnóstico)
   clocks?: number[]; // segundos no relógio de quem jogou, depois de cada meio-lance
   baseTime?: number; // tempo inicial (segundos); sem ele (partidas por correspondência) não há "apuros de tempo"
   analysed?: number; // versão do diagnóstico que já correu nesta partida
+  site?: 'lichess'; // sem site: Chess.com (o rating do Lichess é de outra escala)
 }
 
 export type MistakeCategory = 'tactic' | 'hanging' | 'opening' | 'endgame' | 'time' | 'middlegame';
@@ -161,6 +162,7 @@ export interface Settings {
   punishMinShare: number; // fração (0.05 = 5%)
   lichessToken: string;
   chesscomUsername: string;
+  lichessUsername: string;
   chesscomSyncedAt?: number; // última sincronização das partidas (automática ou o botão)
   onboarded: boolean;
   focusRepId?: string; // abertura de onde vem a lição do "Treino de hoje"
@@ -181,5 +183,6 @@ export const DEFAULT_SETTINGS: Settings = {
   punishMinShare: 0.05,
   lichessToken: '',
   chesscomUsername: '',
+  lichessUsername: '',
   onboarded: false,
 };

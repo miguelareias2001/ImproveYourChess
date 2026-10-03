@@ -8,6 +8,8 @@ export type Policy = { uci: string; p: number }[];
 
 /** Rating do Chess.com → Lichess (o Maia e o Explorer usam a escala do Lichess). */
 const LICHESS_OFFSET = 250;
+/** Um rating de uma partida na escala do Chess.com (a das partidas do Lichess desce `LICHESS_OFFSET`). */
+export const chessComScale = (g: Pick<ChessComGameRecord, 'site'>, r: number) => (g.site === 'lichess' ? r - LICHESS_OFFSET : r);
 const EXPLORER_PLIES = 20; // na abertura conta o que se joga mesmo (base de dados do Lichess)
 const MIN_GAMES = 50;
 
@@ -59,5 +61,5 @@ export const ENDING: Record<Ending, string> = {
 export function currentRating(games: ChessComGameRecord[]): number | undefined {
   let best: ChessComGameRecord | undefined;
   for (const g of games) if (g.rating !== undefined && (!best || g.endTime > best.endTime)) best = g;
-  return best?.rating;
+  return best && chessComScale(best, best.rating!);
 }
