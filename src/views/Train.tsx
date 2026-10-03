@@ -6,6 +6,7 @@ import { pvScore } from '../lib/candidates';
 import { adoptMove } from '../lib/catalog';
 import { loadGameStats } from '../lib/chesscom';
 import { db } from '../lib/db';
+import { explain } from '../lib/explain';
 import { applyMove, START, turnOf, type Color } from '../lib/fen';
 import { buildLessons, nextLesson, recapLessons, type Lesson } from '../lib/lessons';
 import { cloudEval, explorer } from '../lib/lichess';
@@ -46,6 +47,8 @@ interface Ui {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const pawns = (cp: number) => `${cp >= 0 ? '+' : ''}${(cp / 100).toFixed(2)}`;
 const COLORS: Color[] = ['white', 'black'];
+/** Porquê dos lances da seta verde; com várias setas, diz de que lance é cada frase. */
+const why = (es: Edge[]) => es.map((e) => { const t = explain(e.fen, e.uci, e.comment); return t && es.length > 1 ? `${e.san}: ${t}` : t; }).filter(Boolean).join(' | ');
 
 async function lessonFor(repId: string, lessonId?: string): Promise<{ l: Lesson; lessons: Lesson[] } | undefined> {
   const rep = await (await db()).get('repertoires', repId);
@@ -247,7 +250,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
         const text = q.isNew
           ? habit ? `Nas tuas partidas jogas ${habit.san} aqui. O melhor é ${q.expected[0].san} — joga-o.` : 'Joga o lance da seta.'
           : stage.kind === 'review' ? 'Qual é o teu lance?' : 'A tua vez.';
-        patch({ interactive: true, arrows, msg: { kind: q.isNew ? 'new' : 'info', text: blunder + text } });
+        patch({ interactive: true, arrows, msg: { kind: q.isNew ? 'new' : 'info', text: blunder + text }, ...(q.isNew && { note: why(q.expected) }) });
         return; // espera pelo utilizador
       }
       const edge = step.type === 'auto' ? step.edge : t.pickOpponent(step.options, step.options.length > 1 ? await opponentGames(t.fen, step.options) : undefined);
@@ -317,7 +320,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
         nonce: uiRef.current.nonce + 1,
         arrows: [...r.expected.map((x) => ({ uci: x.uci, brush: 'green' as const })), ...(uci === '0000' ? [] : [{ uci, brush: 'red' as const }])],
         msg: { kind: 'bad', text: uci === '0000' ? `É ${r.expected.map((x) => x.san).join(' ou ')} — joga-o.` : 'Não é esse. Joga o lance da seta.' },
-        note: r.expected.map((x) => x.comment).filter(Boolean).join(' | '),
+        note: why(r.expected),
       });
     }
   }
@@ -326,7 +329,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
     const a = alt!;
     setAlt(null);
     firstTry.current = true; // não conta como erro: o teu lance também era bom
-    patch({ phase: 'play', interactive: true, nonce: uiRef.current.nonce + 1, arrows: [{ uci: a.exp.uci, brush: 'green' }], msg: { kind: 'new', text: `Joga ${a.exp.san}, o lance do teu repertório.` } });
+    patch({ phase: 'play', interactive: true, nonce: uiRef.current.nonce + 1, arrows: [{ uci: a.exp.uci, brush: 'green' }], msg: { kind: 'new', text: `Joga ${a.exp.san}, o lance do teu repertório.` }, note: why([a.exp]) });
   }
 
   async function adopt() {
