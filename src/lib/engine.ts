@@ -7,6 +7,12 @@ import { parseBestMove, parseInfo, type EngineLine } from './uci';
  * Os pedidos correm um de cada vez, pela ordem de chegada.
  */
 
+/** Apaga as caches dos motores (todas, ou só as de versões antigas). */
+export async function dropEngineCaches(keepCurrent: boolean) {
+  if (!('caches' in self)) return;
+  for (const k of await caches.keys()) if (k.startsWith('engine-') && !(keepCurrent && k === import.meta.env.VITE_ENGINE_CACHE)) await caches.delete(k);
+}
+
 export const engineUrl = (file: string) => new URL(`engine/${file}`, document.baseURI).href;
 
 export interface AnalyseOpts {
@@ -15,6 +21,8 @@ export interface AnalyseOpts {
   multiPv?: number;
 }
 
+const TIMEOUT = 60_000;
+
 class Stockfish {
   private worker?: Worker;
   private listener: (msg: string) => void = () => undefined;
@@ -22,17 +30,27 @@ class Stockfish {
   private chain: Promise<unknown> = Promise.resolve();
   private multiPv = 1;
 
+  /** Desliga o motor; o próximo pedido arranca outro. */
+  private reset(why: string) {
+    this.worker?.terminate();
+    this.worker = undefined;
+    this.multiPv = 1;
+    this.fail(new Error(why));
+  }
+
   private send(cmd: string) {
     this.worker!.postMessage(cmd);
   }
 
   /** Envia `cmd` e espera pela primeira mensagem que `done` aceite. */
   private until<T>(cmd: string, done: (msg: string) => T | undefined): Promise<T> {
-    return new Promise((resolve, reject) => {
-      this.fail = reject;
+    return new Promise<T>((resolve, reject) => {
+      // um motor que deixou de responder não pode prender a fila para sempre
+      const timer = setTimeout(() => this.reset('O Stockfish deixou de responder.'), TIMEOUT);
+      this.fail = (e) => { clearTimeout(timer); reject(e); };
       this.listener = (msg) => {
         const r = done(msg);
-        if (r !== undefined) resolve(r);
+        if (r !== undefined) { clearTimeout(timer); resolve(r); }
       };
       this.send(cmd);
     });
@@ -43,12 +61,7 @@ class Stockfish {
     this.worker = new Worker(engineUrl('stockfish-19-lite-single.js'));
     this.worker.onmessage = (e) => this.listener(String(e.data));
     // sem rede e sem cache o motor não carrega: falha o pedido e tenta de novo no próximo
-    this.worker.onerror = () => {
-      this.worker?.terminate();
-      this.worker = undefined;
-      this.multiPv = 1;
-      this.fail(new Error('O Stockfish não carregou.'));
-    };
+    this.worker.onerror = () => this.reset('O Stockfish não carregou.');
     await this.until('uci', (m) => (m === 'uciok' ? true : undefined));
     await this.until('isready', (m) => (m === 'readyok' ? true : undefined));
   }

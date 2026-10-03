@@ -92,9 +92,12 @@ export function interleave<T>(items: T[], groupOf: (t: T) => string): T[] {
   return out;
 }
 
+/** Quanto vale treinar um erro: o que custou, menos se o lance certo for raro para o teu nível (difícil de aprender agora). */
+export const worth = (m: Mistake) => m.loss * (m.hard ? 0.3 : 1);
+
 /** Exercícios das tuas partidas para hoje: os que venceram e até `newLimit` novos (os que custaram mais primeiro), com os tipos de erro alternados. */
 export function mistakeQueue(mistakes: Mistake[], now: Date, newLimit: number): Mistake[] {
   const due = mistakes.filter((m) => !isNew(m) && new Date(m.card.due) <= now).sort((a, b) => +new Date(a.card.due) - +new Date(b.card.due));
-  const fresh = mistakes.filter(isNew).sort((a, b) => b.loss - a.loss).slice(0, Math.max(0, newLimit));
+  const fresh = mistakes.filter(isNew).sort((a, b) => worth(b) - worth(a)).slice(0, Math.max(0, newLimit));
   return interleave([...due, ...fresh], (m) => m.category);
 }

@@ -20,6 +20,13 @@ export function maia(fen: string, eloSelf: number, eloOppo = eloSelf): Promise<M
       if (error) p?.reject(new Error(error));
       else p?.resolve(r);
     };
+    // o modelo não carregou (sem rede e sem cache) ou o worker morreu: falham os pedidos em curso e o próximo arranca outro
+    worker.onerror = () => {
+      worker?.terminate();
+      worker = undefined;
+      for (const p of pending.values()) p.reject(new Error('O Maia não carregou.'));
+      pending.clear();
+    };
   }
   const id = nextId++;
   const base = new URL('.', document.baseURI).href;

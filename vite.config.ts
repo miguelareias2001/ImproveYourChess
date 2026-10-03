@@ -1,16 +1,22 @@
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import preact from '@preact/preset-vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+// a cache dos motores muda de nome quando o Stockfish ou o onnxruntime mudam de versão (a antiga apaga-se ao arrancar)
+const version = (pkg: string) => JSON.parse(readFileSync(`node_modules/${pkg}/package.json`, 'utf8')).version;
+const engineCache = `engine-sf${version('stockfish')}-ort${version('onnxruntime-web')}`;
+
 // base relativa: funciona em qualquer caminho (Cloudflare Pages em /, ou num subcaminho).
 export default defineConfig({
   base: './',
+  define: { 'import.meta.env.VITE_ENGINE_CACHE': JSON.stringify(engineCache) },
   optimizeDeps: { exclude: ['onnxruntime-web'] },
   worker: { format: 'es' },
   plugins: [
     preact(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt', // a nova versão entra fora do treino (app.tsx), não a meio de um exercício
       includeAssets: ['icon.svg'],
       manifest: {
         name: 'Improve Your Chess — Aberturas',
@@ -34,7 +40,7 @@ export default defineConfig({
         globIgnores: ['engine/**'],
         navigateFallback: 'index.html',
         // Motores (Stockfish, Maia e o WebAssembly do onnxruntime): descarregados só quando são precisos, depois sempre da cache.
-        runtimeCaching: [{ urlPattern: /\/engine\/|\.wasm$/, handler: 'CacheFirst', options: { cacheName: 'engine-v1', cacheableResponse: { statuses: [200] } } }],
+        runtimeCaching: [{ urlPattern: /\/engine\/|\.wasm$/, handler: 'CacheFirst', options: { cacheName: engineCache, cacheableResponse: { statuses: [200] } } }],
       },
     }),
   ],

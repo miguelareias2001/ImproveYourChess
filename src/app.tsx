@@ -1,4 +1,5 @@
 import { createContext } from 'preact';
+import { registerSW } from 'virtual:pwa-register';
 import { useCallback, useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { getSettings, saveSettings } from './lib/db';
 import type { Color } from './lib/fen';
@@ -85,6 +86,8 @@ export function App() {
   const [job, setJob] = useState<Job | null>(null);
   const [syncNote, setSyncNote] = useState<string | null>(null);
   const jobRef = useRef(false);
+  const [updateReady, setUpdateReady] = useState(false);
+  const [updateSW] = useState(() => registerSW({ immediate: true, onNeedRefresh: () => setUpdateReady(true) }));
 
   const toast = useCallback((m: string) => { setToast(m); setTimeout(() => setToast((x) => (x === m ? null : x)), 4000); }, []);
   const bump = useCallback(() => setDV((v) => v + 1), []);
@@ -175,9 +178,13 @@ export function App() {
     }
   }, []);
 
+  const route = stack[stack.length - 1];
+  const training = route.name === 'train' || route.name === 'play';
+  // versão nova publicada: recarrega quando não estás a meio de um treino nem de uma montagem
+  useEffect(() => { if (updateReady && !training && !job) updateSW(true); }, [updateReady, training, job]);
+
   if (!settings) return <div class="loading">A carregar…</div>;
 
-  const route = stack[stack.length - 1];
   const go = (r: Route) => { setStack((st) => [...st, r]); history.pushState(null, ''); };
   const ctx: Ctx = {
     settings,
@@ -195,7 +202,6 @@ export function App() {
     diagnose,
   };
 
-  const training = route.name === 'train' || route.name === 'play';
   return (
     <AppCtx.Provider value={ctx}>
       <div class="app">

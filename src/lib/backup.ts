@@ -52,6 +52,8 @@ export async function importBackup(json: string): Promise<void> {
     data.repMoves = [...groupByRep(data.moves as RepMove[])].map(([repId, moves]) => ({ repId, moves }));
   }
   for (const s of STORES) if (data[s] !== undefined && !Array.isArray(data[s])) throw new Error('Backup inválido.');
+  // backup de antes dos exercícios das partidas: as partidas voltam a ser analisadas para os recriar
+  if (data.mistake === undefined && Array.isArray(data.games)) data.games = data.games.map(({ analysed: _, ...g }: { analysed?: number }) => g);
   const { lichessToken } = await getSettings();
   const d = await db();
   const tx = d.transaction([...STORES], 'readwrite');

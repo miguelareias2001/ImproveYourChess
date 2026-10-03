@@ -42,12 +42,16 @@ export async function deepenRepertoire(rep: Repertoire, lookup: Lookup, onNode?:
     const min = Math.max(thresholds(games).min / 2 ** level, weight * 0.005);
     tree = await buildTree(rep.color, (await loadGameStats()).opp, weight, lookup, onNode, { known, min, maxPly: 20 + 6 * level, from: { fen: root, ply: 2, line: top.line } });
   }
-  const have = new Set(cur.map((m) => m.key));
+  // a montagem demora: o repertório pode ter sido editado ou apagado entretanto
+  const now = await (await db()).get('repertoires', rep.id);
+  if (!now) return 0;
+  const latest = await getRepMoves(rep.id);
+  const have = new Set(latest.map((m) => m.key));
   const extra = tree.moves.map((m) => ({ ...m, repId: rep.id, key: moveKey(rep.id, m.fen, m.uci), level })).filter((m) => !have.has(m.key) && have.add(m.key));
-  const moves = [...cur, ...extra];
-  const old = rep.variants ?? [];
+  const moves = [...latest, ...extra];
+  const old = now.variants ?? [];
   const fresh = namedVariants(new RepGraph(rep.color, moves), root, tree.names, tree.names.get(root)?.split(':')[0])
     .filter((v) => !old.some((o) => o.fen === v.fen || o.name === v.name));
-  await saveRepertoire({ ...rep, level, updatedAt: Date.now(), variants: [...old, ...fresh] }, moves);
+  await saveRepertoire({ ...now, level, updatedAt: Date.now(), variants: [...old, ...fresh] }, moves);
   return extra.filter((m) => m.mine).length;
 }

@@ -5,8 +5,8 @@ import { lichessLookup } from '../lib/autorep';
 import { canDeepen, deepenRepertoire } from '../lib/deepen';
 import type { Color } from '../lib/fen';
 import { focusRep, loadOverview, type Overview, type RepOverview } from '../lib/overview';
-import { patternDetail, patternTitle, topPatterns, type Pattern } from '../lib/patterns';
-import { allMistakes, mistakesToday } from '../lib/store';
+import { patternDetail, patternTitle, patternTrend, topPatterns, trendDir, trendText, type Pattern, type Trend } from '../lib/patterns';
+import { allMistakes, analysedGames, mistakesToday } from '../lib/store';
 
 export const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 
@@ -67,12 +67,12 @@ export function HomeView() {
   const { settings, go, dataVersion, job } = useApp();
   const [o, setO] = useState<Overview | null>(null);
   const [drills, setDrills] = useState(0);
-  const [patterns, setPatterns] = useState<Pattern[]>([]);
+  const [patterns, setPatterns] = useState<(Pattern & { trend?: Trend })[]>([]);
 
   useEffect(() => {
     loadOverview().then(setO);
     mistakesToday(settings.mistakesPerDay).then((l) => setDrills(l.length));
-    allMistakes().then((l) => setPatterns(topPatterns(l)));
+    Promise.all([allMistakes(), analysedGames()]).then(([l, games]) => setPatterns(topPatterns(l).map((p) => ({ ...p, trend: patternTrend(l, games, p) }))));
   }, [dataVersion, settings.mistakesPerDay]);
   useDeepen(o);
 
@@ -136,7 +136,11 @@ export function HomeView() {
           <h2 class="section-title">O que mais te custa pontos</h2>
           {patterns.map((p) => (
             <div class="card habit" key={patternTitle(p)}>
-              <div><b>{patternTitle(p)}</b><div class="muted small">{patternDetail(p)}</div></div>
+              <div>
+                <b>{patternTitle(p)}</b>
+                <div class="muted small">{patternDetail(p)}</div>
+                {p.trend && <div class={`small ${['bad', 'muted', 'good'][trendDir(p.trend) + 1]}`}>{['A piorar', 'Igual', 'A melhorar'][trendDir(p.trend) + 1]}: {trendText(p.trend)}</div>}
+              </div>
               <button class="small-btn" onClick={() => go({ name: 'train', plan: { kind: 'mistakes', pattern: { category: p.category, opening: p.opening } } })}>Treinar</button>
             </div>
           ))}

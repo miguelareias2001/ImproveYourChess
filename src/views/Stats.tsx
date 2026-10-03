@@ -2,9 +2,12 @@ import { useEffect, useState } from 'preact/hooks';
 import { useApp, type TrainPlan } from '../app';
 import { winRateByOpening } from '../lib/chesscom';
 import { db } from '../lib/db';
+import { DIAGNOSIS_V } from '../lib/diagnose';
 import { applyMove, turnOf, type Color } from '../lib/fen';
 import { buildLessons, lessonLearned, type Lesson } from '../lib/lessons';
 import { RepGraph, type Edge } from '../lib/repertoire';
+import { CATEGORY } from '../lib/mistakeExplain';
+import { patternTrend, trendDir, trendText, type Trend } from '../lib/patterns';
 import { activeCardKeys } from '../lib/srs';
 import {
   activity, bestStreak, departures, lineErrorRates, matchRepertoire, moveLabel, ratingSeries, repertoireProgress,
@@ -12,7 +15,7 @@ import {
   type ColorSummary, type Departures, type LineStat, type Progress, type RatingSeries, type Tally, type TrainingKind, type TrainingWeek, type WeekAccuracy,
 } from '../lib/stats';
 import { allCards, getRepMoves, listRepertoires, newIntroducedToday } from '../lib/store';
-import type { Repertoire, SrsCard } from '../lib/types';
+import type { Mistake, MistakeCategory, Repertoire, SrsCard } from '../lib/types';
 
 const pct = (x: number) => Math.round(x * 100);
 const COLOR_NAME: Record<Color, string> = { white: 'brancas', black: 'pretas' };
@@ -38,6 +41,7 @@ interface Data {
   dep: Departures;
   impact: { trained: Tally; untrained: Tally };
   ratings: RatingSeries[];
+  errors: { category: MistakeCategory; trend: Trend }[];
   reps: RepLessons[];
   cards: Map<string, SrsCard>;
   // detalhes
@@ -47,7 +51,7 @@ interface Data {
 
 async function load(newLeft: number): Promise<Data> {
   const d = await db();
-  const [logs, cardList, games, list] = await Promise.all([d.getAll('reviews'), allCards(), d.getAll('games'), listRepertoires()]);
+  const [logs, cardList, games, list, mistakes] = await Promise.all([d.getAll('reviews'), allCards(), d.getAll('games'), listRepertoires(), d.getAll('mistake')]);
   const cards = new Map(cardList.map((c) => [c.key, c]));
   const moves = new Map<string, Awaited<ReturnType<typeof getRepMoves>>>();
   for (const r of list) moves.set(r.id, await getRepMoves(r.id));
@@ -76,11 +80,19 @@ async function load(newLeft: number): Promise<Data> {
     dep: departures(games),
     impact: trainingImpact(games, cardList),
     ratings,
+    errors: errorTrends(mistakes, games.filter((g) => (g.analysed ?? 0) >= DIAGNOSIS_V)),
     reps,
     cards,
     rows: (['white', 'black'] as Color[]).map((color) => ({ color, ...sum[color] })),
     worst: worstPositions(graphs, cardList, 10),
   };
+}
+
+/** Tendência de cada tipo de erro que aparece nas partidas comparadas, os mais frequentes agora primeiro. */
+function errorTrends(mistakes: Mistake[], analysed: { url: string; endTime: number }[]) {
+  return (Object.keys(CATEGORY) as MistakeCategory[])
+    .flatMap((category) => { const trend = patternTrend(mistakes, analysed, { category }); return trend && trend.before + trend.after > 0 ? [{ category, trend }] : []; })
+    .sort((a, b) => b.trend.after - a.trend.after);
 }
 
 export function StatsView() {
@@ -108,6 +120,7 @@ export function StatsView() {
           {!data.games ? <NoGames /> : (
             <>
               <Results d={data} />
+              <ErrorTypes rows={data.errors} />
               <Leaving d={data} />
               <Impact impact={data.impact} />
               <Ratings series={data.ratings} />
@@ -404,6 +417,31 @@ function Leaving({ d }: { d: Data }) {
               ? <Insight key={g.fen + g.played} text={text} sub={sub} plan={{ kind: 'review', color: turnOf(g.fen), rootFen: g.fen, label: g.line || 'Início' }} />
               : <Insight key={g.fen + g.played} text={`${text} Ainda não tens resposta preparada.`} sub={sub} label="Preparar" action={() => go({ name: 'builder', fen: applyMove(g.fen, g.played)?.toFen ?? g.fen })} />;
           })}
+        </>
+      )}
+    </div>
+  );
+}
+
+function ErrorTypes({ rows }: { rows: { category: MistakeCategory; trend: Trend }[] }) {
+  const total: Trend | undefined = rows.length ? rows.reduce((a, r) => ({ ...a, before: a.before + r.trend.before, after: a.after + r.trend.after }), { ...rows[0].trend, before: 0, after: 0 }) : undefined;
+  const rising = [...rows].sort((a, b) => (b.trend.after - b.trend.before) - (a.trend.after - a.trend.before))[0];
+  const dir = total && trendDir(total);
+  return (
+    <div class="card">
+      <div class="stat-head"><h2>Erros por tipo</h2><span class="muted small">por 10 partidas</span></div>
+      {!total ? <Empty text="Aparece quando houver pelo menos 20 partidas analisadas: compara as mais recentes com as anteriores." /> : (
+        <>
+          <Insight
+            text={`Nas tuas últimas ${total.games} partidas: ${trendText(total)} (antes → agora). ${dir! > 0 ? 'Estás a errar menos.' : dir! < 0 ? `Estás a errar mais, sobretudo em ${CATEGORY[rising.category].toLowerCase()}.` : 'Erras o mesmo que antes.'}`}
+            plan={dir! < 0 ? { kind: 'mistakes', pattern: { category: rising.category } } : undefined}
+          />
+          {rows.map((r) => (
+            <div class="line-row" key={r.category}>
+              <div class="grow">{CATEGORY[r.category]}</div>
+              <span class={['bad', 'muted', 'good'][trendDir(r.trend) + 1]}><b>{trendText(r.trend, false)}</b></span>
+            </div>
+          ))}
         </>
       )}
     </div>

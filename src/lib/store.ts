@@ -1,4 +1,5 @@
 import { db } from './db';
+import { DIAGNOSIS_V } from './diagnose';
 import type { Color } from './fen';
 import { patternQueue, type PatternFilter } from './patterns';
 import { parsePgn } from './pgn';
@@ -217,6 +218,11 @@ export async function mistakesToday(perDay: number, now = new Date()): Promise<M
 
 export async function allMistakes(): Promise<Mistake[]> {
   return (await db()).getAll('mistake');
+}
+
+/** Partidas em que o diagnóstico já correu (para a tendência dos erros). */
+export async function analysedGames(): Promise<{ url: string; endTime: number }[]> {
+  return (await (await db()).getAll('games')).filter((g) => (g.analysed ?? 0) >= DIAGNOSIS_V).map(({ url, endTime }) => ({ url, endTime }));
 }
 
 /** Exercícios de um padrão (botão Treinar de "O que mais te custa pontos"). */

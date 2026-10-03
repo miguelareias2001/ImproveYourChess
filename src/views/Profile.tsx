@@ -1,5 +1,6 @@
 import { useApp } from '../app';
 import { exportBackup, importBackup } from '../lib/backup';
+import { dropEngineCaches } from '../lib/engine';
 import { revokeLichessToken, startLichessLogin } from '../lib/oauth';
 import type { Settings } from '../lib/types';
 
@@ -37,7 +38,7 @@ export function ProfileView() {
 
   async function deleteEngines() {
     if (!confirm('Apagar os motores deste dispositivo? Voltam a descarregar-se quando forem precisos.')) return;
-    await caches.delete('engine-v1');
+    await dropEngineCaches(false);
     toast('Motores apagados.');
   }
 

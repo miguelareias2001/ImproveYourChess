@@ -86,8 +86,8 @@ function openingName(g: ApiGame, headers: Record<string, string>): string {
   const eco = headers.ECOUrl ?? g.eco ?? '';
   const slug = eco.split('/openings/')[1];
   if (slug) {
-    // "Italian-Game-Two-Knights-Defense-4.Ng5" -> "Italian Game Two Knights Defense"
-    return decodeURIComponent(slug).replace(/-\d.*$/, '').replace(/-/g, ' ');
+    // "Italian-Game-Two-Knights-Defense-4.Ng5" -> "Italian Game Two Knights Defense"; "Modern-Defense-with-1-d4...3.Bf4" -> "Modern Defense with 1 d4"
+    return decodeURIComponent(slug).replace(/(-\d+\.|\.\.\.).*$/, '').replace(/-/g, ' ');
   }
   return headers.ECO ?? '?';
 }
@@ -257,7 +257,8 @@ export async function importChessComGames(read: ReadGame[], graphs: Record<Color
   }
   const tx = d.transaction(['games', 'gaps', 'cards', 'kv'], 'readwrite');
   const ops: Promise<unknown>[] = [
-    ...changed.map((g) => tx.objectStore('games').put(g)),
+    // o diagnóstico pode ter acabado entretanto: fica o `analysed` que está gravado agora
+    ...changed.map(async (g) => tx.objectStore('games').put({ ...g, analysed: (await tx.objectStore('games').get(g.url))?.analysed })),
     ...[...changedGaps].map((k) => tx.objectStore('gaps').put(gaps.get(k)!)),
     tx.objectStore('kv').put(storedStats(gameStats(records)), 'gameStats'),
   ];

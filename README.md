@@ -26,7 +26,10 @@ O workflow `.github/workflows/ci.yml` corre os testes e o build em cada push.
 `scripts/engines.mjs` (corre antes de `dev`/`build`) copia o Stockfish de `node_modules` para `public/engine/`; o
 WebAssembly do onnxruntime-web sai do build em `assets/`. O modelo Maia-3 (`maia3-5m.fp16.onnx`, 10,7 MB, AGPL-3.0, de huggingface.co/bqrio/maia3-onnx) está
 no repositório. Abrir a app não descarrega nada disto: os ficheiros só são pedidos na primeira análise e depois ficam
-na cache `engine-v1` do service worker (funcionam offline). Perfil → Avançado → **Apagar motores** limpa essa cache.
+na cache `engine-sf<versão>-ort<versão>` do service worker (funcionam offline); quando o Stockfish ou o onnxruntime mudam de
+versão a cache muda de nome e a antiga apaga-se ao arrancar. Perfil → Avançado → **Apagar motores** limpa-as. Se um motor
+não carregar ou o Stockfish ficar 60 s sem responder, o pedido falha e o próximo arranca o motor de novo.
+Uma versão nova da app só entra (recarrega) fora do treino e de montagens em curso.
 
 ## Arquitetura
 
@@ -51,7 +54,7 @@ na cache `engine-v1` do service worker (funcionam offline). Perfil → Avançado
 | `src/lib/overview.ts` | Resumo para o ecrã inicial: domínio, revisões, próxima lição, sequência de dias |
 | `src/lib/diagnose.ts` / `diagnosis.ts` | Erros das tuas partidas: perda de probabilidade de ganhar, tipo de erro, "difícil para o teu nível"; análise em segundo plano |
 | `src/lib/play.ts` + `src/views/Play.tsx` | Jogar contra o Maia: o que um humano do teu rating jogaria (Explorer, senão Maia), sorteio do lance, fim da partida |
-| `src/lib/patterns.ts` | "O que mais te custa pontos": os 3 padrões de erro com mais perda somada (tipo; abertura pelo nome) e os exercícios de cada um |
+| `src/lib/patterns.ts` | "O que mais te custa pontos": os 3 padrões de erro que mais vale treinar (tipo; abertura pelo nome), os exercícios de cada um e a tendência (erros por 10 partidas, recentes × anteriores) |
 | `src/lib/mistakeExplain.ts` | Frase depois de responderes a um exercício: o que o teu lance deixava e o que o melhor lance fazia (factos do motor) |
 | `src/lib/engine.ts` / `uci.ts` | Stockfish 19 lite (WASM, 1 fio) num Web Worker; pedidos em série; leitura UCI |
 | `src/lib/maia.ts` / `maiaClient.ts` / `src/workers/maia.worker.ts` | Maia-3 5M (ONNX, onnxruntime-web) num worker: lance provável de um humano de certo rating |
@@ -77,8 +80,10 @@ Bibliotecas: `chessops` (regras, GPL-3.0), `chessground` (tabuleiro, GPL-3.0) �
   ou escolher aberturas do catálogo. Sem Chess.com, o PGN continua em Perfil → Avançado.
 - **Início:** sequência de dias 🔥, cartão **Treino de hoje** (revisões em atraso + exercícios dos erros das tuas partidas + uma
   linha nova da abertura em foco, até ao limite de lances novos por dia) com um só botão; **O que mais te custa pontos**: os 3
-  padrões de erro que mais probabilidade de ganhar te custaram (tipo de erro; na abertura, cada abertura à parte), cada um com
-  **Treinar** (até 10 exercícios desse padrão, vencidos e novos primeiro); e as aberturas em cartões com % dominado.
+  padrões de erro que mais probabilidade de ganhar te custaram (tipo de erro; na abertura, cada abertura à parte; um erro cujo
+  lance certo é raro para o teu nível pesa 0,3), cada um com a tendência — erros desse padrão por 10 partidas nas últimas
+  ≤ 50 partidas analisadas contra as ≤ 50 anteriores ("A melhorar: 9,8 → 8,2") — e **Treinar** (até 10 exercícios desse
+  padrão, vencidos e novos primeiro); e as aberturas em cartões com % dominado.
 - **Abertura:** caminho de lições por frequência (a primeira por aprender está a laranja; as seguintes bloqueadas)
   e **Linhas que sei**, agrupadas por variante, com **Praticar** (jogar de memória as já aprendidas).
 - **Teoria que cresce:** quando falta ≤ 1 lição numa abertura automática ou do catálogo (e o Lichess está ligado), a app
@@ -93,7 +98,8 @@ Bibliotecas: `chessops` (regras, GPL-3.0), `chessground` (tabuleiro, GPL-3.0) �
   repertório; aberturas automáticas/do catálogo voltam a crescer a partir dele).
 - **Estatísticas** (separador): atividade de 90 dias e sequências, **treino e rating** (minutos por semana de aberturas, erros
   das partidas e jogo contra o Maia — intervalos entre respostas, no máximo 2 min cada — com o rating por cima), precisão por semana, progresso do repertório, linhas mais
-  fracas/fortes; das partidas, resultados por abertura e cor, onde sais da teoria (tu ou o adversário), treino × resultados e
+  fracas/fortes; das partidas, resultados por abertura e cor, **erros por tipo** (a mesma tendência por 10 partidas, com
+  uma frase "estás a errar menos/mais"), onde sais da teoria (tu ou o adversário), treino × resultados e
   rating por ritmo. Cada métrica tem uma frase de leitura e, quando aponta um problema, um botão para treinar essa linha.
 - **Sincronização automática:** com username do Chess.com, ao abrir a app ou voltar a ela (no máximo de 15 em 15 min) importa as
   partidas novas em segundo plano e recalcula desvios/lacunas contra o repertório atual — não o remonta (isso é o botão Atualizar).

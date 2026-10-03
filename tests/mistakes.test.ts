@@ -2,7 +2,7 @@ import { createEmptyCard, State } from 'ts-fsrs';
 import { describe, expect, it } from 'vitest';
 import { applyMove, START } from '../src/lib/fen';
 import { CATEGORY, explainMistake } from '../src/lib/mistakeExplain';
-import { patternDetail, patternQueue, patternTitle, topPatterns } from '../src/lib/patterns';
+import { patternDetail, patternQueue, patternTitle, patternTrend, topPatterns, trendDir, trendText } from '../src/lib/patterns';
 import { MistakeSession } from '../src/lib/session';
 import { interleave, mistakeQueue } from '../src/lib/srs';
 import type { Mistake } from '../src/lib/types';
@@ -98,6 +98,23 @@ describe('padrões que mais custam', () => {
     ]);
     expect(patternTitle(top[0])).toBe('Abertura: Siciliana');
     expect(patternDetail(top[1])).toBe('2 erros: o melhor lance ganhava material ou dava mate.');
+  });
+
+  it('um lance raro para o teu nível pesa menos', () => {
+    const easy = { ...mk('h2', 'hanging', 0.5), hard: false };
+    expect(topPatterns([mk('t1', 'tactic', 1), easy])[0].category).toBe('hanging'); // 1 × 0,3 < 0,5
+    expect(mistakeQueue([mk('t1', 'tactic', 1), easy], now, 1).map((m) => m.key)).toEqual(['h2']);
+  });
+
+  it('tendência: erros por 10 partidas, as mais recentes contra as anteriores', () => {
+    const games = Array.from({ length: 31 }, (_, i) => ({ url: `g${i}`, endTime: 1000 - i })); // g0 é a mais recente
+    const at = (key: string, url: string) => ({ ...mk(key, 'tactic', 0.5), gameUrl: url });
+    const list = [at('a', 'g1'), at('b', 'g16'), at('c', 'g17'), at('d', 'g18'), at('e', 'g30'), { ...at('f', 'g2'), category: 'endgame' as const }];
+    const t = patternTrend(list, games, { category: 'tactic' })!;
+    expect(t).toEqual({ before: 2, after: 10 / 15, games: 15 }); // g30 fica de fora (só 15 de cada lado)
+    expect(trendText(t)).toBe('2,0 → 0,7 por 10 partidas');
+    expect(trendDir(t)).toBe(1);
+    expect(patternTrend(list, games.slice(0, 19), { category: 'tactic' })).toBeUndefined();
   });
 
   it('treinar um padrão: só esse padrão, vencidos e novos primeiro', () => {
