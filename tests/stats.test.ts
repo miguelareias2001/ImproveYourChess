@@ -5,7 +5,7 @@ import { cardKey } from '../src/lib/repertoire';
 import { newSrsCard, State } from '../src/lib/srs';
 import {
   activity, bestStreak, departures, lineErrorRates, matchRepertoire, moveLabel, plyCount, ratingSeries,
-  repertoireProgress, resultsByColor, score, trainingImpact, weeklyAccuracy,
+  repertoireProgress, resultsByColor, score, trainingImpact, trainingWeeks, weeklyAccuracy,
 } from '../src/lib/stats';
 import type { ChessComGameRecord, Repertoire, ReviewLogEntry, SrsCard } from '../src/lib/types';
 
@@ -37,6 +37,13 @@ describe('estatísticas de treino', () => {
     expect(w[3]).toMatchObject({ answers: 3, correct: 2 }); // seg 28 set até hoje (o novo não conta)
     expect(w[2]).toMatchObject({ answers: 1, correct: 0 }); // 5 dias atrás = domingo da semana anterior
     expect(w[0].answers).toBe(0);
+  });
+
+  it('minutos por semana e tipo (pausas contam no máximo 2 min) e o rating no fim de cada semana', () => {
+    const t = (daysAgo: number, min: number, kind?: ReviewLogEntry['kind']): ReviewLogEntry => ({ cardKey: 'k', ts: at(daysAgo) + min * 60_000, correct: true, wasNew: false, kind });
+    const logs = [t(0, 0), t(0, 1), t(0, 1.5, 'mistake'), t(0, 30, 'play'), t(0, 31, 'play'), t(8, 0), t(8, 2, 'mistake')];
+    const w = trainingWeeks(logs, [{ t: at(20), r: 1100 }, { t: at(9), r: 1150 }, { t: at(1), r: 1200 }], 3, now);
+    expect(w.map((x) => [x.opening, x.mistake, x.play, x.rating])).toEqual([[0, 0, 0, 1100], [0, 2, 0, 1150], [3, 0.5, 3, 1200]]); // a 1.ª resposta de cada sessão conta 2 min
   });
 
   it('progresso: aprendidos, por aprender e dias que faltam ao ritmo das últimas 2 semanas', () => {

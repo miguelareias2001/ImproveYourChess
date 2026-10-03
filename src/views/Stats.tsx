@@ -8,8 +8,8 @@ import { RepGraph, type Edge } from '../lib/repertoire';
 import { activeCardKeys } from '../lib/srs';
 import {
   activity, bestStreak, departures, lineErrorRates, matchRepertoire, moveLabel, ratingSeries, repertoireProgress,
-  resultsByColor, score, streak, summarize, trainingImpact, weeklyAccuracy, worstPositions,
-  type ColorSummary, type Departures, type LineStat, type Progress, type RatingSeries, type Tally, type WeekAccuracy,
+  resultsByColor, score, streak, summarize, trainingImpact, trainingWeeks, weeklyAccuracy, worstPositions,
+  type ColorSummary, type Departures, type LineStat, type Progress, type RatingSeries, type Tally, type TrainingKind, type TrainingWeek, type WeekAccuracy,
 } from '../lib/stats';
 import { allCards, getRepMoves, listRepertoires, newIntroducedToday } from '../lib/store';
 import type { Repertoire, SrsCard } from '../lib/types';
@@ -28,6 +28,7 @@ interface Data {
   trainedToday: boolean;
   best: number;
   weeks: WeekAccuracy[];
+  training: TrainingWeek[];
   progress: Progress;
   lines: LineStat[];
   // partidas
@@ -59,12 +60,14 @@ async function load(newLeft: number): Promise<Data> {
   const st = streak(logs);
   const openingLogs = logs.filter((l) => !l.kind); // precisão e linhas: só o treino de aberturas
   const sum = summarize(graphs, cardList, newLeft);
+  const ratings = ratingSeries(games);
   return {
     days: activity(logs),
     current: st.days,
     trainedToday: st.today,
     best: bestStreak(logs),
     weeks: weeklyAccuracy(openingLogs),
+    training: trainingWeeks(logs, ratings[0]?.points ?? []), // rating do ritmo que mais jogas
     progress: repertoireProgress(cardList.filter((c) => active.has(c.key))),
     lines: lineErrorRates(reps.flatMap(({ rep, lessons }) => lessons.map((lesson) => ({ repId: rep.id, repName: rep.name, lesson }))), openingLogs),
     games: games.length,
@@ -72,7 +75,7 @@ async function load(newLeft: number): Promise<Data> {
     openings: winRateByOpening(games).filter((r) => r.n >= 3),
     dep: departures(games),
     impact: trainingImpact(games, cardList),
-    ratings: ratingSeries(games),
+    ratings,
     reps,
     cards,
     rows: (['white', 'black'] as Color[]).map((color) => ({ color, ...sum[color] })),
@@ -96,6 +99,7 @@ export function StatsView() {
         <>
           <h2 class="section-title">Treino</h2>
           <Activity d={data} />
+          <Minutes weeks={data.training} timeClass={data.ratings[0]?.timeClass} />
           <Accuracy weeks={data.weeks} />
           <RepProgress p={data.progress} />
           <Lines lines={data.lines} />
@@ -163,6 +167,54 @@ function Activity({ d }: { d: Data }) {
           {!d.trainedToday && d.current > 0
             ? <Insight text={`Ainda não treinaste hoje: treina para manteres a sequência de ${plural(d.current, 'dia', 'dias')}.`} plan={{ kind: 'daily' }} />
             : <Insight text={d.current && d.current >= d.best ? 'Estás no teu recorde de dias seguidos.' : `Treinaste em ${last30} dos últimos 30 dias.`} />}
+        </>
+      )}
+    </div>
+  );
+}
+
+const KINDS: { kind: TrainingKind; label: string; cls: string }[] = [
+  { kind: 'opening', label: 'Aberturas', cls: 'blue' },
+  { kind: 'mistake', label: 'Erros das partidas', cls: 'bad' },
+  { kind: 'play', label: 'Contra o Maia', cls: 'good' },
+];
+
+/** Minutos de treino por semana e tipo, com a linha do rating por cima (no mesmo eixo das semanas). */
+function Minutes({ weeks, timeClass }: { weeks: TrainingWeek[]; timeClass?: string }) {
+  const total = (w: TrainingWeek) => w.opening + w.mistake + w.play;
+  const max = Math.max(1, ...weeks.map(total));
+  const minutes = Math.round(weeks.reduce((a, w) => a + total(w), 0));
+  const rated = weeks.flatMap((w, i) => (w.rating === undefined ? [] : [{ i, r: w.rating }]));
+  const rs = rated.map((p) => p.r);
+  const lo = Math.min(...rs);
+  const hi = Math.max(...rs);
+  const y = (r: number) => (hi > lo ? 94 - ((r - lo) / (hi - lo)) * 88 : 50);
+  const tc = timeClass && (TIME_CLASS[timeClass] ?? timeClass);
+  return (
+    <div class="card">
+      <div class="stat-head"><h2>Treino e rating</h2><span class="muted small">minutos por semana</span></div>
+      {!minutes ? <Empty text="Aparece quando treinares: cada semana mostra os minutos de aberturas, erros e jogo." /> : (
+        <>
+          <div class="tchart">
+            <div class="wbars">
+              {weeks.map((w) => (
+                <div key={w.start} title={`Semana de ${new Date(w.start).toLocaleDateString('pt-PT')}: ${Math.round(total(w))} min${w.rating ? ` · rating ${w.rating}` : ''}`}>
+                  {KINDS.map(({ kind, cls }) => w[kind] > 0 && <i key={kind} class={cls} style={{ height: `${(w[kind] / max) * 100}%` }} />)}
+                </div>
+              ))}
+            </div>
+            {rated.length > 1 && (
+              <svg viewBox={`0 0 ${weeks.length} 100`} preserveAspectRatio="none" aria-hidden="true">
+                <polyline points={rated.map((p) => `${p.i + 0.5},${y(p.r).toFixed(1)}`).join(' ')} />
+              </svg>
+            )}
+          </div>
+          <div class="axis small muted"><span>há 12 semanas</span><span>esta semana</span></div>
+          <div class="legend small">
+            {KINDS.map(({ kind, label, cls }) => <span key={kind}><i class={cls} />{label}</span>)}
+            {rated.length > 1 && <span><i class="rline" />Rating {tc}</span>}
+          </div>
+          <Insight text={`Treinaste ${minutes} min nas últimas 12 semanas${rated.length > 1 ? `; o teu rating ${tc} foi de ${rs[0]} para ${rs[rs.length - 1]}` : ''}.`} />
         </>
       )}
     </div>

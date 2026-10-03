@@ -38,7 +38,7 @@ na cache `engine-v1` do service worker (funcionam offline). Perfil → Avançado
 | `src/lib/srs.ts` | FSRS (`ts-fsrs`), fila diária, limite de novos, prioridades |
 | `src/lib/drill.ts` | Motor de linhas: caminho até ao alvo, exploração ponderada |
 | `src/lib/session.ts` | Sessão de drill sem UI: fila, respostas, FSRS, aviso de erros do adversário; exercícios dos teus erros |
-| `src/lib/analysis.ts` / `stats.ts` | Análise de candidatos; estatísticas de treino e partidas (atividade, precisão, progresso, linhas, resultados, saídas da teoria, rating) |
+| `src/lib/analysis.ts` / `stats.ts` | Análise de candidatos; estatísticas de treino e partidas (atividade, minutos de treino × rating, precisão, progresso, linhas, resultados, saídas da teoria, rating) |
 | `src/lib/autosync.ts` | Sincronização automática das partidas ao abrir/voltar à app (15 min, uma de cada vez) |
 | `src/lib/http.ts` | Fila de pedidos por serviço (1 de cada vez, intervalo mínimo, pausa em 429) + cache |
 | `src/lib/autorep.ts` | Repertórios automáticos a partir de todas as partidas do Chess.com (melhor lance da cloud eval, adversário pelas tuas partidas/Explorer, variantes com nome do Explorer) |
@@ -91,7 +91,8 @@ Bibliotecas: `chessops` (regras, GPL-3.0), `chessground` (tabuleiro, GPL-3.0) �
   Numa linha fixa, cartões em revisão que ainda não venceram só contam se errares.
 - **Lance diferente mas bom** (cloud eval a ≤ 15 cp): "Manter" (não conta como erro) ou "Adotar" (troca o lance no
   repertório; aberturas automáticas/do catálogo voltam a crescer a partir dele).
-- **Estatísticas** (separador): atividade de 90 dias e sequências, precisão por semana, progresso do repertório, linhas mais
+- **Estatísticas** (separador): atividade de 90 dias e sequências, **treino e rating** (minutos por semana de aberturas, erros
+  das partidas e jogo contra o Maia — intervalos entre respostas, no máximo 2 min cada — com o rating por cima), precisão por semana, progresso do repertório, linhas mais
   fracas/fortes; das partidas, resultados por abertura e cor, onde sais da teoria (tu ou o adversário), treino × resultados e
   rating por ritmo. Cada métrica tem uma frase de leitura e, quando aponta um problema, um botão para treinar essa linha.
 - **Sincronização automática:** com username do Chess.com, ao abrir a app ou voltar a ela (no máximo de 15 em 15 min) importa as
@@ -133,7 +134,7 @@ Bibliotecas: `chessops` (regras, GPL-3.0), `chessground` (tabuleiro, GPL-3.0) �
 | RF-45 (C) | ✅ Stockfish 19 lite WASM no dispositivo (`src/lib/engine.ts`) |
 | RNF-01..05 | ✅ |
 | RNF-06 | ✅ ~2000 posições: importar ≈ 170 ms (desktop) / ≈ 600 ms (CPU 4× mais lento, telemóvel médio); o ecrã de importação mostra o tempo medido |
-| RNF-07 | ✅ toda a lógica em `src/lib` (sem Preact); ecrãs só apresentam. 122 testes |
+| RNF-07 | ✅ toda a lógica em `src/lib` (sem Preact); ecrãs só apresentam. 123 testes |
 | RNF-08 | ✅ Lichess: 1 pedido de cada vez, ≥250 ms entre pedidos, pausa de 60 s após 429; cache 30 dias. Chess.com: pedidos em série, todos os meses, passados em cache permanente, mês atual 10 min |
 
 ### Limitações conhecidas

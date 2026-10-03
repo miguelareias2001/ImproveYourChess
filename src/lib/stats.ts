@@ -97,13 +97,19 @@ function weekStart(ts: number): number {
   return d.getTime();
 }
 
+/** Início das últimas `weeks` semanas, da mais antiga a esta. */
+function lastWeeks(weeks: number, now: Date): number[] {
+  const first = weekStart(now.getTime());
+  const out: number[] = [];
+  for (let i = weeks - 1; i >= 0; i--) { const d = new Date(first); d.setDate(d.getDate() - 7 * i); out.push(d.getTime()); }
+  return out;
+}
+
 export interface WeekAccuracy { start: number; answers: number; correct: number }
 
 /** Respostas certas por semana (só revisões: os lances novos aparecem com a solução), das últimas `weeks` semanas. */
 export function weeklyAccuracy(logs: ReviewLogEntry[], weeks = 12, now = new Date()): WeekAccuracy[] {
-  const first = weekStart(now.getTime());
-  const out: WeekAccuracy[] = [];
-  for (let i = weeks - 1; i >= 0; i--) { const d = new Date(first); d.setDate(d.getDate() - 7 * i); out.push({ start: d.getTime(), answers: 0, correct: 0 }); }
+  const out: WeekAccuracy[] = lastWeeks(weeks, now).map((start) => ({ start, answers: 0, correct: 0 }));
   const byStart = new Map(out.map((w) => [w.start, w]));
   for (const l of logs) {
     if (l.wasNew) continue;
@@ -111,6 +117,33 @@ export function weeklyAccuracy(logs: ReviewLogEntry[], weeks = 12, now = new Dat
     if (!w) continue;
     w.answers++;
     if (l.correct) w.correct++;
+  }
+  return out;
+}
+
+export type TrainingKind = 'opening' | 'mistake' | 'play';
+export interface TrainingWeek extends Record<TrainingKind, number> { start: number; rating?: number }
+
+const GAP_CAP = 2 * 60_000; // uma pausa maior não conta como treino
+
+/**
+ * Minutos de treino por semana e por tipo (o intervalo até à resposta anterior, no máximo 2 min) e o rating no fim
+ * de cada semana (`points` por ordem de data), das últimas `weeks` semanas.
+ */
+export function trainingWeeks(logs: ReviewLogEntry[], points: { t: number; r: number }[], weeks = 12, now = new Date()): TrainingWeek[] {
+  const out: TrainingWeek[] = lastWeeks(weeks, now).map((start) => ({ start, opening: 0, mistake: 0, play: 0 }));
+  const byStart = new Map(out.map((w) => [w.start, w]));
+  const sorted = [...logs].sort((a, b) => a.ts - b.ts);
+  for (let i = 1; i < sorted.length; i++) {
+    const w = byStart.get(weekStart(sorted[i].ts));
+    if (w) w[sorted[i].kind ?? 'opening'] += Math.min(sorted[i].ts - sorted[i - 1].ts, GAP_CAP) / 60_000;
+  }
+  let j = 0;
+  let rating: number | undefined;
+  for (let i = 0; i < out.length; i++) {
+    const end = i + 1 < out.length ? out[i + 1].start : Infinity;
+    while (j < points.length && points[j].t < end) rating = points[j++].r;
+    out[i].rating = rating;
   }
   return out;
 }
