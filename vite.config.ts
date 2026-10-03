@@ -5,6 +5,8 @@ import { VitePWA } from 'vite-plugin-pwa';
 // base relativa: funciona em qualquer caminho (Cloudflare Pages em /, ou num subcaminho).
 export default defineConfig({
   base: './',
+  optimizeDeps: { exclude: ['onnxruntime-web'] },
+  worker: { format: 'es' },
   plugins: [
     preact(),
     VitePWA({
@@ -29,7 +31,10 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        globIgnores: ['engine/**'],
         navigateFallback: 'index.html',
+        // Motores (Stockfish, Maia): descarregados só quando são precisos, depois sempre da cache.
+        runtimeCaching: [{ urlPattern: /\/engine\//, handler: 'CacheFirst', options: { cacheName: 'engine-v1', cacheableResponse: { statuses: [200] } } }],
       },
     }),
   ],

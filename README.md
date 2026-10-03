@@ -19,7 +19,14 @@ npm run build    # gera dist/ (estático)
 3. No Android (Chrome), abrir o URL → menu → **Instalar app**.
 
 O workflow `.github/workflows/ci.yml` corre os testes e o build em cada push.
-`public/_headers` aplica a CSP (só Lichess e Chess.com na rede) e os outros cabeçalhos de segurança no Cloudflare Pages.
+`public/_headers` aplica a CSP (só Lichess e Chess.com na rede; `wasm-unsafe-eval` para os motores) e os outros cabeçalhos de segurança no Cloudflare Pages.
+
+### Motores no dispositivo
+
+`scripts/engines.mjs` (corre antes de `dev`/`build`) copia o Stockfish e o onnxruntime-web de `node_modules` para
+`public/engine/`. O modelo Maia-3 (`maia3-5m.fp16.onnx`, 10,7 MB, AGPL-3.0, de huggingface.co/bqrio/maia3-onnx) está
+no repositório. Abrir a app não descarrega nada disto: os ficheiros só são pedidos na primeira análise e depois ficam
+na cache `engine-v1` do service worker (funcionam offline).
 
 ## Arquitetura
 
@@ -42,6 +49,8 @@ O workflow `.github/workflows/ci.yml` corre os testes e o build em cada push.
 | `src/lib/deepen.ts` | Teoria que cresce: quando o caminho de uma abertura auto/catálogo está quase no fim, monta o nível seguinte |
 | `src/lib/catalog.ts` | Catálogo de 20 aberturas populares montadas com o Lichess; "Adotar o meu lance" |
 | `src/lib/overview.ts` | Resumo para o ecrã inicial: domínio, revisões, próxima lição, sequência de dias |
+| `src/lib/engine.ts` / `uci.ts` | Stockfish 19 lite (WASM, 1 fio) num Web Worker; pedidos em série; leitura UCI |
+| `src/lib/maia.ts` / `maiaClient.ts` / `src/workers/maia.worker.ts` | Maia-3 5M (ONNX, onnxruntime-web) num worker: lance provável de um humano de certo rating |
 | `src/lib/oauth.ts` | "Entrar com Lichess" (OAuth PKCE, sem permissões) para o Opening Explorer |
 | `src/views/*` | Configuração inicial, Aberturas (início), Abertura, Treino, Catálogo, Partidas, Estatísticas, Perfil; Avançado: Explorador, PGN, Parâmetros |
 
@@ -96,7 +105,7 @@ Bibliotecas: `chessops` (regras, GPL-3.0), `chessground` (tabuleiro, GPL-3.0) �
 | RF-20..24 | ✅ (RF-24 usa o nome de abertura do Chess.com/ECO) |
 | RF-30, RF-31 | ✅ |
 | RF-40..44, RF-46 | ✅ (avaliação de lances fora do multiPv via cloud eval da posição seguinte, até 6 por posição) |
-| RF-45 (C) | ❌ Stockfish WASM não implementado |
+| RF-45 (C) | ✅ Stockfish 19 lite WASM no dispositivo (`src/lib/engine.ts`) |
 | RNF-01..05 | ✅ |
 | RNF-06 | ✅ ~2000 posições: importar ≈ 170 ms (desktop) / ≈ 600 ms (CPU 4× mais lento, telemóvel médio); o ecrã de importação mostra o tempo medido |
 | RNF-07 | ✅ toda a lógica em `src/lib` (sem Preact); ecrãs só apresentam. 59 testes |

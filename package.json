@@ -5,7 +5,9 @@
   "type": "module",
   "description": "PWA de treino de aberturas com repetição espaçada (FSRS)",
   "scripts": {
+    "predev": "node scripts/engines.mjs",
     "dev": "vite",
+    "prebuild": "node scripts/engines.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
@@ -15,7 +17,9 @@
     "chessground": "^9.2.1",
     "chessops": "^0.15.1",
     "idb": "^8.0.3",
+    "onnxruntime-web": "^1.30.0",
     "preact": "^10.29.8",
+    "stockfish": "^19.0.0",
     "ts-fsrs": "^5.4.2"
   },
   "devDependencies": {
