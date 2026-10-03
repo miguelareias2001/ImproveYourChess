@@ -5,7 +5,8 @@ import { lichessLookup } from '../lib/autorep';
 import { canDeepen, deepenRepertoire } from '../lib/deepen';
 import type { Color } from '../lib/fen';
 import { focusRep, loadOverview, type Overview, type RepOverview } from '../lib/overview';
-import { mistakesToday } from '../lib/store';
+import { patternDetail, patternTitle, topPatterns, type Pattern } from '../lib/patterns';
+import { allMistakes, mistakesToday } from '../lib/store';
 
 export const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 
@@ -66,15 +67,20 @@ export function HomeView() {
   const { settings, go, dataVersion, job } = useApp();
   const [o, setO] = useState<Overview | null>(null);
   const [drills, setDrills] = useState(0);
+  const [patterns, setPatterns] = useState<Pattern[]>([]);
 
-  useEffect(() => { loadOverview().then(setO); mistakesToday(settings.mistakesPerDay).then((l) => setDrills(l.length)); }, [dataVersion, settings.mistakesPerDay]);
+  useEffect(() => {
+    loadOverview().then(setO);
+    mistakesToday(settings.mistakesPerDay).then((l) => setDrills(l.length));
+    allMistakes().then((l) => setPatterns(topPatterns(l)));
+  }, [dataVersion, settings.mistakesPerDay]);
   useDeepen(o);
 
   if (!o) return <div class="page" />;
   const focus = focusRep(o, settings.focusRepId);
   const newLeft = settings.newPerDay - o.newToday;
   const lessonToday = focus?.next && newLeft > 0;
-  const nothing = !o.dueTotal && !lessonToday;
+  const nothing = !o.dueTotal && !lessonToday && !drills;
 
   return (
     <div class="page">
@@ -90,20 +96,23 @@ export function HomeView() {
         </div>
       )}
 
-      {!o.reps.length ? (
-        !job && (
-          <div class="card hero">
-            <h2>Ainda não tens aberturas</h2>
-            <p class="muted">Monta o teu repertório a partir das tuas partidas, ou escolhe aberturas populares.</p>
-            <button class="primary big" onClick={() => go({ name: 'games' })}>Importar do Chess.com</button>
-            <button class="ghost big" onClick={() => go({ name: 'add' })}>Escolher aberturas</button>
-          </div>
-        )
-      ) : (
+      {!o.reps.length && !job && (
+        <div class="card hero">
+          <h2>Ainda não tens aberturas</h2>
+          <p class="muted">Monta o teu repertório a partir das tuas partidas, ou escolhe aberturas populares.</p>
+          <button class="primary big" onClick={() => go({ name: 'games' })}>Importar do Chess.com</button>
+          <button class="ghost big" onClick={() => go({ name: 'add' })}>Escolher aberturas</button>
+        </div>
+      )}
+
+      {(o.reps.length > 0 || patterns.length > 0) && (
         <div class="card workout">
           <div class="workout-title">Treino de hoje</div>
           <ul class="tasks">
-            <li class={o.dueTotal ? '' : 'done'}><span class="check" />{o.dueTotal ? `Rever ${o.dueTotal} ${o.dueTotal === 1 ? 'posição' : 'posições'}` : 'Revisões em dia'}</li>
+            {o.reps.length > 0 && <li class={o.dueTotal ? '' : 'done'}><span class="check" />{o.dueTotal ? `Rever ${o.dueTotal} ${o.dueTotal === 1 ? 'posição' : 'posições'}` : 'Revisões em dia'}</li>}
+            {patterns.length > 0 && (
+              <li class={drills ? '' : 'done'}><span class="check" />{drills ? `${drills === 1 ? '1 erro' : `${drills} erros`} das tuas partidas` : 'Erros das partidas em dia'}</li>
+            )}
             {focus?.next && (
               <li class={lessonToday ? '' : 'done'}>
                 <span class="check" />
@@ -122,12 +131,16 @@ export function HomeView() {
         </div>
       )}
 
-      {drills > 0 && (
-        <div class="card workout">
-          <div class="workout-title">Erros das tuas partidas</div>
-          <p class="muted">{drills === 1 ? '1 exercício' : `${drills} exercícios`} para hoje: encontra o lance que te escapou.</p>
-          <button class="cta big" onClick={() => go({ name: 'train', plan: { kind: 'mistakes' } })}>Treinar</button>
-        </div>
+      {patterns.length > 0 && (
+        <section>
+          <h2 class="section-title">O que mais te custa pontos</h2>
+          {patterns.map((p) => (
+            <div class="card habit" key={patternTitle(p)}>
+              <div><b>{patternTitle(p)}</b><div class="muted small">{patternDetail(p)}</div></div>
+              <button class="small-btn" onClick={() => go({ name: 'train', plan: { kind: 'mistakes', pattern: { category: p.category, opening: p.opening } } })}>Treinar</button>
+            </div>
+          ))}
+        </section>
       )}
 
       {o.reps.length > 0 && (

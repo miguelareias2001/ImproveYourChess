@@ -50,6 +50,7 @@ na cache `engine-v1` do service worker (funcionam offline). Perfil → Avançado
 | `src/lib/catalog.ts` | Catálogo de 20 aberturas populares montadas com o Lichess; "Adotar o meu lance" |
 | `src/lib/overview.ts` | Resumo para o ecrã inicial: domínio, revisões, próxima lição, sequência de dias |
 | `src/lib/diagnose.ts` / `diagnosis.ts` | Erros das tuas partidas: perda de probabilidade de ganhar, tipo de erro, "difícil para o teu nível"; análise em segundo plano |
+| `src/lib/patterns.ts` | "O que mais te custa pontos": os 3 padrões de erro com mais perda somada (tipo; abertura pelo nome) e os exercícios de cada um |
 | `src/lib/mistakeExplain.ts` | Frase depois de responderes a um exercício: o que o teu lance deixava e o que o melhor lance fazia (factos do motor) |
 | `src/lib/engine.ts` / `uci.ts` | Stockfish 19 lite (WASM, 1 fio) num Web Worker; pedidos em série; leitura UCI |
 | `src/lib/maia.ts` / `maiaClient.ts` / `src/workers/maia.worker.ts` | Maia-3 5M (ONNX, onnxruntime-web) num worker: lance provável de um humano de certo rating |
@@ -73,8 +74,10 @@ Bibliotecas: `chessops` (regras, GPL-3.0), `chessground` (tabuleiro, GPL-3.0) �
 
 - **Primeira utilização:** Entrar com Lichess → username do Chess.com (monta o repertório das tuas partidas)
   ou escolher aberturas do catálogo. Sem Chess.com, o PGN continua em Perfil → Avançado.
-- **Início:** sequência de dias 🔥, cartão **Treino de hoje** (revisões em atraso + uma linha nova da abertura em foco,
-  até ao limite de lances novos por dia) com um só botão, e as aberturas em cartões com % dominado.
+- **Início:** sequência de dias 🔥, cartão **Treino de hoje** (revisões em atraso + exercícios dos erros das tuas partidas + uma
+  linha nova da abertura em foco, até ao limite de lances novos por dia) com um só botão; **O que mais te custa pontos**: os 3
+  padrões de erro que mais probabilidade de ganhar te custaram (tipo de erro; na abertura, cada abertura à parte), cada um com
+  **Treinar** (até 10 exercícios desse padrão, vencidos e novos primeiro); e as aberturas em cartões com % dominado.
 - **Abertura:** caminho de lições por frequência (a primeira por aprender está a laranja; as seguintes bloqueadas)
   e **Linhas que sei**, agrupadas por variante, com **Praticar** (jogar de memória as já aprendidas).
 - **Teoria que cresce:** quando falta ≤ 1 lição numa abertura automática ou do catálogo (e o Lichess está ligado), a app
@@ -102,9 +105,10 @@ Bibliotecas: `chessops` (regras, GPL-3.0), `chessground` (tabuleiro, GPL-3.0) �
   (< 24 meios-lances), **final** (≤ 6 peças sem contar peões e reis), **meio-jogo**. **Difícil para o teu nível:** os lances certos
   têm < 10% das jogadas humanas — Explorer do Lichess até ao meio-lance 20 (com Lichess ligado), senão o Maia ao teu rating.
   Cada partida grava-se à parte (fechar a app a meio não perde nada). Medido: 100 partidas em ~4 min num portátil (~16 min estimados num telemóvel médio, CPU 4× mais lento), sem bloquear o ecrã.
-- **Exercícios "encontra o lance":** cada erro vira um cartão FSRS. Início → **Erros das tuas partidas** → Treinar mostra a posição
+- **Exercícios "encontra o lance":** cada erro vira um cartão FSRS. O exercício mostra a posição
   depois do lance do adversário (sem ajuda) e pede o melhor lance; contam os lances a ≤ 0,1 do melhor. Depois de responder, uma
   frase explica o que o teu lance da partida deixava (mate, material perdido ou hipóteses de ganhar) e o que o melhor lance fazia.
+  Também entram no **Treino de hoje**, depois das revisões das aberturas.
   Errar → *Again* e o exercício volta no fim da sessão. Por dia: os vencidos + até 5 novos (os mais caros primeiro; Perfil →
   Avançado → **Exercícios novos por dia**), com os tipos de erro alternados. Não entram nas estatísticas das aberturas.
 - **Erros habituais** (Chess.com): na lição, seta vermelha no lance que costumas jogar; em Partidas, lista com **Treinar**.
@@ -124,7 +128,7 @@ Bibliotecas: `chessops` (regras, GPL-3.0), `chessground` (tabuleiro, GPL-3.0) �
 | RF-45 (C) | ✅ Stockfish 19 lite WASM no dispositivo (`src/lib/engine.ts`) |
 | RNF-01..05 | ✅ |
 | RNF-06 | ✅ ~2000 posições: importar ≈ 170 ms (desktop) / ≈ 600 ms (CPU 4× mais lento, telemóvel médio); o ecrã de importação mostra o tempo medido |
-| RNF-07 | ✅ toda a lógica em `src/lib` (sem Preact); ecrãs só apresentam. 116 testes |
+| RNF-07 | ✅ toda a lógica em `src/lib` (sem Preact); ecrãs só apresentam. 118 testes |
 | RNF-08 | ✅ Lichess: 1 pedido de cada vez, ≥250 ms entre pedidos, pausa de 60 s após 429; cache 30 dias. Chess.com: pedidos em série, todos os meses, passados em cache permanente, mês atual 10 min |
 
 ### Limitações conhecidas

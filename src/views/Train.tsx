@@ -12,18 +12,19 @@ import { buildLessons, nextLesson, recapLessons, type Lesson } from '../lib/less
 import { cloudEval, explorer } from '../lib/lichess';
 import { explainMistake } from '../lib/mistakeExplain';
 import { focusRep, loadOverview } from '../lib/overview';
+import { patternTitle, type PatternFilter } from '../lib/patterns';
 import type { Edge } from '../lib/repertoire';
 import { DrillSession, LineSession, MistakeSession, type Trainer } from '../lib/session';
 import { isNew } from '../lib/srs';
 import { streak } from '../lib/stats';
-import { allCards, loadGraph, logReview, mistakesToday, newIntroducedToday, putCard, streakLogs } from '../lib/store';
+import { allCards, loadGraph, logReview, mistakesToday, newIntroducedToday, patternMistakes, putCard, streakLogs } from '../lib/store';
 import type { Mistake, Settings } from '../lib/types';
 import { FullscreenButton } from '../components/FullscreenButton';
 
 type Stage =
   | { kind: 'review'; colors: Color[]; repId?: string; rootFen?: string; intro?: Intro }
   | { kind: 'guided' | 'recall'; repId: string; lesson: Lesson; intro?: Intro }
-  | { kind: 'mistakes'; intro?: Intro };
+  | { kind: 'mistakes'; pattern?: PatternFilter; intro?: Intro };
 
 interface Intro { title: string; text: string }
 
@@ -95,7 +96,7 @@ async function planStages(plan: TrainPlan, settings: Settings): Promise<Stage[]>
     }
     if (found.length) return found.slice(0, 3).map((s, i, a) => ({ ...s, intro: { ...s.intro!, title: `${plan.label || s.intro!.title} · ${i + 1}/${a.length}` } }));
   }
-  if (plan.kind === 'mistakes') return [{ kind: 'mistakes' }];
+  if (plan.kind === 'mistakes') return [{ kind: 'mistakes', pattern: plan.pattern }];
   if (plan.kind === 'review') return [{ kind: 'review', colors: plan.color ? [plan.color] : COLORS, repId: plan.repId, rootFen: plan.rootFen }];
   if (plan.kind === 'practice') {
     const rep = await (await db()).get('repertoires', plan.repId);
@@ -109,9 +110,12 @@ async function planStages(plan: TrainPlan, settings: Settings): Promise<Stage[]>
     const { l, lessons } = found;
     return [...lessonStages(plan.repId, l, isLearned(l), recapLessons(lessons, l, cards, settings.desiredRetention)), { kind: 'review', colors: COLORS, repId: plan.repId, intro: { title: 'Bom trabalho!', text: 'Agora uma revisão rápida das posições desta abertura que estão a fugir-te.' } }];
   }
-  // treino do dia: revisões + uma linha nova da abertura em foco
+  // treino do dia: revisões + exercícios das tuas partidas + uma linha nova da abertura em foco
   const o = await loadOverview();
-  const out: Stage[] = [{ kind: 'review', colors: COLORS }];
+  const out: Stage[] = [
+    { kind: 'review', colors: COLORS },
+    { kind: 'mistakes', intro: { title: 'Erros das tuas partidas', text: 'Posições onde erraste nas tuas partidas. Encontra o melhor lance; depois de responderes, vês porquê.' } },
+  ];
   const f = focusRep(o, settings.focusRepId);
   if (f?.next && settings.newPerDay - o.newToday > 0) out.push(...lessonStages(f.rep.id, f.next, false, recapLessons(f.lessons, f.next, cards, settings.desiredRetention)));
   return out;
@@ -154,7 +158,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
 
   async function makeTrainer(s: Stage): Promise<Trainer | null> {
     if (s.kind === 'mistakes') {
-      const list = await mistakesToday(settings.mistakesPerDay);
+      const list = s.pattern ? await patternMistakes(s.pattern) : await mistakesToday(settings.mistakesPerDay);
       return list.length ? new MistakeSession({ retention: settings.desiredRetention, save: saveMistake }, list) : null;
     }
     const cards = await allCards();
@@ -169,7 +173,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
 
   function stageTitle(s: Stage) {
     if (s.kind === 'review') return 'Revisão';
-    if (s.kind === 'mistakes') return 'Erros das tuas partidas';
+    if (s.kind === 'mistakes') return s.pattern ? patternTitle(s.pattern) : 'Erros das tuas partidas';
     return s.kind === 'guided' ? `Nova linha · ${s.lesson.name}` : `De memória · ${s.lesson.name}`;
   }
 
@@ -188,7 +192,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
       square.current = 0;
       patch({ stageTitle: stageTitle(s), squares, orientation: t.color });
       if (s.intro) {
-        patch({ phase: 'intro', fen: 'lesson' in s ? s.lesson.edges[0].fen : uiRef.current.fen, arrows: [], lastMove: undefined, msg: null, note: '', line: '', interactive: false });
+        patch({ phase: 'intro', fen: 'lesson' in s ? s.lesson.edges[0].fen : uiRef.current.fen || START, arrows: [], lastMove: undefined, msg: null, note: '', line: '', interactive: false });
         return;
       }
       patch({ phase: 'play' });

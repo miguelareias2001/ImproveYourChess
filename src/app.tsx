@@ -6,6 +6,7 @@ import { autoSync } from './lib/autosync';
 import { analyseGames } from './lib/diagnosis';
 import { UnauthorizedError } from './lib/http';
 import { pruneLichessCache } from './lib/lichess';
+import type { PatternFilter } from './lib/patterns';
 import { finishLichessLogin } from './lib/oauth';
 import { listRepertoires } from './lib/store';
 import type { Settings } from './lib/types';
@@ -28,7 +29,7 @@ export type TrainPlan =
   | { kind: 'lesson'; repId: string; lessonId?: string } // sem lessonId: a próxima
   | { kind: 'review'; color?: Color; repId?: string; rootFen?: string; label?: string }
   | { kind: 'practice'; repId: string; lessonIds: string[]; label: string }
-  | { kind: 'mistakes' }; // exercícios dos erros das tuas partidas
+  | { kind: 'mistakes'; pattern?: PatternFilter }; // exercícios dos erros das tuas partidas (sem padrão: os de hoje)
 
 export type Route =
   | { name: 'home' }

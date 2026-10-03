@@ -1,5 +1,6 @@
 import { db } from './db';
 import type { Color } from './fen';
+import { patternQueue, type PatternFilter } from './patterns';
 import { parsePgn } from './pgn';
 import { cardKey, findConflicts, gamesToMoves, moveKey, RepGraph, type Conflict } from './repertoire';
 import { mistakeQueue, newSrsCard } from './srs';
@@ -210,6 +211,15 @@ export async function newIntroducedToday(kind?: ReviewLogEntry['kind']): Promise
 
 /** Exercícios das tuas partidas para hoje (no máximo `perDay` novos por dia). */
 export async function mistakesToday(perDay: number, now = new Date()): Promise<Mistake[]> {
-  const [all, newToday] = await Promise.all([(await db()).getAll('mistake'), newIntroducedToday('mistake')]);
+  const [all, newToday] = await Promise.all([allMistakes(), newIntroducedToday('mistake')]);
   return mistakeQueue(all, now, perDay - newToday);
+}
+
+export async function allMistakes(): Promise<Mistake[]> {
+  return (await db()).getAll('mistake');
+}
+
+/** Exercícios de um padrão (botão Treinar de "O que mais te custa pontos"). */
+export async function patternMistakes(p: PatternFilter, now = new Date()): Promise<Mistake[]> {
+  return patternQueue(await allMistakes(), p, now);
 }

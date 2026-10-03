@@ -2,6 +2,7 @@ import { createEmptyCard, State } from 'ts-fsrs';
 import { describe, expect, it } from 'vitest';
 import { applyMove, START } from '../src/lib/fen';
 import { CATEGORY, explainMistake } from '../src/lib/mistakeExplain';
+import { patternDetail, patternQueue, patternTitle, topPatterns } from '../src/lib/patterns';
 import { MistakeSession } from '../src/lib/session';
 import { interleave, mistakeQueue } from '../src/lib/srs';
 import type { Mistake } from '../src/lib/types';
@@ -80,5 +81,28 @@ describe('explicação do erro', () => {
     const m: Mistake = { ...trap, fen: f, played: 'd1d5', reply: ['a5d5'], best: ['d1a4'], pv: ['d1a4', 'e8f7', 'a4a5', 'f7e6'], category: 'time', hard: false };
     expect(explainMistake(m)).toBe('Na partida jogaste Qd5: depois de Rxd5 perdias a dama. Qa4+ ganhava uma torre. Tinhas pouco tempo no relógio.');
     expect(CATEGORY.time).toBe('Pouco tempo');
+  });
+});
+
+describe('padrões que mais custam', () => {
+  const op = (key: string, opening: string, loss: number): Mistake => ({ ...mk(key, 'opening', loss), opening });
+  const list = [
+    mk('t1', 'tactic', 0.5), mk('t2', 'tactic', 0.4), mk('h1', 'hanging', 0.7),
+    op('o1', 'Italiana', 0.3), op('o2', 'Siciliana', 0.6), op('o3', 'Siciliana', 0.5), mk('e1', 'endgame', 0.2),
+  ];
+
+  it('soma as perdas por tipo; a abertura separa-se pelo nome', () => {
+    const top = topPatterns(list);
+    expect(top.map((p) => [p.category, p.opening, p.count])).toEqual([
+      ['opening', 'Siciliana', 2], ['tactic', undefined, 2], ['hanging', undefined, 1],
+    ]);
+    expect(patternTitle(top[0])).toBe('Abertura: Siciliana');
+    expect(patternDetail(top[1])).toBe('2 erros: o melhor lance ganhava material ou dava mate.');
+  });
+
+  it('treinar um padrão: só esse padrão, vencidos e novos primeiro', () => {
+    const later = mk('t3', 'tactic', 0.9, new Date('2026-12-01'));
+    expect(patternQueue([...list, later], { category: 'tactic' }, now).map((m) => m.key)).toEqual(['t1', 't2', 't3']);
+    expect(patternQueue(list, { category: 'opening', opening: 'Siciliana' }, now).map((m) => m.key)).toEqual(['o2', 'o3']);
   });
 });
