@@ -150,3 +150,8 @@ Bibliotecas: `chessops` (regras, GPL-3.0), `chessground` (tabuleiro, GPL-3.0) �
   Parâmetros). O token fica só no dispositivo e não vai para o backup.
 - A cloud eval só cobre posições já analisadas no Lichess; sem ela, não há avaliação nem sugestão "prática".
 - Frequências do Explorer offline só existem para posições já consultadas online (cache de 30 dias).
+
+## Licença
+
+[AGPL-3.0](LICENSE). Usa `chessops` e `chessground` (GPL-3.0) e o modelo Maia-3 (AGPL-3.0): quem publica uma versão
+alterada da app tem de publicar também o código.
