@@ -50,6 +50,7 @@ na cache `engine-v1` do service worker (funcionam offline). Perfil → Avançado
 | `src/lib/catalog.ts` | Catálogo de 20 aberturas populares montadas com o Lichess; "Adotar o meu lance" |
 | `src/lib/overview.ts` | Resumo para o ecrã inicial: domínio, revisões, próxima lição, sequência de dias |
 | `src/lib/diagnose.ts` / `diagnosis.ts` | Erros das tuas partidas: perda de probabilidade de ganhar, tipo de erro, "difícil para o teu nível"; análise em segundo plano |
+| `src/lib/play.ts` + `src/views/Play.tsx` | Jogar contra o Maia: o que um humano do teu rating jogaria (Explorer, senão Maia), sorteio do lance, fim da partida |
 | `src/lib/patterns.ts` | "O que mais te custa pontos": os 3 padrões de erro com mais perda somada (tipo; abertura pelo nome) e os exercícios de cada um |
 | `src/lib/mistakeExplain.ts` | Frase depois de responderes a um exercício: o que o teu lance deixava e o que o melhor lance fazia (factos do motor) |
 | `src/lib/engine.ts` / `uci.ts` | Stockfish 19 lite (WASM, 1 fio) num Web Worker; pedidos em série; leitura UCI |
@@ -111,6 +112,10 @@ Bibliotecas: `chessops` (regras, GPL-3.0), `chessground` (tabuleiro, GPL-3.0) �
   Também entram no **Treino de hoje**, depois das revisões das aberturas.
   Errar → *Again* e o exercício volta no fim da sessão. Por dia: os vencidos + até 5 novos (os mais caros primeiro; Perfil →
   Avançado → **Exercícios novos por dia**), com os tipos de erro alternados. Não entram nas estatísticas das aberturas.
+- **Jogar contra o Maia:** no fim de uma lição ("Jogar contra o Maia desta posição") ou depois de responderes a um exercício
+  ("Continuar contra o Maia"), continuas a partida contra um humano do teu rating do Chess.com (o da partida mais recente):
+  Explorer do Lichess até ao meio-lance 20, depois o Maia, com o lance sorteado pela probabilidade. No fim (mate, afogamento ou
+  "Acabar a partida"), a avaliação do Stockfish na posição final.
 - **Erros habituais** (Chess.com): na lição, seta vermelha no lance que costumas jogar; em Partidas, lista com **Treinar**.
 - Lance do adversário anotado com `?`/`??`: "é um erro — pune-o!". Lances do adversário pesados pelas tuas partidas,
   senão Explorer, senão pesos do PGN (`{[%w 30]}`).
@@ -128,7 +133,7 @@ Bibliotecas: `chessops` (regras, GPL-3.0), `chessground` (tabuleiro, GPL-3.0) �
 | RF-45 (C) | ✅ Stockfish 19 lite WASM no dispositivo (`src/lib/engine.ts`) |
 | RNF-01..05 | ✅ |
 | RNF-06 | ✅ ~2000 posições: importar ≈ 170 ms (desktop) / ≈ 600 ms (CPU 4× mais lento, telemóvel médio); o ecrã de importação mostra o tempo medido |
-| RNF-07 | ✅ toda a lógica em `src/lib` (sem Preact); ecrãs só apresentam. 118 testes |
+| RNF-07 | ✅ toda a lógica em `src/lib` (sem Preact); ecrãs só apresentam. 122 testes |
 | RNF-08 | ✅ Lichess: 1 pedido de cada vez, ≥250 ms entre pedidos, pausa de 60 s após 429; cache 30 dias. Chess.com: pedidos em série, todos os meses, passados em cache permanente, mês atual 10 min |
 
 ### Limitações conhecidas

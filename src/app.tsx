@@ -14,6 +14,7 @@ import { FullscreenButton } from './components/FullscreenButton';
 import { HomeView } from './views/Home';
 import { OpeningView } from './views/Opening';
 import { TrainView } from './views/Train';
+import { PlayView } from './views/Play';
 import { AddOpeningView } from './views/AddOpening';
 import { GamesView } from './views/Games';
 import { ProfileView } from './views/Profile';
@@ -37,6 +38,7 @@ export type Route =
   | { name: 'profile' }
   | { name: 'opening'; repId: string }
   | { name: 'train'; plan: TrainPlan }
+  | { name: 'play'; fen: string; color: Color; ply: number } // contra o Maia a partir desta posição
   | { name: 'add'; color?: Color }
   | { name: 'builder'; repId?: string; fen?: string }
   | { name: 'pgn' }
@@ -193,7 +195,7 @@ export function App() {
     diagnose,
   };
 
-  const training = route.name === 'train';
+  const training = route.name === 'train' || route.name === 'play';
   return (
     <AppCtx.Provider value={ctx}>
       <div class="app">
@@ -208,6 +210,7 @@ export function App() {
               {route.name === 'profile' && <ProfileView />}
               {route.name === 'opening' && <OpeningView repId={route.repId} />}
               {route.name === 'train' && <TrainView key={route} plan={route.plan} />}
+              {route.name === 'play' && <PlayView key={route} fen={route.fen} color={route.color} ply={route.ply} />}
               {route.name === 'add' && <AddOpeningView color={route.color} />}
               {route.name === 'builder' && <BuilderView repId={route.repId} fen={route.fen} />}
               {route.name === 'pgn' && <PgnView />}

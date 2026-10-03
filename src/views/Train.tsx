@@ -28,6 +28,8 @@ type Stage =
 
 interface Intro { title: string; text: string }
 
+interface PlayFrom { fen: string; color: Color; ply: number }
+
 interface Msg { kind: 'ok' | 'bad' | 'new' | 'info'; text: string }
 
 interface Alt { fen: string; played: string; playedSan: string; playedCp: number; exp: Edge; expCp: number }
@@ -122,7 +124,7 @@ async function planStages(plan: TrainPlan, settings: Settings): Promise<Stage[]>
 }
 
 export function TrainView({ plan }: { plan: TrainPlan }) {
-  const { settings, back, replace, bump, runJob } = useApp();
+  const { settings, go, back, replace, bump, runJob } = useApp();
   const [ui, setUi] = useState<Ui>({ phase: 'loading', fen: '', orientation: 'white', interactive: false, arrows: [], line: '', msg: null, note: '', nonce: 0, squares: null, stageTitle: '', next: false });
   const uiRef = useRef(ui);
   uiRef.current = ui;
@@ -139,7 +141,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
   const opp = useRef(new Map<string, Map<string, number>>());
   const habits = useRef(new Map<string, string>()); // FEN → lance (SAN) que costumas jogar no lugar do do repertório
   const [alt, setAlt] = useState<Alt | null>(null);
-  const [end, setEnd] = useState<{ streak: ReturnType<typeof streak>; next?: { repId: string; name: string } } | null>(null);
+  const [end, setEnd] = useState<{ streak: ReturnType<typeof streak>; next?: { repId: string; name: string }; play?: PlayFrom } | null>(null);
 
   useEffect(() => {
     run.current.alive = true;
@@ -211,9 +213,20 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
       if (f?.next) next = { repId: f.rep.id, name: f.next.name };
     }
     if (!started.current) { patch({ phase: 'empty' }); return; }
-    setEnd({ streak: streak(logs), next });
+    setEnd({ streak: streak(logs), next, play: lineEnd() });
     patch({ phase: 'done', interactive: false });
     bump();
+  }
+
+  /** Fim da linha treinada (a primeira lição da sessão), para continuar contra o Maia. */
+  function lineEnd(): PlayFrom | undefined {
+    const s = stages.current.find((x) => 'lesson' in x);
+    if (!s || !('lesson' in s)) return undefined;
+    const { edges } = s.lesson;
+    const last = edges[edges.length - 1];
+    const fen = applyMove(last.fen, last.uci)?.toFen;
+    const mine = edges.find((e) => e.mine);
+    return fen && mine ? { fen, color: turnOf(mine.fen), ply: edges.length } : undefined;
   }
 
   function nextLine() {
@@ -410,6 +423,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
         </div>
         <p class="muted small">Treina amanhã para não perderes a sequência.</p>
         {end.next && <button class="cta big" onClick={() => replace({ name: 'train', plan: { kind: 'lesson', repId: end.next!.repId } })}>Próxima linha: {end.next.name}</button>}
+        {end.play && <button class="ghost big" onClick={() => replace({ name: 'play', ...end.play! })}>Jogar contra o Maia desta posição</button>}
         <button class={end.next ? 'ghost big' : 'cta big'} onClick={back}>Terminar</button>
       </div>
     );
@@ -417,6 +431,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
 
   const stage = stages.current[si.current];
   const intro = ui.phase === 'intro' ? stage?.intro : undefined;
+  const mistake = trainer.current instanceof MistakeSession ? trainer.current.mistake : null;
   return (
     <div class="train">
       <div class="train-top">
@@ -446,6 +461,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
         {ui.phase === 'busy' && <p class="muted center">A atualizar o repertório…</p>}
         {ui.phase === 'play' && ui.interactive && <button class="text-btn" onClick={() => onUserMove('0000')}>Não sei</button>}
         {ui.next && <button class="cta big" onClick={nextLine}>Seguinte</button>}
+        {ui.next && mistake && <button class="ghost big" onClick={() => go({ name: 'play', fen: ui.fen, color: mistake.color, ply: mistake.ply + 1 })}>Continuar contra o Maia</button>}
       </div>
       {alt && (
         <div class="sheet-bg">

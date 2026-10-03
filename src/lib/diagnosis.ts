@@ -1,15 +1,9 @@
 import { analyseGame, acceptedShare, DIAGNOSIS_V, HARD_SHARE, type IsHard } from './diagnose';
 import { db, getSettings } from './db';
 import { stockfish } from './engine';
-import { bucketsForChessCom, explorer } from './lichess';
-import { maia } from './maiaClient';
+import { humanPolicy } from './play';
 import { createEmptyCard } from 'ts-fsrs';
 import type { ChessComGameRecord, Settings } from './types';
-
-/** Rating do Chess.com → Lichess (o Maia e o Explorer usam a escala do Lichess). */
-const LICHESS_OFFSET = 250;
-const EXPLORER_PLIES = 20; // na abertura conta o que se joga mesmo (base de dados do Lichess)
-const MIN_GAMES = 50;
 
 let busy = false;
 
@@ -17,13 +11,8 @@ let busy = false;
 function hardFor(g: ChessComGameRecord, s: Settings): IsHard {
   return async (fen, accepted, ply) => {
     if (!g.rating) return undefined;
-    // sem rede ou sem Lichess ligado, o Explorer falha: fica o Maia
-    const ex = ply <= EXPLORER_PLIES ? await explorer(fen, { ...s, ratings: bucketsForChessCom(g.rating) }, { timeoutMs: 8000 }).catch(() => null) : null;
-    const total = ex?.moves.reduce((a, m) => a + m.white + m.draws + m.black, 0) ?? 0;
-    if (ex && total >= MIN_GAMES) return acceptedShare(ex.moves.map((m) => ({ uci: m.uci, p: (m.white + m.draws + m.black) / total })), accepted) < HARD_SHARE;
     try {
-      const r = await maia(fen, g.rating + LICHESS_OFFSET, (g.oppRating ?? g.rating) + LICHESS_OFFSET);
-      return acceptedShare(r.policy, accepted) < HARD_SHARE;
+      return acceptedShare(await humanPolicy(fen, ply, g.rating, g.oppRating ?? g.rating, s), accepted) < HARD_SHARE;
     } catch {
       return undefined;
     }

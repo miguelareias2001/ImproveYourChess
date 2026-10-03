@@ -1,0 +1,63 @@
+import { posFromFen, type Color } from './fen';
+import { bucketsForChessCom, explorer } from './lichess';
+import { maia } from './maiaClient';
+import type { ChessComGameRecord, ExplorerData, Settings } from './types';
+
+/** Probabilidade de cada lance. */
+export type Policy = { uci: string; p: number }[];
+
+/** Rating do Chess.com → Lichess (o Maia e o Explorer usam a escala do Lichess). */
+const LICHESS_OFFSET = 250;
+const EXPLORER_PLIES = 20; // na abertura conta o que se joga mesmo (base de dados do Lichess)
+const MIN_GAMES = 50;
+
+/** Lances do Explorer como probabilidades; vazio com menos de `MIN_GAMES` partidas (amostra pequena demais). */
+export function explorerPolicy(ex: ExplorerData): Policy {
+  const total = ex.moves.reduce((a, m) => a + m.white + m.draws + m.black, 0);
+  return total < MIN_GAMES ? [] : ex.moves.map((m) => ({ uci: m.uci, p: (m.white + m.draws + m.black) / total }));
+}
+
+/**
+ * O que um humano de `rating` (Chess.com) jogaria contra `oppRating`. Até ao meio-lance 20 o Explorer do Lichess
+ * (se houver rede e Lichess ligado); depois, ou sem Explorer, o Maia.
+ */
+export async function humanPolicy(fen: string, ply: number, rating: number, oppRating: number, s: Settings): Promise<Policy> {
+  const ex = ply <= EXPLORER_PLIES ? await explorer(fen, { ...s, ratings: bucketsForChessCom(rating) }, { timeoutMs: 8000 }).catch(() => null) : null;
+  const book = ex ? explorerPolicy(ex) : [];
+  return book.length ? book : (await maia(fen, rating + LICHESS_OFFSET, oppRating + LICHESS_OFFSET)).policy;
+}
+
+/** Sorteia um lance pela probabilidade (temperatura 1): joga como um humano, não sempre o lance mais provável. */
+export function pickMove(policy: Policy, rnd: number): string {
+  let x = rnd * policy.reduce((a, m) => a + m.p, 0);
+  for (const m of policy) {
+    x -= m.p;
+    if (x < 0) return m.uci;
+  }
+  return policy[policy.length - 1].uci;
+}
+
+export type Ending = 'win' | 'loss' | 'stalemate' | 'material';
+
+/** A partida acabou nesta posição? Visto por quem joga com `me`. */
+export function ending(fen: string, me: Color): Ending | null {
+  const pos = posFromFen(fen);
+  if (pos.isCheckmate()) return pos.turn === me ? 'loss' : 'win';
+  if (pos.isStalemate()) return 'stalemate';
+  if (pos.isInsufficientMaterial()) return 'material';
+  return null;
+}
+
+export const ENDING: Record<Ending, string> = {
+  win: 'Ganhaste com xeque-mate!',
+  loss: 'Perdeste: xeque-mate.',
+  stalemate: 'Empate por afogamento.',
+  material: 'Empate: já ninguém consegue dar mate.',
+};
+
+/** O teu rating atual: o da partida mais recente com rating (o ritmo que jogas mais recentemente). */
+export function currentRating(games: ChessComGameRecord[]): number | undefined {
+  let best: ChessComGameRecord | undefined;
+  for (const g of games) if (g.rating !== undefined && (!best || g.endTime > best.endTime)) best = g;
+  return best?.rating;
+}
