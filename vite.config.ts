@@ -33,8 +33,8 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         globIgnores: ['engine/**'],
         navigateFallback: 'index.html',
-        // Motores (Stockfish, Maia): descarregados só quando são precisos, depois sempre da cache.
-        runtimeCaching: [{ urlPattern: /\/engine\//, handler: 'CacheFirst', options: { cacheName: 'engine-v1', cacheableResponse: { statuses: [200] } } }],
+        // Motores (Stockfish, Maia e o WebAssembly do onnxruntime): descarregados só quando são precisos, depois sempre da cache.
+        runtimeCaching: [{ urlPattern: /\/engine\/|\.wasm$/, handler: 'CacheFirst', options: { cacheName: 'engine-v1', cacheableResponse: { statuses: [200] } } }],
       },
     }),
   ],

@@ -56,6 +56,7 @@ export interface ReviewLogEntry {
   ts: number;
   correct: boolean;
   wasNew: boolean;
+  kind?: 'mistake' | 'play'; // sem kind: aberturas
 }
 
 export interface Gap {
@@ -115,6 +116,34 @@ export interface ChessComGameRecord {
   rating?: number; // o teu rating depois da partida
   timeClass?: string; // bullet, blitz, rapid, daily
   oppMoves?: string[]; // `${fen}|${uci}` dos lances do adversário na abertura; só durante a importação (gravado resumido em GameStats)
+  oppRating?: number;
+  moves?: string[]; // UCI da partida inteira (para o diagnóstico)
+  clocks?: number[]; // segundos no relógio de quem jogou, depois de cada meio-lance
+  baseTime?: number; // tempo inicial (segundos); sem ele (partidas por correspondência) não há "apuros de tempo"
+  analysed?: number; // versão do diagnóstico que já correu nesta partida
+}
+
+export type MistakeCategory = 'tactic' | 'hanging' | 'opening' | 'endgame' | 'time' | 'middlegame';
+
+/** Erro de uma partida tua, guardado como exercício "encontra o lance" (cartão FSRS próprio). */
+export interface Mistake {
+  key: string; // `${gameUrl}|${ply}`
+  fen: string; // posição antes do teu lance
+  lastMove?: string; // UCI do lance anterior do adversário (para mostrar no tabuleiro)
+  played: string; // UCI do teu lance
+  best: string[]; // lances aceites (o melhor e os quase tão bons), o primeiro é o melhor
+  pv: string[]; // melhor linha a partir de `fen`
+  reply: string[]; // melhor resposta do adversário ao teu lance
+  category: MistakeCategory;
+  loss: number; // probabilidade de ganhar perdida (0..2, escala do Lichess)
+  hard?: boolean; // o lance certo é raro para o teu nível (Maia/Explorer)
+  gameUrl: string;
+  ply: number; // meio-lance (0 = primeiro lance das brancas)
+  endTime: number;
+  opening: string;
+  color: Color;
+  card: Card;
+  errors: number;
 }
 
 export interface Settings {

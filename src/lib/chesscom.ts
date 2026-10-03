@@ -41,14 +41,30 @@ async function getJson<T>(url: string): Promise<T> {
   return j;
 }
 
-/** Sem relógios nem cabeçalhos que não se usam: ~1/3 do tamanho na cache. */
-const slimPgn = (pgn: string) => pgn.replace(/\{[^}]*\}/g, '').split('\n').filter((l) => !l.startsWith('[') || /^\[(ECO|ECOUrl|SetUp|FEN) /.test(l)).join('\n');
+/** Só os relógios (apuros de tempo) e os cabeçalhos que se usam: menos de metade do tamanho na cache. */
+const slimPgn = (pgn: string) =>
+  pgn
+    .replace(/\{[^}]*\}/g, (c) => {
+      const clk = /\[%clk [^\]]+\]/.exec(c);
+      return clk ? `{${clk[0]}}` : '';
+    })
+    .split('\n')
+    .filter((l) => !l.startsWith('[') || /^\[(ECO|ECOUrl|SetUp|FEN|TimeControl) /.test(l))
+    .join('\n');
+
+/** Segundos no relógio depois de cada meio-lance, pela ordem dos lances (a linha principal não tem variantes). */
+export function clocksOf(pgn: string): number[] {
+  return [...pgn.matchAll(/\[%clk (\d+):(\d+):(\d+(?:\.\d+)?)\]/g)].map((m) => Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]));
+}
+
+/** "180+2" → 180; partidas por correspondência ("1/86400") não têm tempo inicial. */
+const baseTimeOf = (tc?: string) => (tc && /^\d+(\+\d+)?$/.test(tc) ? Number(tc.split('+')[0]) : undefined);
 
 const slimPlayer = (p: ApiPlayer): ApiPlayer => ({ username: p.username, result: p.result, rating: p.rating });
 const slim = (g: ApiGame): ApiGame => ({ url: g.url, pgn: g.pgn && slimPgn(g.pgn), end_time: g.end_time, rules: g.rules, eco: g.eco, time_class: g.time_class, white: slimPlayer(g.white), black: slimPlayer(g.black) });
 
-/** Formato dos meses em cache: os anteriores à v2 não tinham o rating (a evolução do rating precisa dele). */
-const MONTH_V = 2;
+/** Formato dos meses em cache: v2 trouxe o rating, v3 os relógios (o diagnóstico precisa deles). */
+const MONTH_V = 3;
 
 /** Todas as partidas (arquivos mensais) — RF-20. API pública; pedidos em série e em cache (RNF-08). */
 export async function fetchAllGames(username: string): Promise<ApiGame[]> {
@@ -81,18 +97,26 @@ export interface ReadGame {
   main: ParsedMove[]; // linha principal da abertura
 }
 
-/** Lê a abertura de uma partida tua (só os primeiros `OPP_PLIES` meios-lances). null se não for tua ou começar noutra posição. */
+/** Lê uma partida tua (lances do adversário e desvios só nos primeiros `OPP_PLIES` meios-lances). null se não for tua ou começar noutra posição. */
 export function readGame(g: ApiGame, username: string): ReadGame | null {
   const me = username.trim().toLowerCase();
   const color: Color | null = g.white.username.toLowerCase() === me ? 'white' : g.black.username.toLowerCase() === me ? 'black' : null;
   if (!color || !g.pgn) return null;
-  const [pg] = parsePgn(g.pgn, OPP_PLIES);
+  const [pg] = parsePgn(g.pgn);
   if (!pg || pg.rootFen !== START) return null;
-  const mine = color === 'white' ? g.white : g.black;
+  const [mine, opp] = color === 'white' ? [g.white, g.black] : [g.black, g.white];
   const result: ChessComGameRecord['result'] = mine.result === 'win' ? 'win' : DRAWS.has(mine.result) ? 'draw' : 'loss';
-  const main = pg.moves.filter((m) => m.main);
+  const all = pg.moves.filter((m) => m.main);
+  const main = all.slice(0, OPP_PLIES);
   const oppMoves = main.filter((m) => turnOf(m.fen) !== color).map((m) => `${m.fen}|${m.uci}`);
-  return { rec: { url: g.url, endTime: g.end_time * 1000, color, result, opening: openingName(g, pg.headers), lastBookLine: '', oppMoves, rating: mine.rating, timeClass: g.time_class }, main };
+  const clocks = clocksOf(g.pgn);
+  return {
+    rec: {
+      url: g.url, endTime: g.end_time * 1000, color, result, opening: openingName(g, pg.headers), lastBookLine: '', oppMoves, rating: mine.rating, timeClass: g.time_class,
+      oppRating: opp.rating, moves: all.map((m) => m.uci), clocks: clocks.length === all.length ? clocks : undefined, baseTime: baseTimeOf(pg.headers.TimeControl),
+    },
+    main,
+  };
 }
 
 /** Lê todas as partidas, cedendo a vez ao ecrã de 200 em 200 (milhares de partidas congelavam a app). */
@@ -210,8 +234,9 @@ export async function importChessComGames(read: ReadGame[], graphs: Record<Color
   for (const r of read) {
     const rec = compareGame(r, graphs);
     records.push(rec);
-    const { oppMoves: _, ...stored } = rec; // os lances do adversário ficam só no resumo
     const prev = prevGames.get(rec.url);
+    const { oppMoves: _, ...rest } = rec; // os lances do adversário ficam só no resumo
+    const stored = { ...rest, analysed: prev?.analysed }; // o diagnóstico já feito não se perde
     if (!prev) sum.fresh++;
     if (JSON.stringify(prev) !== JSON.stringify(stored)) changed.push(stored);
     if (rec.deviation && !same(rec.deviation, prev?.deviation)) {

@@ -23,10 +23,10 @@ O workflow `.github/workflows/ci.yml` corre os testes e o build em cada push.
 
 ### Motores no dispositivo
 
-`scripts/engines.mjs` (corre antes de `dev`/`build`) copia o Stockfish e o onnxruntime-web de `node_modules` para
-`public/engine/`. O modelo Maia-3 (`maia3-5m.fp16.onnx`, 10,7 MB, AGPL-3.0, de huggingface.co/bqrio/maia3-onnx) está
+`scripts/engines.mjs` (corre antes de `dev`/`build`) copia o Stockfish de `node_modules` para `public/engine/`; o
+WebAssembly do onnxruntime-web sai do build em `assets/`. O modelo Maia-3 (`maia3-5m.fp16.onnx`, 10,7 MB, AGPL-3.0, de huggingface.co/bqrio/maia3-onnx) está
 no repositório. Abrir a app não descarrega nada disto: os ficheiros só são pedidos na primeira análise e depois ficam
-na cache `engine-v1` do service worker (funcionam offline).
+na cache `engine-v1` do service worker (funcionam offline). Perfil → Avançado → **Apagar motores** limpa essa cache.
 
 ## Arquitetura
 
@@ -49,6 +49,7 @@ na cache `engine-v1` do service worker (funcionam offline).
 | `src/lib/deepen.ts` | Teoria que cresce: quando o caminho de uma abertura auto/catálogo está quase no fim, monta o nível seguinte |
 | `src/lib/catalog.ts` | Catálogo de 20 aberturas populares montadas com o Lichess; "Adotar o meu lance" |
 | `src/lib/overview.ts` | Resumo para o ecrã inicial: domínio, revisões, próxima lição, sequência de dias |
+| `src/lib/diagnose.ts` / `diagnosis.ts` | Erros das tuas partidas: perda de probabilidade de ganhar, tipo de erro, "difícil para o teu nível"; análise em segundo plano |
 | `src/lib/engine.ts` / `uci.ts` | Stockfish 19 lite (WASM, 1 fio) num Web Worker; pedidos em série; leitura UCI |
 | `src/lib/maia.ts` / `maiaClient.ts` / `src/workers/maia.worker.ts` | Maia-3 5M (ONNX, onnxruntime-web) num worker: lance provável de um humano de certo rating |
 | `src/lib/oauth.ts` | "Entrar com Lichess" (OAuth PKCE, sem permissões) para o Opening Explorer |
@@ -91,6 +92,15 @@ Bibliotecas: `chessops` (regras, GPL-3.0), `chessground` (tabuleiro, GPL-3.0) �
 - **Sincronização automática:** com username do Chess.com, ao abrir a app ou voltar a ela (no máximo de 15 em 15 min) importa as
   partidas novas em segundo plano e recalcula desvios/lacunas contra o repertório atual — não o remonta (isso é o botão Atualizar).
   Sem rede ou com erro, falha em silêncio e tenta na próxima vez.
+- **Erros nas tuas partidas:** depois de cada sincronização (e em Perfil → Avançado → **Analisar partidas agora**), o Stockfish
+  do dispositivo vê as 100 partidas mais recentes ainda por analisar. Passagem rápida (20 mil nós por posição); cada lance teu
+  que perde ≥ 0,2 de probabilidade de ganhar (escala −1..1 do Lichess) é confirmado com 3 linhas a 200 mil nós. Não contam os
+  8 primeiros meios-lances, posições já perdidas (< −0,8) nem lances que continuam a ganhar (> 0,6); lances a ≤ 0,1 do melhor
+  também são certos. Tipo (a primeira regra que se aplica): **tempo** (< 30 s e < 10% do tempo inicial), **peça pendurada**
+  (a resposta do adversário ganha ≥ 2 de material), **tática** (o melhor lance ganhava ≥ 2 ou dava mate), **abertura**
+  (< 24 meios-lances), **final** (≤ 6 peças sem contar peões e reis), **meio-jogo**. **Difícil para o teu nível:** os lances certos
+  têm < 10% das jogadas humanas — Explorer do Lichess até ao meio-lance 20 (com Lichess ligado), senão o Maia ao teu rating.
+  Cada partida grava-se à parte (fechar a app a meio não perde nada). Medido: 100 partidas em ~4 min num portátil (~16 min estimados num telemóvel médio, CPU 4× mais lento), sem bloquear o ecrã.
 - **Erros habituais** (Chess.com): na lição, seta vermelha no lance que costumas jogar; em Partidas, lista com **Treinar**.
 - Lance do adversário anotado com `?`/`??`: "é um erro — pune-o!". Lances do adversário pesados pelas tuas partidas,
   senão Explorer, senão pesos do PGN (`{[%w 30]}`).

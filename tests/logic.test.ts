@@ -134,6 +134,14 @@ describe('chess.com', () => {
     expect(readGame(game(`${long} *`), 'me')!.main).toHaveLength(40);
   });
 
+  it('guarda a partida inteira, os relógios e o tempo inicial', () => {
+    const g = game('[TimeControl "180+2"]\n\n1. e4 {[%clk 0:03:01.9]} 1... e5 {[%clk 0:02:59]} 2. Nf3 {[%clk 0:02:58.5]} *');
+    g.black.rating = 1500;
+    const { rec } = readGame(g, 'me')!;
+    expect(rec).toMatchObject({ moves: ['e2e4', 'e7e5', 'g1f3'], clocks: [181.9, 179, 178.5], baseTime: 180, oppRating: 1500 });
+    expect(readGame(game('[TimeControl "1/86400"]\n\n1. e4 e5 *'), 'me')!.rec).toMatchObject({ baseTime: undefined, clocks: undefined });
+  });
+
   it('conta os lances dos teus adversários por posição', () => {
     const recs = ['1. e4 e5 2. Nf3 Nc6 *', '1. e4 e5 2. Nf3 Nc6 *', '1. e4 c5 *'].map((p) => analyzeGame(game(p), 'me', graphs)!);
     recs.push(analyzeGame(game('1. e4 e5 *', 'Opp', 'Me'), 'me', graphs)!); // eu de pretas: 1.e4 é do adversário

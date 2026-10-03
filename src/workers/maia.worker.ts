@@ -6,7 +6,6 @@ import { decode, encode, winProb } from '../lib/maia';
 let session: Promise<ort.InferenceSession> | undefined;
 
 function load(base: string) {
-  ort.env.wasm.wasmPaths = `${base}engine/`;
   ort.env.wasm.numThreads = 1;
   ort.env.wasm.proxy = false;
   return fetch(`${base}engine/maia3-5m.fp16.onnx`)

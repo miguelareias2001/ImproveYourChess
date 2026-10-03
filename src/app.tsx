@@ -3,6 +3,7 @@ import { useCallback, useContext, useEffect, useRef, useState } from 'preact/hoo
 import { getSettings, saveSettings } from './lib/db';
 import type { Color } from './lib/fen';
 import { autoSync } from './lib/autosync';
+import { analyseGames } from './lib/diagnosis';
 import { UnauthorizedError } from './lib/http';
 import { pruneLichessCache } from './lib/lichess';
 import { finishLichessLogin } from './lib/oauth';
@@ -58,6 +59,7 @@ interface Ctx {
   toast: (msg: string) => void;
   job: Job | null; // montagem de repertório em curso (continua enquanto navegas)
   runJob: (label: string, fn: (progress: (msg: string) => void) => Promise<string | void>) => Promise<void>;
+  diagnose: () => Promise<{ games: number; found: number } | null>; // procura erros nas partidas por analisar
 }
 
 export const AppCtx = createContext<Ctx>(null as unknown as Ctx);
@@ -82,6 +84,25 @@ export function App() {
 
   const toast = useCallback((m: string) => { setToast(m); setTimeout(() => setToast((x) => (x === m ? null : x)), 4000); }, []);
   const bump = useCallback(() => setDV((v) => v + 1), []);
+  const flashNote = useCallback((note: string | null) => {
+    setSyncNote(note);
+    if (note) setTimeout(() => setSyncNote((x) => (x === note ? null : x)), 4000);
+  }, []);
+
+  // erros das partidas em segundo plano (o Stockfish corre noutro fio); o progresso aparece na nota
+  const diagnose = useCallback(async () => {
+    try {
+      const r = await analyseGames((n, total) => setSyncNote(`A procurar erros nas partidas… ${n}/${total}`));
+      if (!r?.games) return r;
+      bump();
+      flashNote(r.found ? `${r.found} ${r.found === 1 ? 'erro novo' : 'erros novos'} para treinar` : null);
+      return r;
+    } catch (e) {
+      console.warn('Análise das partidas falhou:', e);
+      setSyncNote(null);
+      return null;
+    }
+  }, []);
 
   useEffect(() => {
     (async () => {
@@ -114,13 +135,14 @@ export function App() {
     const run = async () => {
       let started = false;
       const r = await autoSync(() => { started = true; setSyncNote('A atualizar partidas…'); });
-      if (!started) return; // outra já em curso, ou ainda não passaram 15 min
-      if (!r) { setSyncNote(null); return; }
-      setS(await getSettings()); // carimbo da sincronização
-      bump();
-      const note = r.fresh ? `${r.fresh} ${r.fresh === 1 ? 'partida nova' : 'partidas novas'}` : null;
-      setSyncNote(note);
-      if (note) setTimeout(() => setSyncNote((x) => (x === note ? null : x)), 4000);
+      if (started) { // senão: outra já em curso, ou ainda não passaram 15 min
+        if (r) {
+          setS(await getSettings()); // carimbo da sincronização
+          bump();
+        }
+        flashNote(r?.fresh ? `${r.fresh} ${r.fresh === 1 ? 'partida nova' : 'partidas novas'}` : null);
+      }
+      await diagnose(); // também retoma uma análise interrompida
     };
     const onVisible = () => { if (document.visibilityState === 'visible') run(); };
     run();
@@ -166,6 +188,7 @@ export function App() {
     toast,
     job,
     runJob,
+    diagnose,
   };
 
   const training = route.name === 'train';

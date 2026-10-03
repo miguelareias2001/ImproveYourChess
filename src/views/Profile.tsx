@@ -6,7 +6,7 @@ import type { Settings } from '../lib/types';
 const SPEEDS: [number, string][] = [[150, 'Rápido'], [350, 'Normal'], [700, 'Lento']];
 
 export function ProfileView() {
-  const { settings: s, setSettings, go, toast } = useApp();
+  const { settings: s, setSettings, go, toast, diagnose } = useApp();
   const set = (p: Partial<Settings>) => setSettings({ ...s, ...p });
 
   async function doExport() {
@@ -27,6 +27,18 @@ export function ProfileView() {
     } catch (e) {
       toast(`Erro: ${(e as Error).message}`);
     }
+  }
+
+  async function analyseNow() {
+    const r = await diagnose();
+    if (!r) toast('Já está a analisar, ou o motor não carregou.');
+    else if (!r.games) toast('Não há partidas por analisar.');
+  }
+
+  async function deleteEngines() {
+    if (!confirm('Apagar os motores deste dispositivo? Voltam a descarregar-se quando forem precisos.')) return;
+    await caches.delete('engine-v1');
+    toast('Motores apagados.');
   }
 
   return (
@@ -80,6 +92,8 @@ export function ProfileView() {
         <div class="item" onClick={() => go({ name: 'builder' })}><div><b>Explorador de lances</b><div class="muted small">Ver e editar a árvore com dados do Lichess</div></div><span class="chev">›</span></div>
         <div class="item" onClick={() => go({ name: 'pgn' })}><div><b>Importar PGN</b><div class="muted small">Repertórios teus em PGN</div></div><span class="chev">›</span></div>
         <div class="item" onClick={() => go({ name: 'params' })}><div><b>Parâmetros</b><div class="muted small">Ratings do Explorer, FSRS…</div></div><span class="chev">›</span></div>
+        <div class="item" onClick={analyseNow}><div><b>Analisar partidas agora</b><div class="muted small">Procura os teus erros com o Stockfish, no dispositivo</div></div><span class="chev">›</span></div>
+        <div class="item" onClick={deleteEngines}><div><b>Apagar motores</b><div class="muted small">Liberta ~25 MB; voltam a descarregar-se quando forem precisos</div></div><span class="chev">›</span></div>
       </div>
       <p class="muted small center">Os teus dados ficam só neste dispositivo.</p>
     </div>

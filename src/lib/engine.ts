@@ -18,6 +18,7 @@ export interface AnalyseOpts {
 class Stockfish {
   private worker?: Worker;
   private listener: (msg: string) => void = () => undefined;
+  private fail: (e: Error) => void = () => undefined;
   private chain: Promise<unknown> = Promise.resolve();
   private multiPv = 1;
 
@@ -27,7 +28,8 @@ class Stockfish {
 
   /** Envia `cmd` e espera pela primeira mensagem que `done` aceite. */
   private until<T>(cmd: string, done: (msg: string) => T | undefined): Promise<T> {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
+      this.fail = reject;
       this.listener = (msg) => {
         const r = done(msg);
         if (r !== undefined) resolve(r);
@@ -40,6 +42,13 @@ class Stockfish {
     if (this.worker) return;
     this.worker = new Worker(engineUrl('stockfish-19-lite-single.js'));
     this.worker.onmessage = (e) => this.listener(String(e.data));
+    // sem rede e sem cache o motor não carrega: falha o pedido e tenta de novo no próximo
+    this.worker.onerror = () => {
+      this.worker?.terminate();
+      this.worker = undefined;
+      this.multiPv = 1;
+      this.fail(new Error('O Stockfish não carregou.'));
+    };
     await this.until('uci', (m) => (m === 'uciok' ? true : undefined));
     await this.until('isready', (m) => (m === 'readyok' ? true : undefined));
   }
@@ -61,7 +70,8 @@ class Stockfish {
         if (info) lines[info.n - 1] = info.line;
         return parseBestMove(m) === undefined ? undefined : true;
       });
-      return lines.filter(Boolean);
+      // parar a meio de uma profundidade deixa linhas da anterior: o mesmo lance pode aparecer duas vezes
+      return lines.filter((l, i) => l && lines.findIndex((x) => x?.pv[0] === l.pv[0]) === i);
     };
     const p = this.chain.then(run);
     this.chain = p.catch(() => undefined);
