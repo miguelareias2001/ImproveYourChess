@@ -37,7 +37,7 @@ export type TrainPlan =
   | { kind: 'mistakes'; pattern?: PatternFilter; boss?: boolean }; // exercícios dos erros das tuas partidas (sem padrão: os de hoje; boss: só os novos e vencidos)
 
 /** Uma posição do duelo com um chefe: `at` de `of`. */
-export interface Duel { key: string; at: number; of: number }
+export interface Duel { key: string; at: number; of: number; p: PatternFilter }
 
 export type Route =
   | { name: 'home' }

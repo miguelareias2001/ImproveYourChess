@@ -385,14 +385,61 @@ button.link { background: none; border: none; color: var(--blue); padding: 0; mi
 .rchart-y span { background: var(--card); align-self: flex-start; padding-right: 4px; border-radius: 4px; }
 
 /* Chefes */
-.boss-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.boss-head { display: flex; align-items: center; gap: 12px; }
+.boss-head .tag { margin-left: 8px; }
 .life { height: 12px; border-radius: 99px; background: var(--line); overflow: hidden; margin: 12px 0 4px; }
 .life > div { height: 100%; background: var(--bad); border-radius: 99px; transition: width 0.6s; }
 .boss .squares { justify-content: flex-start; padding: 4px 0 0; }
 .trophy-card { display: flex; align-items: center; gap: 14px; }
 .trophy { font-size: 36px; line-height: 1; filter: grayscale(1); opacity: 0.5; }
 .trophy.gold { filter: none; opacity: 1; }
-/* golpe num chefe: acerto à primeira */
-.hit { position: absolute; inset: 0; display: grid; place-items: center; font-size: 80px; pointer-events: none; z-index: 5; animation: hit 0.6s ease-out forwards; }
-@keyframes hit { 0% { transform: scale(0.4) rotate(-30deg); opacity: 0; } 30% { transform: scale(1.2) rotate(0); opacity: 1; } 100% { transform: scale(1.5); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .hit { animation-duration: 0.2s; } }
+
+/* Personagens dos chefes (SVG) */
+.boss-art { flex: none; overflow: visible; --b-main: #8b5cf6; --b-dark: #3b2a6b; --b-light: #f3eefe; --b-accent: #f2b233; --b-skin: #f6d6b8; --b-steel: #9aa7b8; }
+.boss-art.c-hanging { --b-main: #7a5a3a; --b-dark: #2c2a3a; --b-accent: #e5484d; }
+.boss-art.c-tactic { --b-main: #7c3aed; --b-dark: #1f1b3a; --b-accent: #e5484d; }
+.boss-art.c-opening { --b-main: #3d7fe0; --b-dark: #1b2433; --b-accent: #e5484d; }
+.boss-art.c-middlegame { --b-main: #2f9e55; --b-dark: #174d2b; --b-light: #e8f6ec; }
+.boss-art.c-endgame { --b-main: #d9822b; --b-dark: #4a2e12; --b-light: #fff6e6; }
+.boss-art .main { fill: var(--b-main); stroke: #1b1b1f; stroke-width: 3; stroke-linejoin: round; }
+.boss-art .dark { fill: var(--b-dark); stroke: #1b1b1f; stroke-width: 3; stroke-linejoin: round; }
+.boss-art .light { fill: var(--b-light); stroke: #1b1b1f; stroke-width: 3; }
+.boss-art .accent { fill: var(--b-accent); stroke: #1b1b1f; stroke-width: 2; stroke-linejoin: round; }
+.boss-art .skin { fill: var(--b-skin); stroke: #1b1b1f; stroke-width: 3; }
+.boss-art .steel { fill: var(--b-steel); stroke: #1b1b1f; stroke-width: 3; stroke-linejoin: round; }
+.boss-art.silhouette * { fill: var(--line) !important; stroke: none !important; }
+.boss-art.silhouette .face { display: none; }
+.boss-art:not(.silhouette) { animation: bob 3s ease-in-out infinite; }
+.boss-art.taunt { animation: bob 0.9s ease-in-out infinite; }
+@keyframes bob { 50% { transform: translateY(-3px); } }
+.boss-fig.shake .boss-art { animation: shake 0.5s ease-out; }
+@keyframes shake { 15% { transform: translateX(-7px) rotate(-6deg); } 35% { transform: translateX(7px) rotate(6deg); } 55% { transform: translateX(-4px); } 75% { transform: translateX(3px); } }
+
+/* o chefe por cima do tabuleiro */
+.boss-hud { display: flex; align-items: center; gap: 10px; padding: 6px 16px; }
+.boss-talk { flex: 1; min-width: 0; }
+.boss-bubble { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 4px 10px; font-size: 13px; line-height: 1.3; box-shadow: var(--shadow); }
+.boss-meta { display: flex; align-items: center; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+.combo { font-weight: 800; color: var(--accent); animation: pop 0.4s ease-out; }
+@keyframes pop { 0% { transform: scale(0.5); } 60% { transform: scale(1.4); } 100% { transform: scale(1); } }
+.shields { display: flex; flex-wrap: wrap; gap: 3px; }
+.shield path { stroke: #1b1b1f; stroke-width: 1.5; stroke-linejoin: round; }
+.shield.on path { fill: var(--blue); }
+.shield.off { opacity: 0.45; }
+.shield.off path { fill: var(--line); }
+.shield .crack { fill: none !important; stroke: var(--muted); }
+.shield.pop { opacity: 1; animation: shatter 0.6s ease-out; }
+@keyframes shatter { 0% { transform: scale(1.5); opacity: 1; filter: brightness(2); } 100% { transform: scale(1); opacity: 0.45; } }
+.duel-life { position: relative; overflow: visible; margin: 8px 0 0; }
+.duel-life > div { height: 100%; border-radius: 99px; }
+.duel-life .limit { position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -1px; background: var(--fg); border-radius: 2px; }
+
+/* o caminho vertical */
+.boss-path { position: relative; display: flex; flex-direction: column; gap: 12px; }
+.boss-path::before { content: ''; position: absolute; left: 36px; top: 0; bottom: 0; width: 4px; border-radius: 2px; background: repeating-linear-gradient(var(--line) 0 8px, transparent 8px 14px); z-index: 0; }
+.boss-path > * { position: relative; z-index: 1; }
+.locked-boss { display: flex; align-items: center; gap: 14px; opacity: 0.8; }
+
+@media (prefers-reduced-motion: reduce) {
+  .boss-art, .boss-art.taunt, .boss-fig.shake .boss-art, .combo, .shield.pop { animation: none; }
+}

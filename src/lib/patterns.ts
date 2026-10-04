@@ -72,6 +72,9 @@ export function patternTitle(p: PatternFilter): string {
   return p.category === 'opening' ? t('patterns.opening', { name: p.opening || t('patterns.unnamed') }) : CATEGORY[p.category];
 }
 
+/** Nome do chefe do padrão. */
+export const bossName = (p: PatternFilter) => t(`boss.name.${p.category}` as 'boss.name.opening', { name: p.opening || t('patterns.unnamed') });
+
 /** Uma frase simples: quantas vezes e o que aconteceu. */
 export function patternDetail(p: Pattern): string {
   return `${t('patterns.count', { n: p.count })}: ${t(`patterns.detail.${p.category}`)}.`;

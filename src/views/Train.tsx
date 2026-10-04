@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useApp, type TrainPlan } from '../app';
 import { Board, type Arrow } from '../components/Board';
+import { Shields, type BossCategory, type Mood } from '../components/BossArt';
+import { BossHud } from '../components/BossHud';
 import { lichessLookup } from '../lib/autorep';
 import { pvScore } from '../lib/candidates';
 import { adoptMove } from '../lib/catalog';
@@ -13,15 +15,18 @@ import { buildLessons, nextLesson, recapLessons, type Lesson } from '../lib/less
 import { cloudEval, explorer } from '../lib/lichess';
 import { explainMistake } from '../lib/mistakeExplain';
 import { focusRep, loadOverview } from '../lib/overview';
-import { patternTitle, type PatternFilter } from '../lib/patterns';
+import { bossName, patternTitle, type PatternFilter } from '../lib/patterns';
 import { ending } from '../lib/play';
 import type { Edge } from '../lib/repertoire';
 import { DrillSession, LineSession, MistakeSession, type Trainer } from '../lib/session';
 import { isNew } from '../lib/srs';
 import { streak } from '../lib/stats';
-import { allCards, loadGraph, logReview, mistakesToday, newIntroducedToday, patternMistakes, putCard, streakLogs } from '../lib/store';
+import { allCards, bossFight, loadGraph, logReview, mistakesToday, newIntroducedToday, patternMistakes, putCard, streakLogs } from '../lib/store';
 import type { Mistake, Settings } from '../lib/types';
 import { FullscreenButton } from '../components/FullscreenButton';
+
+/** O chefe de um ataque: os escudos que lhe restam e como reage. */
+interface Fight { category: BossCategory; name: string; total: number; left: number; combo: number; mood: Mood; say: string; shake: number }
 
 type Stage =
   | { kind: 'review'; colors: Color[]; repId?: string; rootFen?: string; intro?: Intro }
@@ -124,6 +129,13 @@ async function planStages(plan: TrainPlan, settings: Settings): Promise<Stage[]>
   return out;
 }
 
+/** Um acerto à primeira parte um escudo e sobe o combo. */
+function hitBoss(f: Fight): Fight {
+  const left = Math.max(0, f.left - 1);
+  const combo = f.combo + 1;
+  return { ...f, left, combo, mood: 'hit', shake: f.shake + 1, say: !left && f.left ? t('boss.armourBroken') : combo > 1 ? t('boss.combo', { n: combo }) : t('boss.hit') };
+}
+
 export function TrainView({ plan }: { plan: TrainPlan }) {
   const { settings, go, back, replace, bump, runJob } = useApp();
   const [ui, setUi] = useState<Ui>({ phase: 'loading', fen: '', orientation: 'white', interactive: false, arrows: [], line: '', msg: null, note: '', nonce: 0, squares: null, stageTitle: '', next: false });
@@ -142,7 +154,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
   const opp = useRef(new Map<string, Map<string, number>>());
   const habits = useRef(new Map<string, string>()); // FEN → lance (SAN) que costumas jogar no lugar do do repertório
   const [alt, setAlt] = useState<Alt | null>(null);
-  const [hits, setHits] = useState(0); // golpes num chefe (acertos à primeira)
+  const [fight, setFight] = useState<Fight | null>(null); // o chefe que estás a atacar
   const [end, setEnd] = useState<{ streak: ReturnType<typeof streak>; next?: { repId: string; name: string }; play?: PlayFrom } | null>(null);
 
   useEffect(() => {
@@ -162,6 +174,14 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
 
   async function makeTrainer(s: Stage): Promise<Trainer | null> {
     if (s.kind === 'mistakes') {
+      if (s.pattern && s.boss) {
+        const b = await bossFight(s.pattern);
+        const category = s.pattern.category as BossCategory;
+        setFight({
+          category, name: bossName(s.pattern), total: b.armour.total, left: b.armour.left, combo: 0, mood: 'taunt', shake: 0,
+          say: t(`boss.say.${category}`, { n: b.count, games: b.games, name: s.pattern.opening || t('patterns.unnamed') }),
+        });
+      }
       const list = s.pattern ? await patternMistakes(s.pattern, s.boss) : await mistakesToday(settings.mistakesPerDay);
       return list.length ? new MistakeSession({ retention: settings.desiredRetention, save: saveMistake }, list) : null;
     }
@@ -339,7 +359,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
       if (firstTry.current) {
         tally.current.total++; tally.current.ok++; mark(true);
         const st = stages.current[si.current];
-        if (st?.kind === 'mistakes' && st.boss) setHits((h) => h + 1);
+        if (st?.kind === 'mistakes' && st.boss) setFight((f) => f && hitBoss(f));
       }
       square.current++;
       const e = r.edge;
@@ -355,7 +375,10 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
       });
       loop(run.current.id);
     } else if (r.kind === 'wrong') {
-      if (firstTry.current) { tally.current.total++; mark(false); }
+      if (firstTry.current) {
+        tally.current.total++; mark(false);
+        setFight((f) => f && { ...f, combo: 0, mood: 'taunt', say: t(`boss.miss.${f.category}`) });
+      }
       firstTry.current = false;
       patch({
         interactive: true,
@@ -446,9 +469,17 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
         <div class="score">{tally.current.ok}/{tally.current.total}</div>
         <FullscreenButton />
       </div>
+      {fight && (
+        <BossHud category={fight.category} name={fight.name} mood={fight.mood} say={fight.say} shake={fight.shake}>
+          <div class="boss-meta">
+            <Shields total={fight.total} left={fight.left} popped={fight.shake} />
+            <span class="small muted">{fight.left}/{fight.total}</span>
+            {fight.combo > 1 && <span class="combo" key={fight.combo}>×{fight.combo}</span>}
+          </div>
+        </BossHud>
+      )}
       <div class="train-board">
         <Board fen={ui.fen || START} orientation={ui.orientation} interactive={ui.phase === 'play' && ui.interactive} onMove={onUserMove} lastMove={ui.lastMove} arrows={ui.arrows} blind={settings.blindMode} nonce={ui.nonce} />
-        {hits > 0 && <div class="hit" key={hits}>⚔️</div>}
         {intro && (
           <div class="overlay">
             <div class="overlay-card">

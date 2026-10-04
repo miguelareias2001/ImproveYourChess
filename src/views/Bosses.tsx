@@ -1,21 +1,24 @@
 import { useEffect, useState } from 'preact/hooks';
 import { useApp } from '../app';
+import { BossAvatar, Shields, type BossCategory } from '../components/BossArt';
 import { bossBoard, DUEL_LIFE, DUEL_PLIES, duelPositions, duelReady, duelStatus, MEMORIZED_DAYS, winsNeeded, type BossRow } from '../lib/boss';
 import { date, t } from '../lib/i18n';
-import { patternDetail, patternKey, patternTitle, trendText } from '../lib/patterns';
-import { allMistakes, analysedGames, bossStates, putBoss } from '../lib/store';
+import { bossName, patternDetail, patternKey, patternTitle, trendText } from '../lib/patterns';
+import { allMistakes, analysedGames, bossStates, mistakeLogsToday, putBoss } from '../lib/store';
 import type { Mistake } from '../lib/types';
+
+const UPCOMING = 3;
 
 /** Chefes: os teus padrões de erro mais caros, vencidos com memória, em jogo e nas partidas reais. */
 export function BossesView() {
   const { tab, dataVersion } = useApp();
-  const [board, setBoard] = useState<{ active: BossRow[]; defeated: BossRow[]; mistakes: Mistake[] } | null>(null);
+  const [board, setBoard] = useState<(ReturnType<typeof bossBoard> & { mistakes: Mistake[] }) | null>(null);
 
   useEffect(() => {
     (async () => {
-      const [mistakes, games, states] = await Promise.all([allMistakes(), analysedGames(), bossStates()]);
-      const b = bossBoard(mistakes, games, states);
-      // grava o que as partidas e a memória mudaram (troféu dourado ou regresso)
+      const [mistakes, games, states, logs] = await Promise.all([allMistakes(), analysedGames(), bossStates(), mistakeLogsToday()]);
+      const b = bossBoard(mistakes, games, states, new Date(), logs);
+      // grava o que as partidas e a memória mudaram (troféu dourado, regresso ou o lugar de um chefe novo no caminho)
       for (const r of [...b.active, ...b.defeated]) if (r.s.updatedAt && r.s !== states.get(r.s.key)) await putBoss(r.s);
       setBoard({ ...b, mistakes });
     })();
@@ -36,13 +39,17 @@ export function BossesView() {
       ) : (
         <p class="muted">{board.active.length ? t('boss.intro') : t('boss.allDefeated')}</p>
       )}
-      {board.active.map((r) => <BossCard key={patternKey(r.p)} r={r} mistakes={board.mistakes} />)}
-      {board.defeated.length > 0 && (
-        <section>
-          <h2 class="section-title">{t('boss.defeated')}</h2>
-          {board.defeated.map((r) => <TrophyCard key={patternKey(r.p)} r={r} />)}
-        </section>
-      )}
+      {/* o caminho sobe: troféus em baixo, os chefes ativos no meio (o mais antigo em baixo), os próximos bloqueados em cima */}
+      <div class="boss-path">
+        {[...board.upcoming.slice(0, UPCOMING)].reverse().map((r, i) => <LockedBoss key={patternKey(r.p)} r={r} more={i === 0 ? board.upcoming.length - UPCOMING : 0} />)}
+        {[...board.active].reverse().map((r) => <BossCard key={patternKey(r.p)} r={r} mistakes={board.mistakes} />)}
+        {board.defeated.length > 0 && (
+          <section>
+            <h2 class="section-title">{t('boss.defeated')}</h2>
+            {board.defeated.map((r) => <TrophyCard key={patternKey(r.p)} r={r} />)}
+          </section>
+        )}
+      </div>
     </div>
   );
 }
@@ -56,7 +63,7 @@ function BossCard({ r, mistakes }: { r: BossRow; mistakes: Mistake[] }) {
 
   function duel(at: number) {
     const m = positions[at];
-    go({ name: 'play', fen: m.fen, color: m.color, ply: m.ply, duel: { key: r.s.key, at, of: positions.length } });
+    go({ name: 'play', fen: m.fen, color: m.color, ply: m.ply, duel: { key: r.s.key, at, of: positions.length, p: { category: r.p.category, opening: r.p.opening } } });
   }
 
   async function retry() {
@@ -68,10 +75,18 @@ function BossCard({ r, mistakes }: { r: BossRow; mistakes: Mistake[] }) {
   return (
     <div class="card boss">
       <div class="boss-head">
-        <b>{patternTitle(r.p)}</b>
-        {r.s.returned && <span class="tag bad">{t('boss.returned')}</span>}
+        <BossAvatar category={r.p.category as BossCategory} size={72} />
+        <div>
+          <b>{bossName(r.p)}</b>
+          {r.s.returned && <span class="tag bad">{t('boss.returned')}</span>}
+          <div class="small">{patternTitle(r.p)}</div>
+          <div class="muted small">{patternDetail(r.p)}</div>
+        </div>
       </div>
-      <div class="muted small">{patternDetail(r.p)}</div>
+      <div class="boss-meta">
+        <Shields total={r.armour.total} left={r.armour.left} />
+        <span class="small muted">{r.armour.total ? (r.armour.left ? t('boss.armour', { left: r.armour.left, total: r.armour.total }) : t('boss.armourDone')) : ''}</span>
+      </div>
       <div class="life" role="meter" aria-label={t('boss.lifeLabel')} aria-valuenow={life} aria-valuemin={0} aria-valuemax={100}>
         <div style={{ width: `${life}%` }} />
       </div>
@@ -92,6 +107,19 @@ function BossCard({ r, mistakes }: { r: BossRow; mistakes: Mistake[] }) {
       ) : (
         <button class="ghost big" disabled>{t('boss.comeBack')}</button>
       )}
+    </div>
+  );
+}
+
+/** Um chefe que ainda não entrou no caminho: só a silhueta. */
+function LockedBoss({ r, more }: { r: BossRow; more: number }) {
+  return (
+    <div class="card locked-boss">
+      <BossAvatar category={r.p.category as BossCategory} silhouette size={56} />
+      <div>
+        <b>🔒 {t('boss.locked')}</b>
+        {more > 0 && <div class="small muted">{t('boss.lockedMore', { n: more })}</div>}
+      </div>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { winChances } from './diagnose';
 import { inPattern, patternKey, patternTrend, topPatterns, trendDir, type Pattern, type PatternFilter, type Trend } from './patterns';
 import { isReady } from './srs';
-import type { Mistake } from './types';
+import type { Mistake, ReviewLogEntry } from './types';
 
 /**
  * Chefes: os padrões de erro que mais te custam. A vida é o que ainda não sabes de cor; feres com os
@@ -22,6 +22,12 @@ export const DUEL_MAX_DROP = 0.15;
 /** Um chefe derrotado volta se a vida passar disto. */
 export const RETURN_LIFE = 0.5;
 const BOSSES = 3;
+/** Quedas de probabilidade de ganhar (escala `winChances`) a partir das quais um lance conta como bom ou mau para o chefe reagir. */
+const GOOD_MOVE = -0.03;
+const BAD_MOVE = -0.08;
+/** Na barra do duelo, onde fica o limite de derrota (queda de DUEL_MAX_DROP) e quanto vale cada extremo. */
+const DUEL_SPAN = 4 * DUEL_MAX_DROP;
+export const DUEL_LIMIT = 0.5 + DUEL_MAX_DROP / DUEL_SPAN;
 
 export interface BossState {
   key: string; // `patternKey` do padrão
@@ -29,6 +35,7 @@ export interface BossState {
   defeatedAt?: number;
   gold?: boolean; // confirmado nas partidas reais
   returned?: boolean; // voltou depois de derrotado
+  slot?: number; // lugar no caminho, fixo desde que o padrão entra (os novos entram no fim)
   updatedAt: number;
 }
 
@@ -44,6 +51,22 @@ export function bossLife(mistakes: Mistake[], p: PatternFilter): number {
 
 /** Golpes de hoje: exercícios do padrão novos ou vencidos. Os outros esperam pelo dia deles. */
 export const hitsToday = (mistakes: Mistake[], p: PatternFilter, now = new Date()) => own(mistakes, p).filter((m) => isReady(m, now)).length;
+
+export interface Armour { total: number; left: number }
+
+/**
+ * Armadura de hoje: um escudo por exercício do padrão que estava pronto ao começar o dia (os que estão prontos agora
+ * mais os que já treinaste hoje). Cada acerto à primeira parte um. Amanhã renova com os que vencem; treinar mais não dá escudos.
+ */
+export function armour(mistakes: Mistake[], p: PatternFilter, todayLogs: ReviewLogEntry[], now = new Date()): Armour {
+  const mine = own(mistakes, p);
+  const keys = new Set(mine.map((m) => m.key));
+  const last = new Map<string, boolean>();
+  for (const l of [...todayLogs].sort((a, b) => a.ts - b.ts)) if (l.kind === 'mistake' && keys.has(l.cardKey)) last.set(l.cardKey, l.correct);
+  const shields = new Set([...mine.filter((m) => isReady(m, now)).map((m) => m.key), ...last.keys()]);
+  const broken = [...last.values()].filter(Boolean).length;
+  return { total: shields.size, left: shields.size - broken };
+}
 
 /** O golpe final abre quando a vida baixa dos 20%. */
 export const duelReady = (life: number) => life < DUEL_LIFE;
@@ -63,10 +86,20 @@ export function duelStatus(results: boolean[], positions: number): 'won' | 'lost
 /** Posição ganha? A probabilidade de ganhar no fim não caiu mais de 0,15 face à do melhor lance no início (centipeões, para ti). */
 export const duelWon = (startCp: number, endCp: number) => winChances(startCp) - winChances(endCp) <= DUEL_MAX_DROP;
 
+/** Vida do chefe no duelo (0..1): sobe quando a tua probabilidade de ganhar cai face à do início, desce quando sobe. `DUEL_LIMIT` é o ponto em que perdes a posição. */
+export const duelLife = (startCp: number, nowCp: number) =>
+  Math.min(1, Math.max(0, 0.5 + (winChances(startCp) - winChances(nowCp)) / DUEL_SPAN));
+
+/** Como o chefe reage a um lance teu: avaliação (centipeões, para ti) antes e depois. */
+export function duelReaction(beforeCp: number, afterCp: number): 'good' | 'bad' | 'even' {
+  const d = winChances(afterCp) - winChances(beforeCp);
+  return d >= GOOD_MOVE ? 'good' : d <= BAD_MOVE ? 'bad' : 'even';
+}
+
 /** Junta o resultado de uma posição; com vitórias suficientes, o chefe fica derrotado (troféu cinzento). */
 export function afterDuel(s: BossState, won: boolean, positions: number, now = Date.now()): BossState {
   const duel = [...s.duel, won];
-  return duelStatus(duel, positions) === 'won' ? { key: s.key, duel, defeatedAt: now, updatedAt: now } : { ...s, duel, updatedAt: now };
+  return duelStatus(duel, positions) === 'won' ? { key: s.key, duel, defeatedAt: now, updatedAt: now, slot: s.slot } : { ...s, duel, updatedAt: now };
 }
 
 /**
@@ -85,24 +118,36 @@ export function trendSince(mistakes: Mistake[], analysed: { url: string; endTime
 export function reconcile(s: BossState, mistakes: Mistake[], analysed: { url: string; endTime: number }[], p: PatternFilter, now = Date.now()): BossState {
   if (s.defeatedAt === undefined) return s;
   const tr = trendSince(mistakes, analysed, p, s.defeatedAt);
-  if (bossLife(mistakes, p) > RETURN_LIFE || (tr && trendDir(tr) < 0)) return { key: s.key, duel: [], returned: true, updatedAt: now };
+  if (bossLife(mistakes, p) > RETURN_LIFE || (tr && trendDir(tr) < 0)) return { key: s.key, duel: [], returned: true, updatedAt: now, slot: s.slot };
   if (!s.gold && tr && trendDir(tr) > 0) return { ...s, gold: true, updatedAt: now };
   return s;
 }
 
-export interface BossRow { p: Pattern; s: BossState; life: number; hits: number; trend?: Trend; played: number } // played: partidas analisadas desde a derrota
+export interface BossRow { p: Pattern; s: BossState; life: number; hits: number; armour: Armour; trend?: Trend; played: number } // played: partidas analisadas desde a derrota
 
-/** Ecrã dos chefes: os 3 padrões ativos mais caros (sem os de tempo, que não se treinam com exercícios) e os derrotados. */
-export function bossBoard(mistakes: Mistake[], analysed: { url: string; endTime: number }[], states: Map<string, BossState>, now = new Date()) {
+/**
+ * Ecrã dos chefes: o caminho. Os 3 ativos seguem a ordem em que entraram (`slot`), sem se reordenarem quando as partidas mudam o custo dos padrões;
+ * os que faltam entram no fim, do mais caro para o menos (sem os de tempo, que não se treinam com exercícios). Mais os derrotados e os próximos, ainda bloqueados.
+ */
+export function bossBoard(mistakes: Mistake[], analysed: { url: string; endTime: number }[], states: Map<string, BossState>, now = new Date(), todayLogs: ReviewLogEntry[] = []) {
   const rows: BossRow[] = topPatterns(mistakes.filter((m) => m.category !== 'time'), Infinity).map((p) => {
     const k = patternKey(p);
     const s = reconcile(states.get(k) ?? newBoss(k), mistakes, analysed, p, +now);
     const since = s.defeatedAt;
     return {
-      p, s, life: bossLife(mistakes, p), hits: hitsToday(mistakes, p, now),
+      p, s, life: bossLife(mistakes, p), hits: hitsToday(mistakes, p, now), armour: armour(mistakes, p, todayLogs, now),
       trend: since === undefined ? undefined : trendSince(mistakes, analysed, p, since),
       played: since === undefined ? 0 : analysed.filter((g) => g.endTime > since).length,
     };
   });
-  return { active: rows.filter((r) => r.s.defeatedAt === undefined).slice(0, BOSSES), defeated: rows.filter((r) => r.s.defeatedAt !== undefined) };
+  const waiting = rows.filter((r) => r.s.defeatedAt === undefined);
+  const slotted = waiting.filter((r) => r.s.slot !== undefined).sort((a, b) => a.s.slot! - b.s.slot! || (a.s.key < b.s.key ? -1 : 1));
+  const fresh = waiting.filter((r) => r.s.slot === undefined);
+  let next = Math.max(-1, ...[...states.values()].map((s) => s.slot ?? -1)) + 1;
+  const entering = fresh.slice(0, Math.max(0, BOSSES - slotted.length)).map((r) => ({ ...r, s: { ...r.s, slot: next++, updatedAt: +now } }));
+  return {
+    active: [...slotted, ...entering].slice(0, BOSSES),
+    upcoming: fresh.slice(entering.length),
+    defeated: rows.filter((r) => r.s.defeatedAt !== undefined).sort((a, b) => b.s.defeatedAt! - a.s.defeatedAt!),
+  };
 }

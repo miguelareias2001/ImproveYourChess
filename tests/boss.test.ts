@@ -1,9 +1,9 @@
 import { createEmptyCard, State } from 'ts-fsrs';
 import { describe, expect, it } from 'vitest';
 import {
-  afterDuel, bossBoard, bossLife, duelPositions, duelReady, duelStatus, duelWon, hitsToday, MEMORIZED_DAYS, newBoss, reconcile, trendSince, type BossState,
+  afterDuel, armour, bossBoard, bossLife, DUEL_LIMIT, duelLife, duelPositions, duelReaction, duelReady, duelStatus, duelWon, hitsToday, MEMORIZED_DAYS, newBoss, reconcile, trendSince, type BossState,
 } from '../src/lib/boss';
-import type { Mistake } from '../src/lib/types';
+import type { Mistake, ReviewLogEntry } from '../src/lib/types';
 
 const now = new Date('2026-10-04T12:00:00Z');
 const T = now.getTime();
@@ -106,5 +106,97 @@ describe('confirmação e regresso', () => {
     expect(reconcile({ ...worse.s, gold: true }, worse.list, worse.games, tactic, T + DAY)).toEqual({ key: 'tactic|', duel: [], returned: true, updatedAt: T + DAY });
     // fica com a vida que a memória justifica
     expect(bossBoard(forgot, games, new Map([['tactic|', s]]), now).active[0]).toMatchObject({ life: 0.6, s: { returned: true } });
+  });
+});
+
+describe('armadura diária', () => {
+  const log = (key: string, correct: boolean, ts = T): ReviewLogEntry => ({ cardKey: key, ts, correct, wasNew: false, kind: 'mistake' });
+  // 2 prontos (um novo, um vencido) e 2 que ainda esperam
+  const list = [mk('n', 'tactic', 1), mk('v', 'tactic', 1, 5, new Date(T - DAY)), mk('f', 'tactic', 1, 5), mk('g', 'tactic', 1, 40), mk('h', 'hanging', 1)];
+
+  it('um escudo por exercício pronto hoje', () => {
+    expect(armour(list, tactic, [], now)).toEqual({ total: 2, left: 2 });
+  });
+
+  it('um acerto à primeira parte um escudo; o exercício deixa de estar pronto mas o escudo continua contado', () => {
+    const after = list.map((m) => (m.key === 'v' ? { ...m, card: { ...m.card, due: new Date(T + 9 * DAY) } } : m));
+    expect(armour(after, tactic, [log('v', true)], now)).toEqual({ total: 2, left: 1 });
+  });
+
+  it('errar não parte o escudo; só contam os exercícios do padrão', () => {
+    expect(armour(list, tactic, [log('n', false), log('h', true), log('x', true)], now)).toEqual({ total: 2, left: 2 });
+  });
+
+  it('treinar mais não dá escudos: um exercício que não estava pronto não conta', () => {
+    expect(armour(list, tactic, [log('g', true, T)], now).total).toBe(3); // treinado hoje = estava pronto ao começar o dia
+    expect(armour(list, tactic, [], now).total).toBe(2); // sem treino, o que espera não conta
+  });
+
+  it('o último resultado do dia é o que vale', () => {
+    expect(armour(list, tactic, [log('n', true, T), log('n', false, T + 1000)], now).left).toBe(2);
+  });
+
+  it('chega ao quadro dos chefes', () => {
+    const b = bossBoard(list, [], new Map(), now, [log('v', true)]);
+    expect(b.active[0].armour).toEqual({ total: 2, left: 1 });
+  });
+});
+
+describe('caminho com ordem congelada', () => {
+  const costly = (cat: Mistake['category'], loss: number) => [mk(`${cat}1`, cat, loss), mk(`${cat}2`, cat, loss)];
+  const cats = (b: ReturnType<typeof bossBoard>) => b.active.map((r) => r.p.category);
+
+  it('quem entra guarda o lugar; os novos entram no fim', () => {
+    const list = [...costly('tactic', 5), ...costly('hanging', 4), ...costly('endgame', 3), ...costly('middlegame', 2)];
+    const b = bossBoard(list, [], new Map(), now);
+    expect(cats(b)).toEqual(['tactic', 'hanging', 'endgame']);
+    expect(b.active.map((r) => r.s.slot)).toEqual([0, 1, 2]);
+    expect(b.upcoming.map((r) => r.p.category)).toEqual(['middlegame']);
+  });
+
+  it('importar partidas que mudam o custo dos padrões não reordena o caminho', () => {
+    const list = [...costly('tactic', 5), ...costly('hanging', 4), ...costly('endgame', 3), ...costly('middlegame', 2)];
+    const states = new Map(bossBoard(list, [], new Map(), now).active.map((r) => [r.s.key, r.s]));
+    // novas partidas: o padrão do fim passa a ser o mais caro de todos e o primeiro o menos
+    const after = [...costly('tactic', 0.1), ...costly('hanging', 4), ...costly('endgame', 3), ...costly('middlegame', 90)];
+    const b = bossBoard(after, [], states, now);
+    expect(cats(b)).toEqual(['tactic', 'hanging', 'endgame']);
+    expect(b.upcoming.map((r) => r.p.category)).toEqual(['middlegame']);
+  });
+
+  it('derrotado um, o seguinte entra no fim e o lugar dos outros não muda', () => {
+    const list = [...costly('tactic', 5), ...costly('hanging', 4), ...costly('endgame', 3), ...costly('middlegame', 2)];
+    const states = new Map(bossBoard(list, [], new Map(), now).active.map((r) => [r.s.key, r.s]));
+    // o chefe derrotado tem os exercícios memorizados (senão voltava logo)
+    list.forEach((m, i) => { if (m.category === 'hanging') list[i] = { ...m, card: { ...m.card, stability: 40 } }; });
+    states.set('hanging|', { ...states.get('hanging|')!, defeatedAt: T - DAY });
+    const b = bossBoard(list, [], states, now);
+    expect(cats(b)).toEqual(['tactic', 'endgame', 'middlegame']);
+    expect(b.active.map((r) => r.s.slot)).toEqual([0, 2, 3]);
+    expect(b.defeated[0].s.slot).toBe(1); // o troféu guarda o lugar
+  });
+});
+
+describe('vida do chefe no duelo', () => {
+  it('começa a meio, sobe quando a posição piora e desce quando melhora', () => {
+    expect(duelLife(100, 100)).toBe(0.5);
+    expect(duelLife(0, -200)).toBeGreaterThan(0.5);
+    expect(duelLife(0, 200)).toBeLessThan(0.5);
+    expect(duelLife(0, -10000)).toBe(1);
+    expect(duelLife(0, 10000)).toBe(0);
+  });
+
+  it('o limite da barra é onde a posição se perde', () => {
+    // uma queda um pouco acima de 0,15 de probabilidade de ganhar passa o limite; uma abaixo não
+    expect(duelLife(0, -80)).toBeLessThan(DUEL_LIMIT);
+    expect(duelLife(0, -90)).toBeGreaterThan(DUEL_LIMIT);
+    expect(DUEL_LIMIT).toBe(0.75);
+  });
+
+  it('o chefe reage a lances bons e maus', () => {
+    expect(duelReaction(50, 50)).toBe('good');
+    expect(duelReaction(50, 200)).toBe('good');
+    expect(duelReaction(0, -300)).toBe('bad');
+    expect(duelReaction(0, -25)).toBe('even');
   });
 });

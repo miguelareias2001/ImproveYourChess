@@ -1,9 +1,9 @@
-import { afterDuel, newBoss, type BossState } from './boss';
+import { afterDuel, armour, newBoss, type Armour, type BossState } from './boss';
 import { addTombstone, db } from './db';
 import { DIAGNOSIS_V } from './diagnose';
 import type { Color } from './fen';
 import { t } from './i18n';
-import { patternQueue, type PatternFilter } from './patterns';
+import { inPattern, patternQueue, type PatternFilter } from './patterns';
 import { parsePgn } from './pgn';
 import { cardKey, findConflicts, gamesToMoves, moveKey, RepGraph, type Conflict } from './repertoire';
 import { isReady, mistakeQueue, newSrsCard } from './srs';
@@ -228,6 +228,12 @@ export async function newIntroducedToday(kind?: ReviewLogEntry['kind']): Promise
   return new Set(logs.filter((l) => l.wasNew && l.kind === kind).map((l) => l.cardKey)).size;
 }
 
+/** Respostas de hoje aos exercícios das tuas partidas (a armadura dos chefes sai daqui). */
+export async function mistakeLogsToday(): Promise<ReviewLogEntry[]> {
+  const logs = await (await db()).getAllFromIndex('reviews', 'byTs', IDBKeyRange.lowerBound(startOfToday()));
+  return logs.filter((l) => l.kind === 'mistake');
+}
+
 /** Exercícios das tuas partidas para hoje (no máximo `perDay` novos por dia). */
 export async function mistakesToday(perDay: number, now = new Date()): Promise<Mistake[]> {
   const [all, newToday] = await Promise.all([allMistakes(), newIntroducedToday('mistake')]);
@@ -247,6 +253,13 @@ export async function analysedGames(): Promise<{ url: string; endTime: number }[
 export async function patternMistakes(p: PatternFilter, readyOnly = false, now = new Date()): Promise<Mistake[]> {
   const q = patternQueue(await allMistakes(), p, now);
   return readyOnly ? q.filter((m) => isReady(m, now)) : q;
+}
+
+/** O que o chefe sabe de ti ao começar o ataque: erros do padrão, partidas em que os fizeste e a armadura de hoje. */
+export async function bossFight(p: PatternFilter, now = new Date()): Promise<{ count: number; games: number; armour: Armour }> {
+  const [mistakes, logs] = await Promise.all([allMistakes(), mistakeLogsToday()]);
+  const own = mistakes.filter((m) => inPattern(m, p));
+  return { count: own.length, games: new Set(own.map((m) => m.gameUrl)).size, armour: armour(mistakes, p, logs, now) };
 }
 
 export async function bossStates(): Promise<Map<string, BossState>> {
