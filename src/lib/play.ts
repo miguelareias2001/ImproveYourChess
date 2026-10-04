@@ -1,4 +1,5 @@
-import { posFromFen, type Color } from './fen';
+import { BOOK_PLIES, bookPolicy, openingBook } from './book';
+import { posFromFen, turnOf, type Color } from './fen';
 import { t } from './i18n';
 import { bucketsForChessCom, explorer } from './lichess';
 import { maia } from './maiaClient';
@@ -22,12 +23,15 @@ export function explorerPolicy(ex: ExplorerData): Policy {
 
 /**
  * O que um humano de `rating` (Chess.com) jogaria contra `oppRating`. Até ao meio-lance 20 o Explorer do Lichess
- * (se houver rede e Lichess ligado); depois, ou sem Explorer, o Maia.
+ * (se houver rede e Lichess ligado); sem ele, nos meios-lances 0..9 o livro offline (o Maia-2 não foi treinado aí);
+ * depois, ou com a posição fora do livro, o Maia.
  */
 export async function humanPolicy(fen: string, ply: number, rating: number, oppRating: number, s: Settings): Promise<Policy> {
   const ex = ply <= EXPLORER_PLIES ? await explorer(fen, { ...s, ratings: bucketsForChessCom(rating) }, { timeoutMs: 8000 }).catch(() => null) : null;
-  const book = ex ? explorerPolicy(ex) : [];
-  return book.length ? book : (await maia(fen, rating + LICHESS_OFFSET, oppRating + LICHESS_OFFSET)).policy;
+  const fromExplorer = ex ? explorerPolicy(ex) : [];
+  if (fromExplorer.length) return fromExplorer;
+  const fromBook = ply < BOOK_PLIES ? bookPolicy(await openingBook(), fen, rating + LICHESS_OFFSET) : [];
+  return fromBook.length ? fromBook : (await maia(fen, rating + LICHESS_OFFSET, oppRating + LICHESS_OFFSET)).policy;
 }
 
 /** Sorteia um lance pela probabilidade (temperatura 1): joga como um humano, não sempre o lance mais provável. */
@@ -45,7 +49,7 @@ export type Ending = 'win' | 'loss' | 'stalemate' | 'material';
 /** A partida acabou nesta posição? Visto por quem joga com `me`. */
 export function ending(fen: string, me: Color): Ending | null {
   const pos = posFromFen(fen);
-  if (pos.isCheckmate()) return pos.turn === me ? 'loss' : 'win';
+  if (pos.isCheckmate()) return turnOf(fen) === me ? 'loss' : 'win';
   if (pos.isStalemate()) return 'stalemate';
   if (pos.isInsufficientMaterial()) return 'material';
   return null;

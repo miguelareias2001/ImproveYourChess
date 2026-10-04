@@ -104,7 +104,7 @@ describe('parsePgn', () => {
   });
 });
 
-describe('regras (chessops)', () => {
+describe('regras (fen.ts)', () => {
   it('roque em UCI standard, 0-0 tolerado, promoção', async () => {
     const { applyMove, legalDests, isPromotion } = await import('../src/lib/fen');
     const fen = 'r3k2r/8/8/8/8/8/8/R3K2R w KQkq -';
@@ -118,5 +118,38 @@ describe('regras (chessops)', () => {
     expect(applyMove(p, 'e7e8n')?.san).toBe('e8=N');
     expect(applyMove(p, 'e8=Q+')?.uci).toBe('e7e8q');
     expect(applyMove(START, 'e5')).toBeNull();
+  });
+
+  it('SAN tolerante e lances inválidos', async () => {
+    const { applyMove } = await import('../src/lib/fen');
+    expect(applyMove(START, 'Pe4')?.uci).toBe('e2e4');
+    expect(applyMove(START, 'Nf3+!?')?.san).toBe('Nf3');
+    expect(applyMove(START, 'e2e4q')).toBeNull(); // promoção num lance que não promove
+    expect(applyMove(START, '--')).toBeNull();
+    expect(applyMove(START, 'xyz e4')).toBeNull();
+    const knights = 'k7/8/8/8/8/8/8/1N2KN2 w - -'; // Nd2 ambíguo
+    expect(applyMove(knights, 'Nd2')).toBeNull();
+    expect(applyMove(knights, 'Nbd2')?.uci).toBe('b1d2');
+    expect(applyMove(knights, 'b1d2')?.san).toBe('Nbd2');
+  });
+
+  it('legalUcis: roque e1g1 e promoções expandidas', async () => {
+    const { legalUcis, legalDests } = await import('../src/lib/fen');
+    expect(legalUcis(START)).toHaveLength(20);
+    const castle = legalUcis('r3k2r/8/8/8/8/8/8/R3K2R w KQkq -');
+    expect(castle).toContain('e1g1');
+    expect(castle).toContain('e1c1');
+    expect(castle).not.toContain('e1h1');
+    expect(legalUcis('8/4P3/8/8/8/8/k7/4K3 w - -').filter((u) => u.startsWith('e7')).sort()).toEqual(['e7e8b', 'e7e8n', 'e7e8q', 'e7e8r']);
+    expect(legalDests('r3k2r/8/8/8/8/8/8/R3K2R w KQkq -').get('e1')).toEqual(expect.arrayContaining(['g1', 'h1', 'c1', 'a1']));
+  });
+
+  it('FEN: roques sem torre caem, en passant só com captura legal, posições ilegais lançam', async () => {
+    const { normalizeFen, posFromFen } = await import('../src/lib/fen');
+    expect(normalizeFen('4k3/8/8/8/8/8/8/4K2R w KQkq - 0 1')).toBe('4k3/8/8/8/8/8/8/4K2R w K -');
+    expect(normalizeFen('rnbqkbnr/ppp1pppp/8/8/3pP3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1')).toBe('rnbqkbnr/ppp1pppp/8/8/3pP3/8/PPPP1PPP/RNBQKBNR b KQkq e3');
+    expect(() => posFromFen('lixo')).toThrow(/FEN|Invalid/);
+    expect(() => posFromFen('8/8/8/8/8/8/8/4K3 w - -')).toThrow(); // sem rei preto
+    expect(() => posFromFen('4k3/8/8/8/8/8/8/4RK2 w - -')).toThrow(); // o rei de quem não joga em xeque
   });
 });

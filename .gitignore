@@ -3,4 +3,5 @@ dist
 *.log
 .DS_Store
 public/engine/*
-!public/engine/maia3-5m.fp16.onnx
+!public/engine/maia2-rapid.int8.onnx
+public/licenses.txt

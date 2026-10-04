@@ -65,7 +65,9 @@ const pt = {
   'profile.analyseNow': 'Analisar partidas agora',
   'profile.analyseNowHint': 'Procura os teus erros com o Stockfish, no dispositivo',
   'profile.deleteEngines': 'Apagar motores',
-  'profile.deleteEnginesHint': 'Liberta ~25 MB; voltam a descarregar-se quando forem precisos',
+  'profile.deleteEnginesHint': 'Liberta ~40 MB; voltam a descarregar-se quando forem precisos',
+  'profile.licenses': 'Licenças de terceiros',
+  'profile.licensesHint': 'Stockfish, Maia-2, peças e bibliotecas usadas',
   'profile.localOnly': 'Os teus dados ficam neste dispositivo. Com a sincronização vão cifrados: só os teus aparelhos os conseguem ler.',
   // sincronização entre aparelhos
   'sync.title': 'Sincronizar aparelhos',
@@ -678,7 +680,9 @@ const en: Record<Key, string> = {
   'profile.analyseNow': 'Analyse games now',
   'profile.analyseNowHint': 'Finds your mistakes with Stockfish, on this device',
   'profile.deleteEngines': 'Delete engines',
-  'profile.deleteEnginesHint': 'Frees ~25 MB; they download again when needed',
+  'profile.deleteEnginesHint': 'Frees ~40 MB; they download again when needed',
+  'profile.licenses': 'Third-party licences',
+  'profile.licensesHint': 'Stockfish, Maia-2, pieces and libraries used',
   'profile.localOnly': 'Your data stays on this device. With sync it travels encrypted: only your devices can read it.',
   // sync between devices
   'sync.title': 'Sync devices',

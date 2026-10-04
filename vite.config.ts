@@ -3,9 +3,9 @@ import { defineConfig } from 'vite';
 import preact from '@preact/preset-vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-// a cache dos motores muda de nome quando o Stockfish ou o onnxruntime mudam de versão (a antiga apaga-se ao arrancar)
+// a cache dos motores muda de nome quando o Stockfish, o onnxruntime ou o modelo do Maia mudam (a antiga apaga-se ao arrancar)
 const version = (pkg: string) => JSON.parse(readFileSync(`node_modules/${pkg}/package.json`, 'utf8')).version;
-const engineCache = `engine-sf${version('stockfish')}-ort${version('onnxruntime-web')}`;
+const engineCache = `engine-sf${version('stockfish')}-ort${version('onnxruntime-web')}-maia2-rapid-int8`;
 
 // base relativa: funciona em qualquer caminho (Cloudflare Pages em /, ou num subcaminho).
 export default defineConfig({
@@ -36,7 +36,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2,txt}'], // txt: o livro de aberturas (src/lib/book.ts)
         globIgnores: ['engine/**'],
         navigateFallback: 'index.html',
         // Motores (Stockfish, Maia e o WebAssembly do onnxruntime): descarregados só quando são precisos, depois sempre da cache.

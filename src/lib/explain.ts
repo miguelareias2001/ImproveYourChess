@@ -1,15 +1,32 @@
-import { bishopAttacks, pawnAttacks } from 'chessops/attacks';
-import { makeSan } from 'chessops/san';
-import type { NormalMove, Role } from 'chessops/types';
-import { makeSquare, parseSquare } from 'chessops/util';
-import { fullFen, parseMove, posFromFen } from './fen';
+import type { PieceSymbol, Square } from 'chess.js';
+import { parseMove, posFromFen, type Position } from './fen';
 import { t, type Key } from './i18n';
 
-const MINOR = new Set<Role>(['knight', 'bishop']);
+const ROLE: Record<PieceSymbol, 'pawn' | 'knight' | 'bishop' | 'rook' | 'queen' | 'king'> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+const MINOR = new Set<PieceSymbol>(['n', 'b']);
 const CENTER = new Set(['d4', 'e4', 'd5', 'e5']);
-const HOME: Record<string, string> = { b1: 'knight', g1: 'knight', c1: 'bishop', f1: 'bishop', b8: 'knight', g8: 'knight', c8: 'bishop', f8: 'bishop' };
+const HOME: Record<string, PieceSymbol> = { b1: 'n', g1: 'n', c1: 'b', f1: 'b', b8: 'n', g8: 'n', c8: 'b', f8: 'b' };
 // casa do peão do fianqueto → [casa do bispo em casa, casa do fianqueto]
 const FIANCHETTO: Record<string, [string, string]> = { g3: ['f1', 'g2'], b3: ['c1', 'b2'], g6: ['f8', 'g7'], b6: ['c8', 'b7'] };
+
+/** Casa a (df, dr) de `sq`, ou undefined fora do tabuleiro. */
+const shift = (sq: string, df: number, dr: number): Square | undefined => {
+  const f = sq.charCodeAt(0) - 97 + df;
+  const r = Number(sq[1]) + dr;
+  return f >= 0 && f < 8 && r >= 1 && r <= 8 ? (String.fromCharCode(97 + f) + r) as Square : undefined;
+};
+
+/** Quantas casas ataca um bispo em `sq` (até à primeira peça de cada diagonal, inclusive). */
+function bishopReach(pos: Position, sq: string): number {
+  let n = 0;
+  for (const [df, dr] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    for (let s = shift(sq, df, dr); s; s = shift(s, df, dr)) {
+      n++;
+      if (pos.get(s)) break;
+    }
+  }
+  return n;
+}
 
 /**
  * Uma frase sobre a ideia do lance `uci` na posição `fen`: o comentário do PGN se houver,
@@ -18,40 +35,38 @@ const FIANCHETTO: Record<string, [string, string]> = { g3: ['f1', 'g2'], b3: ['c
 export function explain(fen: string, uci: string, comment = ''): string {
   if (comment) return comment;
   let pos;
-  try { pos = posFromFen(fullFen(fen)); } catch { return ''; }
-  const move = parseMove(pos, uci) as NormalMove | undefined;
+  try { pos = posFromFen(fen); } catch { return ''; }
+  const move = parseMove(pos, uci);
   if (!move) return '';
-  const san = makeSan(pos, move);
-  if (san.startsWith('O-O')) return t('explain.castle');
-  const me = pos.turn;
-  const piece = pos.board.get(move.from)!;
-  const from = makeSquare(move.from);
-  const to = makeSquare(move.to);
-  const check = /[+#]$/.test(san);
-  const victim = pos.board.get(move.to)?.role ?? (san.includes('x') ? 'pawn' : undefined); // en passant: casa vazia
+  if (move.isKingsideCastle() || move.isQueensideCastle()) return t('explain.castle');
+  const me = move.color;
+  const piece = move.piece;
+  const { from, to } = move;
+  const check = /[+#]$/.test(move.san);
+  const victim = move.captured; // en passant incluído
   if (victim) {
-    if (piece.role === victim ? piece.role !== 'pawn' : MINOR.has(piece.role) && MINOR.has(victim)) {
-      return t(`explain.trade.${piece.role}.${victim}` as Key);
+    if (piece === victim ? piece !== 'p' : MINOR.has(piece) && MINOR.has(victim)) {
+      return t(`explain.trade.${ROLE[piece]}.${ROLE[victim]}` as Key);
     }
-    return t(check ? 'explain.captureCheck' : 'explain.capture', { piece: t(`explain.the.${victim}` as const) });
+    return t(check ? 'explain.captureCheck' : 'explain.capture', { piece: t(`explain.the.${ROLE[victim]}` as const) });
   }
   if (check) return t('explain.check');
   const f = FIANCHETTO[to];
-  if (piece.role === 'pawn' && f && pos.board.get(parseSquare(f[0])!)?.role === 'bishop') return t('explain.prepFianchetto', { sq: f[1] });
-  if (piece.role === 'bishop' && Object.values(FIANCHETTO).some(([h, s]) => h === from && s === to)) return t('explain.fianchetto');
-  if (HOME[from] === piece.role && from[1] === (me === 'white' ? '1' : '8')) {
-    return t(piece.role === 'knight' ? 'explain.devKnight' : 'explain.devBishop');
+  if (piece === 'p' && f && pos.get(f[0] as Square)?.type === 'b') return t('explain.prepFianchetto', { sq: f[1] });
+  if (piece === 'b' && Object.values(FIANCHETTO).some(([h, s]) => h === from && s === to)) return t('explain.fianchetto');
+  if (HOME[from] === piece && from[1] === (me === 'w' ? '1' : '8')) {
+    return t(piece === 'n' ? 'explain.devKnight' : 'explain.devBishop');
   }
-  if (piece.role !== 'pawn') return '';
-  if (Array.from(pawnAttacks(me, move.to)).some((s) => CENTER.has(makeSquare(s)) && pos.board.get(s)?.role === 'pawn' && pos.board.get(s)?.color !== me)) {
+  if (piece !== 'p') return '';
+  const dr = me === 'w' ? 1 : -1;
+  if ([shift(to, -1, dr), shift(to, 1, dr)].some((s) => s && CENTER.has(s) && pos.get(s)?.type === 'p' && pos.get(s)?.color !== me)) {
     return t('explain.challenge');
   }
   if (CENTER.has(to)) return t('explain.centre');
   // peão que abre caminho a um bispo ainda em casa
-  const after = pos.clone();
-  after.play(move);
-  const reach = (occ: typeof pos.board.occupied, sq: number) => bishopAttacks(sq, occ).size();
-  const bishops = Array.from(pos.board.pieces(me, 'bishop')).filter((s) => HOME[makeSquare(s)] === 'bishop');
-  if (bishops.some((s) => reach(after.board.occupied, s) > reach(pos.board.occupied, s))) return t('explain.openBishop');
+  const bishops = pos.findPiece({ type: 'b', color: me }).filter((s) => HOME[s] === 'b');
+  const before = bishops.map((s) => bishopReach(pos, s));
+  pos.move(move);
+  if (bishops.some((s, i) => bishopReach(pos, s) > before[i])) return t('explain.openBishop');
   return '';
 }

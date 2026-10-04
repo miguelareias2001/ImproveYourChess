@@ -194,6 +194,7 @@ button.icon.fs { display: grid; place-items: center; opacity: 0.8; }
 .card.list { padding: 0 16px; }
 .item { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
 .item:last-child { border-bottom: none; }
+a.item { color: inherit; text-decoration: none; }
 .chev { color: var(--muted); font-size: 22px; }
 .stepper { display: flex; align-items: center; gap: 10px; }
 .stepper button { width: 36px; min-height: 36px; padding: 0; border-radius: 50%; font-size: 20px; }
@@ -219,10 +220,24 @@ details summary { cursor: pointer; font-weight: 700; }
 
 /* tabuleiro */
 .board-wrap { position: relative; width: min(100%, 62dvh); margin: 0 auto; aspect-ratio: 1 / 1; }
-.cg-board-host { width: 100%; height: 100%; }
-.cg-wrap { width: 100%; height: 100%; }
-.cg-wrap coords { font-size: 10px; }
-.cg-wrap coords.files { left: 0; }
+.board { position: relative; width: 100%; height: 100%; background: repeating-conic-gradient(#b58863 0 25%, #f0d9b5 0 50%) 0 0 / 25% 25%; user-select: none; -webkit-user-select: none; }
+.board.interactive { touch-action: none; }
+.board .piece, .board .sq { position: absolute; width: 12.5%; height: 12.5%; }
+.board .piece { background-size: cover; pointer-events: none; }
+.board .piece.slide { animation: slide 180ms ease-in-out; }
+@keyframes slide { from { transform: translate(var(--dx), var(--dy)); } }
+.board .piece.ghost { opacity: 0.3; }
+.board .piece.dragging { z-index: 3; transform: scale(1.15); }
+.board .sq.last { background: rgba(155, 199, 0, 0.41); }
+.board .sq.selected { background: rgba(20, 85, 30, 0.5); }
+.board .sq.check { background: radial-gradient(ellipse at center, #f00 0%, #e70000 25%, rgba(169, 0, 0, 0) 89%); }
+.board .sq.dest { background: radial-gradient(rgba(20, 85, 30, 0.5) 19%, transparent 20%); }
+.board .sq.dest.occupied { background: radial-gradient(transparent 79%, rgba(20, 85, 0, 0.3) 80%); }
+.board .coord { position: absolute; font-size: 10px; font-weight: 700; line-height: 1; color: #b58863; pointer-events: none; }
+.board .coord.on-dark { color: #f0d9b5; }
+.board .coord.rank { right: 2px; padding-top: 2px; }
+.board .coord.file { bottom: 2px; padding-left: 2px; }
+.board .shapes { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0.8; pointer-events: none; z-index: 2; }
 .promo { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.6); display: flex; align-items: center; justify-content: center; gap: 8px; z-index: 5; }
 .promo button { font-size: 34px; width: 60px; height: 60px; }
 

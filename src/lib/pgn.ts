@@ -1,4 +1,4 @@
-import { epd, parseMove, playMove, posFromFen, START_FEN, type Position } from './fen';
+import { epd, playMove, posFromFen, START_FEN, stripCounters, type Position } from './fen';
 import { t } from './i18n';
 
 export interface ParsedMove {
@@ -116,7 +116,7 @@ export function lineLabel(prev: string, ply0: number, ply: number, san: string):
 
 interface State {
   pos: Position;
-  posBefore: Position | null; // posição antes do último lance
+  posBefore: string | null; // FEN completa antes do último lance
   fen: string | null; // FEN normalizada de `pos` (cache)
   fenBefore: string | null;
   last: ParsedMove | null;
@@ -156,7 +156,7 @@ export function parsePgn(text: string, maxPly = Infinity): ParsedGame[] {
         }
       }
       g.rootFen = epd(pos);
-      rootPly0 = pos.turn === 'black' ? 1 : 0;
+      rootPly0 = pos.turn() === 'b' ? 1 : 0;
       st = { pos, posBefore: null, fen: null, fenBefore: null, last: null, ply: 0, line: '', lineBefore: '', dead: false, pendingComment: '', firstInVariation: true };
     }
   };
@@ -192,10 +192,10 @@ export function parsePgn(text: string, maxPly = Infinity): ParsedGame[] {
         stack.push(st);
         if (st.posBefore === null) {
           g.errors.push(t('pgnLib.variationFirst'));
-          st = { ...st, dead: true, pos: st.pos.clone() };
+          st = { ...st, dead: true };
         } else {
           st = {
-            pos: st.posBefore.clone(),
+            pos: posFromFen(st.posBefore),
             posBefore: null,
             fen: st.fenBefore,
             fenBefore: null,
@@ -216,16 +216,15 @@ export function parsePgn(text: string, maxPly = Infinity): ParsedGame[] {
       case 'move': {
         if (st.dead) break;
         if (tok.v === '--' || tok.v === 'Z0' || st.ply >= maxPly) { st.dead = true; break; }
-        const mv = parseMove(st.pos, tok.v);
+        const mv = playMove(st.pos, tok.v);
         if (!mv) {
           g.errors.push(t('pgnLib.illegalMove', { move: tok.v, line: st.line || t('pgnLib.start') }));
           st.dead = true;
           break;
         }
-        const before = st.pos.clone();
-        const fen = st.fen ?? epd(st.pos);
-        const { san, uci } = playMove(st.pos, mv);
-        const toFen = epd(st.pos);
+        const { san, lan: uci, before } = mv;
+        const fen = st.fen ?? stripCounters(before);
+        const toFen = stripCounters(mv.after);
         const ply = st.ply + 1;
         const line = lineLabel(st.line, rootPly0, ply, san);
         const pm: ParsedMove = {

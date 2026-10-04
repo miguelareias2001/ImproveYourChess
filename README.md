@@ -28,12 +28,25 @@ O workflow `.github/workflows/ci.yml` corre os testes e o build em cada push.
 ### Motores no dispositivo
 
 `scripts/engines.mjs` (corre antes de `dev`/`build`) copia o Stockfish de `node_modules` para `public/engine/`; o
-WebAssembly do onnxruntime-web sai do build em `assets/`. O modelo Maia-3 (`maia3-5m.fp16.onnx`, 10,7 MB, AGPL-3.0, de huggingface.co/bqrio/maia3-onnx) está
+WebAssembly do onnxruntime-web sai do build em `assets/`. O modelo Maia-2 rapid (`maia2-rapid.int8.onnx`, 24,2 MB, MIT, de github.com/CSSLab/maia2, exportado para ONNX com os pesos em int8 por `scripts/maia2-export.py`) está
 no repositório. Abrir a app não descarrega nada disto: os ficheiros só são pedidos na primeira análise e depois ficam
 na cache `engine-sf<versão>-ort<versão>` do service worker (funcionam offline); quando o Stockfish ou o onnxruntime mudam de
 versão a cache muda de nome e a antiga apaga-se ao arrancar. Perfil → Avançado → **Apagar motores** limpa-as. Se um motor
 não carregar ou o Stockfish ficar 60 s sem responder, o pedido falha e o próximo arranca o motor de novo.
 Uma versão nova da app só entra (recarrega) fora do treino e de montagens em curso.
+
+### Livro de aberturas
+
+O Maia-2 não foi treinado nos 10 primeiros meios-lances (prevê lances como 1.Ch3). Aí, sem Explorer (sem rede ou sem
+Lichess ligado), "o que um humano jogaria" vem de `public/opening-book.txt` (`src/lib/book.ts`): por posição (FEN normalizada) e
+escalão de rating do Lichess de quem joga (<1400, 1400–1799, ≥1800), os lances com ≥ 2%, em posições com ≥ 150 partidas
+nesse escalão (~9700 posições, ~300 KB comprimido; com 50 partidas seria ~1 MB para mais 6% dos lances); fora do livro, o Maia. Vem da [base de dados aberta do Lichess](https://database.lichess.org/) (licença
+CC0): as primeiras 4 milhões de partidas rated blitz e rapid (sem bots) de setembro de 2026. Fica no precache do service
+worker (funciona offline). Para gerar de novo (lê o ficheiro em stream, sem o guardar no disco):
+
+```sh
+curl -s https://database.lichess.org/standard/lichess_db_standard_rated_2026-09.pgn.zst | zstd -dc | node --max-old-space-size=8192 scripts/book.mjs 4000000
+```
 
 ## Sincronizar aparelhos
 
@@ -72,7 +85,7 @@ Para acrescentar um texto:
 | Pasta | Conteúdo |
 |---|---|
 | `src/lib/pgn.ts` | Parser PGN próprio: vários jogos, variantes (RAV), comentários `{}`/`;`, NAGs, `[%w N]`, FEN inicial |
-| `src/lib/fen.ts` | Regras (chessops): FEN normalizada (sem contadores; en passant só se capturável), SAN/UCI |
+| `src/lib/fen.ts` | Regras (chess.js): FEN normalizada (sem contadores; en passant só se capturável), SAN/UCI |
 | `src/lib/repertoire.ts` | Arestas por FEN (transposições partilham nó), conflitos, grafo, exportação PGN |
 | `src/lib/srs.ts` | FSRS (`ts-fsrs`), fila diária, limite de novos, prioridades |
 | `src/lib/drill.ts` | Motor de linhas: caminho até ao alvo, exploração ponderada |
@@ -90,16 +103,17 @@ Para acrescentar um texto:
 | `src/lib/catalog.ts` | Catálogo de 20 aberturas populares montadas com o Lichess; "Adotar o meu lance" |
 | `src/lib/overview.ts` | Resumo para o ecrã inicial: domínio, revisões, próxima lição, sequência de dias |
 | `src/lib/diagnose.ts` / `diagnosis.ts` | Erros das tuas partidas: perda de probabilidade de ganhar, tipo de erro, "difícil para o teu nível"; análise em segundo plano |
-| `src/lib/play.ts` + `src/views/Play.tsx` | Jogar contra o Maia: o que um humano do teu rating jogaria (Explorer, senão Maia), sorteio do lance, fim da partida |
+| `src/lib/play.ts` + `src/views/Play.tsx` | Jogar contra o Maia: o que um humano do teu rating jogaria (Explorer, senão livro de aberturas, senão Maia), sorteio do lance, fim da partida |
+| `src/lib/book.ts` | Livro de aberturas offline (meios-lances 0..9, base de dados do Lichess, gerado por `scripts/book.mjs`) |
 | `src/lib/patterns.ts` | "O que mais te custa pontos": os 3 padrões de erro que mais vale treinar (tipo; abertura pelo nome), os exercícios de cada um e a tendência (erros por 10 partidas, recentes × anteriores) |
 | `src/lib/mistakeExplain.ts` | Frase depois de responderes a um exercício: o que o teu lance deixava e o que o melhor lance fazia (factos do motor) |
 | `src/lib/engine.ts` / `uci.ts` | Stockfish 19 lite (WASM, 1 fio) num Web Worker; pedidos em série; leitura UCI |
-| `src/lib/maia.ts` / `maiaClient.ts` / `src/workers/maia.worker.ts` | Maia-3 5M (ONNX, onnxruntime-web) num worker: lance provável de um humano de certo rating |
+| `src/lib/maia.ts` / `maiaClient.ts` / `src/workers/maia.worker.ts` | Maia-2 rapid (ONNX, onnxruntime-web) num worker: lance provável de um humano de certo rating (categorias <1100, de 100 em 100, ≥2000) |
 | `src/lib/i18n.ts` | Textos em português e inglês, `t()`, língua ativa e formatação de datas/números |
 | `src/lib/oauth.ts` | "Entrar com Lichess" (OAuth PKCE, sem permissões) para o Opening Explorer |
 | `src/views/*` | Configuração inicial, Aberturas (início), Abertura, Treino, Catálogo, Partidas, Estatísticas, Perfil; Avançado: Explorador, PGN, Parâmetros |
 
-Bibliotecas: `chessops` (regras, GPL-3.0), `chessground` (tabuleiro, GPL-3.0) — ambas do Lichess; `ts-fsrs`, `idb`, `preact`, `vite-plugin-pwa`.
+Bibliotecas: `chess.js` (regras, BSD-2), `ts-fsrs`, `idb`, `preact`, `uqr`, `vite-plugin-pwa`. O tabuleiro (`src/components/Board.tsx`) é nosso.
 
 ## Repertórios automáticos (configuração inicial ou Partidas → Importar)
 
@@ -149,7 +163,7 @@ Bibliotecas: `chessops` (regras, GPL-3.0), `chessground` (tabuleiro, GPL-3.0) �
   também são certos. Tipo (a primeira regra que se aplica): **tempo** (< 30 s e < 10% do tempo inicial), **peça pendurada**
   (a resposta do adversário ganha ≥ 2 de material), **tática** (o melhor lance ganhava ≥ 2 ou dava mate), **abertura**
   (< 24 meios-lances), **final** (≤ 6 peças sem contar peões e reis), **meio-jogo**. **Difícil para o teu nível:** os lances certos
-  têm < 10% das jogadas humanas — Explorer do Lichess até ao meio-lance 20 (com Lichess ligado), senão o Maia ao teu rating.
+  têm < 10% das jogadas humanas — Explorer do Lichess até ao meio-lance 20 (com Lichess ligado), senão o livro de aberturas (meios-lances 0..9) e o Maia ao teu rating.
   Cada partida grava-se à parte (fechar a app a meio não perde nada). Medido: 100 partidas em ~4 min num portátil (~16 min estimados num telemóvel médio, CPU 4× mais lento), sem bloquear o ecrã.
 - **Exercícios "encontra o lance":** cada erro vira um cartão FSRS. O exercício mostra a posição
   depois do lance do adversário (sem ajuda) e pede o melhor lance; contam os lances a ≤ 0,1 do melhor. Depois de responder, uma
@@ -160,7 +174,7 @@ Bibliotecas: `chessops` (regras, GPL-3.0), `chessground` (tabuleiro, GPL-3.0) �
 - **Jogar contra o Maia:** no fim de uma lição ("Jogar contra o Maia desta posição") ou depois de responderes a um exercício
   ("Continuar contra o Maia"), continuas a partida contra um humano do teu rating (o da partida mais recente;
   o rating do Lichess desce 250 para a escala do Chess.com):
-  Explorer do Lichess até ao meio-lance 20, depois o Maia, com o lance sorteado pela probabilidade. No fim (mate, afogamento ou
+  Explorer do Lichess até ao meio-lance 20 (sem ele, o livro de aberturas até ao meio-lance 9), depois o Maia, com o lance sorteado pela probabilidade. No fim (mate, afogamento ou
   "Acabar a partida"), a avaliação do Stockfish na posição final.
 - **Erros habituais** (Chess.com e Lichess): na lição, seta vermelha no lance que costumas jogar; em Partidas, lista com **Treinar**.
 - Lance do adversário anotado com `?`/`??`: "é um erro — pune-o!". Lances do adversário pesados pelas tuas partidas,
@@ -179,7 +193,7 @@ Bibliotecas: `chessops` (regras, GPL-3.0), `chessground` (tabuleiro, GPL-3.0) �
 | RF-45 (C) | ✅ Stockfish 19 lite WASM no dispositivo (`src/lib/engine.ts`) |
 | RNF-01..05 | ✅ |
 | RNF-06 | ✅ ~2000 posições: importar ≈ 170 ms (desktop) / ≈ 600 ms (CPU 4× mais lento, telemóvel médio); o ecrã de importação mostra o tempo medido |
-| RNF-07 | ✅ toda a lógica em `src/lib` (sem Preact); ecrãs só apresentam. 123 testes |
+| RNF-07 | ✅ toda a lógica em `src/lib` (sem Preact); ecrãs só apresentam. 147 testes |
 | RNF-08 | ✅ Lichess: 1 pedido de cada vez, ≥250 ms entre pedidos, pausa de 60 s após 429; cache 30 dias. Chess.com: pedidos em série, todos os meses, passados em cache permanente, mês atual 10 min |
 
 ### Limitações conhecidas
@@ -188,8 +202,19 @@ Bibliotecas: `chessops` (regras, GPL-3.0), `chessground` (tabuleiro, GPL-3.0) �
   Parâmetros). O token fica só no dispositivo e não vai para o backup.
 - A cloud eval só cobre posições já analisadas no Lichess; sem ela, não há avaliação nem sugestão "prática".
 - Frequências do Explorer offline só existem para posições já consultadas online (cache de 30 dias).
+- O Maia-2 não foi treinado nos 10 primeiros meios-lances: aí, sem Explorer, vale o livro de aberturas; numa posição fora do livro os lances previstos são pouco fiáveis.
 
 ## Licença
 
-[AGPL-3.0](LICENSE). Usa `chessops` e `chessground` (GPL-3.0) e o modelo Maia-3 (AGPL-3.0): quem publica uma versão
-alterada da app tem de publicar também o código.
+Código proprietário, todos os direitos reservados ([LICENSE](LICENSE)). As versões já publicadas antes desta mudança
+continuam AGPL-3.0.
+
+Não usar bibliotecas, modelos nem imagens GPL/AGPL: o código passaria a ter de ser público. O Stockfish (GPL-3.0) é
+a exceção porque corre como programa à parte, sem alterações, num Web Worker (`public/engine/`). `scripts/licenses.mjs`
+(corre antes de `dev`/`build`) junta em `public/licenses.txt` os avisos de licença de tudo o que a app distribui,
+incluindo a GPL e o link para o código do Stockfish; abre-se em Perfil → Avançado → **Licenças de terceiros**.
+
+## Créditos de terceiros
+
+- Peças do tabuleiro: conjunto "cburnett" de Colin M.L. Burnett ([Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Chess_klt45.svg)),
+  usado sob a licença BSD 3-Clause (texto completo em [`src/assets/pieces/LICENSE`](src/assets/pieces/LICENSE)).

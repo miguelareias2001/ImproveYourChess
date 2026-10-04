@@ -113,6 +113,7 @@ export function ProfileView() {
         </div>
         <div class="item" onClick={analyseNow}><div><b>{t('profile.analyseNow')}</b><div class="muted small">{t('profile.analyseNowHint')}</div></div><span class="chev">›</span></div>
         <div class="item" onClick={deleteEngines}><div><b>{t('profile.deleteEngines')}</b><div class="muted small">{t('profile.deleteEnginesHint')}</div></div><span class="chev">›</span></div>
+        <a class="item" href="licenses.txt" target="_blank" rel="noopener"><div><b>{t('profile.licenses')}</b><div class="muted small">{t('profile.licensesHint')}</div></div><span class="chev">›</span></a>
       </div>
       <p class="muted small center">{t('profile.localOnly')}</p>
     </div>
