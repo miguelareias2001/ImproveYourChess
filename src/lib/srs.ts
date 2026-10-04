@@ -16,6 +16,8 @@ export function newSrsCard(fen: string, uci: string, now = new Date()): SrsCard 
 }
 
 export const isNew = (c: { card: SrsCard['card'] }) => c.card.state === State.New;
+/** Para treinar já: novo ou vencido. */
+export const isReady = (c: { card: SrsCard['card'] }, now: Date) => isNew(c) || new Date(c.card.due) <= now;
 
 /**
  * Regista uma resposta. Cartão novo apresentado com a solução conta como "Good"

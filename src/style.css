@@ -383,3 +383,16 @@ button.link { background: none; border: none; color: var(--blue); padding: 0; mi
 .sync-note { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 30; background: var(--card); color: var(--muted); font-size: 12px; font-weight: 600; padding: 5px 12px; border-radius: 99px; box-shadow: var(--shadow); border: 1px solid var(--line); pointer-events: none; white-space: nowrap; }
 .hscroll { overflow-x: auto; margin-top: 10px; }
 .rchart-y span { background: var(--card); align-self: flex-start; padding-right: 4px; border-radius: 4px; }
+
+/* Chefes */
+.boss-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.life { height: 12px; border-radius: 99px; background: var(--line); overflow: hidden; margin: 12px 0 4px; }
+.life > div { height: 100%; background: var(--bad); border-radius: 99px; transition: width 0.6s; }
+.boss .squares { justify-content: flex-start; padding: 4px 0 0; }
+.trophy-card { display: flex; align-items: center; gap: 14px; }
+.trophy { font-size: 36px; line-height: 1; filter: grayscale(1); opacity: 0.5; }
+.trophy.gold { filter: none; opacity: 1; }
+/* golpe num chefe: acerto à primeira */
+.hit { position: absolute; inset: 0; display: grid; place-items: center; font-size: 80px; pointer-events: none; z-index: 5; animation: hit 0.6s ease-out forwards; }
+@keyframes hit { 0% { transform: scale(0.4) rotate(-30deg); opacity: 0; } 30% { transform: scale(1.2) rotate(0); opacity: 1; } 100% { transform: scale(1.5); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .hit { animation-duration: 0.2s; } }

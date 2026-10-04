@@ -10,13 +10,13 @@ import type { Settings } from './types';
  */
 
 /** Lojas sincronizadas (a cache da internet fica em cada aparelho; `kv` à parte). */
-const STORES = ['repertoires', 'repMoves', 'cards', 'reviews', 'gaps', 'games', 'mistake'] as const;
+const STORES = ['repertoires', 'repMoves', 'cards', 'reviews', 'gaps', 'games', 'mistake', 'boss'] as const;
 type SyncStore = (typeof STORES)[number];
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = Record<string, any>;
 export interface Snapshot { v: number; stores: Record<SyncStore, Row[]>; kv: [string, unknown][] }
 const VERSION = 1;
-const EMPTY: Snapshot = { v: VERSION, stores: { repertoires: [], repMoves: [], cards: [], reviews: [], gaps: [], games: [], mistake: [] }, kv: [] };
+const EMPTY: Snapshot = { v: VERSION, stores: { repertoires: [], repMoves: [], cards: [], reviews: [], gaps: [], games: [], mistake: [], boss: [] }, kv: [] };
 
 const KEY: Record<SyncStore, (r: Row) => string> = {
   repertoires: (r) => r.id,
@@ -26,6 +26,7 @@ const KEY: Record<SyncStore, (r: Row) => string> = {
   gaps: (r) => r.key,
   games: (r) => r.url,
   mistake: (r) => r.key,
+  boss: (r) => r.key,
 };
 
 const time = (x: unknown) => (x ? +new Date(x as string) : 0);
@@ -39,6 +40,7 @@ const NEWER: Record<Exclude<SyncStore, 'repMoves'>, (other: Row, mine: Row) => b
   reviews: () => false,
   gaps: (b, a) => gt([b.lastSeen, b.count], [a.lastSeen, a.count]),
   games: (b, a) => (b.analysed ?? 0) > (a.analysed ?? 0),
+  boss: (b, a) => b.updatedAt > a.updatedAt,
 };
 /** Data de um registo que se pode apagar: só volta se for mais recente do que a eliminação. */
 const STAMP: Partial<Record<SyncStore, (r: Row) => number>> = { repertoires: (r) => r.updatedAt, gaps: (r) => r.lastSeen };

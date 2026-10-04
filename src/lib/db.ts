@@ -1,4 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from 'idb';
+import type { BossState } from './boss';
 import type { CacheEntry, ChessComGameRecord, Gap, Mistake, RepMove, Repertoire, ReviewLogEntry, Settings, SrsCard } from './types';
 import { DEFAULT_SETTINGS } from './types';
 
@@ -13,16 +14,17 @@ interface ChessDB extends DBSchema {
   cache: { key: string; value: CacheEntry<unknown> };
   kv: { key: string; value: unknown };
   mistake: { key: string; value: Mistake };
+  boss: { key: string; value: BossState };
 }
 
-export const STORES = ['repertoires', 'repMoves', 'cards', 'reviews', 'gaps', 'games', 'cache', 'kv', 'mistake'] as const;
+export const STORES = ['repertoires', 'repMoves', 'cards', 'reviews', 'gaps', 'games', 'cache', 'kv', 'mistake', 'boss'] as const;
 export type StoreName = (typeof STORES)[number];
 
 let dbp: Promise<IDBPDatabase<ChessDB>> | null = null;
 
 export function db(): Promise<IDBPDatabase<ChessDB>> {
   if (!dbp) {
-    dbp = openDB<ChessDB>('improveyourchess', 3, {
+    dbp = openDB<ChessDB>('improveyourchess', 4, {
       async upgrade(d, oldVersion, _newVersion, tx) {
         if (oldVersion < 1) {
           d.createObjectStore('repertoires', { keyPath: 'id' });
@@ -45,6 +47,7 @@ export function db(): Promise<IDBPDatabase<ChessDB>> {
           }
         }
         if (oldVersion < 3) d.createObjectStore('mistake', { keyPath: 'key' });
+        if (oldVersion < 4) d.createObjectStore('boss', { keyPath: 'key' });
       },
     });
   }

@@ -26,7 +26,7 @@ import { FullscreenButton } from '../components/FullscreenButton';
 type Stage =
   | { kind: 'review'; colors: Color[]; repId?: string; rootFen?: string; intro?: Intro }
   | { kind: 'guided' | 'recall'; repId: string; lesson: Lesson; intro?: Intro }
-  | { kind: 'mistakes'; pattern?: PatternFilter; intro?: Intro };
+  | { kind: 'mistakes'; pattern?: PatternFilter; boss?: boolean; intro?: Intro };
 
 interface Intro { title: string; text: string }
 
@@ -99,7 +99,7 @@ async function planStages(plan: TrainPlan, settings: Settings): Promise<Stage[]>
     }
     if (found.length) return found.slice(0, 3).map((s, i, a) => ({ ...s, intro: { ...s.intro!, title: `${plan.label || s.intro!.title} · ${i + 1}/${a.length}` } }));
   }
-  if (plan.kind === 'mistakes') return [{ kind: 'mistakes', pattern: plan.pattern }];
+  if (plan.kind === 'mistakes') return [{ kind: 'mistakes', pattern: plan.pattern, boss: plan.boss }];
   if (plan.kind === 'review') return [{ kind: 'review', colors: plan.color ? [plan.color] : COLORS, repId: plan.repId, rootFen: plan.rootFen }];
   if (plan.kind === 'practice') {
     const rep = await (await db()).get('repertoires', plan.repId);
@@ -142,6 +142,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
   const opp = useRef(new Map<string, Map<string, number>>());
   const habits = useRef(new Map<string, string>()); // FEN → lance (SAN) que costumas jogar no lugar do do repertório
   const [alt, setAlt] = useState<Alt | null>(null);
+  const [hits, setHits] = useState(0); // golpes num chefe (acertos à primeira)
   const [end, setEnd] = useState<{ streak: ReturnType<typeof streak>; next?: { repId: string; name: string }; play?: PlayFrom } | null>(null);
 
   useEffect(() => {
@@ -161,7 +162,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
 
   async function makeTrainer(s: Stage): Promise<Trainer | null> {
     if (s.kind === 'mistakes') {
-      const list = s.pattern ? await patternMistakes(s.pattern) : await mistakesToday(settings.mistakesPerDay);
+      const list = s.pattern ? await patternMistakes(s.pattern, s.boss) : await mistakesToday(settings.mistakesPerDay);
       return list.length ? new MistakeSession({ retention: settings.desiredRetention, save: saveMistake }, list) : null;
     }
     const cards = await allCards();
@@ -335,7 +336,11 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
     }
     const r = await tr.answer(uci);
     if (r.kind === 'correct') {
-      if (firstTry.current) { tally.current.total++; tally.current.ok++; mark(true); }
+      if (firstTry.current) {
+        tally.current.total++; tally.current.ok++; mark(true);
+        const st = stages.current[si.current];
+        if (st?.kind === 'mistakes' && st.boss) setHits((h) => h + 1);
+      }
       square.current++;
       const e = r.edge;
       const habit = !q.isNew && !m ? habitArrow(q.fen, q.expected) : undefined;
@@ -443,6 +448,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
       </div>
       <div class="train-board">
         <Board fen={ui.fen || START} orientation={ui.orientation} interactive={ui.phase === 'play' && ui.interactive} onMove={onUserMove} lastMove={ui.lastMove} arrows={ui.arrows} blind={settings.blindMode} nonce={ui.nonce} />
+        {hits > 0 && <div class="hit" key={hits}>⚔️</div>}
         {intro && (
           <div class="overlay">
             <div class="overlay-card">

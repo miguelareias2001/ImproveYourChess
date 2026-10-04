@@ -1,40 +1,52 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { useApp } from '../app';
+import { useApp, type Duel } from '../app';
 import { Board } from '../components/Board';
 import { FullscreenButton } from '../components/FullscreenButton';
+import { DUEL_PLIES, duelStatus, duelWon } from '../lib/boss';
 import { db } from '../lib/db';
 import { stockfish } from '../lib/engine';
 import { applyMove, turnOf, type Color } from '../lib/fen';
 import { t } from '../lib/i18n';
-import { currentRating, ending, endingText, humanPolicy, pickMove } from '../lib/play';
-import { logReview } from '../lib/store';
+import { currentRating, ending, endingText, humanPolicy, pickMove, type Ending } from '../lib/play';
+import { logReview, recordDuel } from '../lib/store';
 
 const DEFAULT_RATING = 1200;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Avaliação final do Stockfish, para ti. */
-async function finalEval(fen: string, me: Color): Promise<string> {
+/** Avaliação do Stockfish para ti (centipeões; mate = ±10000); sem lances (fim da partida): undefined. */
+async function evalFor(fen: string, me: Color): Promise<{ cp: number; mate?: number } | undefined> {
   const [l] = await stockfish().analyse(fen, { nodes: 200000 });
-  if (!l) return '';
+  if (!l) return undefined;
   const sign = turnOf(fen) === me ? 1 : -1;
-  if (l.mate !== undefined) return t(sign * l.mate > 0 ? 'play.youHadMate' : 'play.maiaHadMate', { moves: Math.abs(l.mate) });
-  const cp = sign * l.cp;
-  return t('play.finalEval', { eval: `${cp >= 0 ? '+' : ''}${(cp / 100).toFixed(1)}` });
+  return { cp: sign * l.cp, mate: l.mate === undefined ? undefined : sign * l.mate };
 }
 
-/** Joga contra o Maia (um humano do teu rating) a partir de uma posição: fim de uma lição ou de um exercício. */
-export function PlayView({ fen: start, color, ply: startPly }: { fen: string; color: Color; ply: number }) {
+function evalText(e: { cp: number; mate?: number }): string {
+  if (e.mate !== undefined) return t(e.mate > 0 ? 'play.youHadMate' : 'play.maiaHadMate', { moves: Math.abs(e.mate) });
+  return t('play.finalEval', { eval: `${e.cp >= 0 ? '+' : ''}${(e.cp / 100).toFixed(1)}` });
+}
+
+/** Avaliação de uma partida acabada, para ti. */
+const ENDING_CP: Record<Ending, number> = { win: 10000, loss: -10000, stalemate: 0, material: 0 };
+
+/**
+ * Joga contra o Maia (um humano do teu rating) a partir de uma posição: fim de uma lição ou de um exercício.
+ * Num duelo com um chefe, a partida pára aos 20 meios-lances e o Stockfish decide se a posição foi ganha.
+ */
+export function PlayView({ fen: start, color, ply: startPly, duel }: { fen: string; color: Color; ply: number; duel?: Duel }) {
   const { settings, back, bump } = useApp();
   const [fen, setFen] = useState(start);
   const [lastMove, setLastMove] = useState<string>();
   const [thinking, setThinking] = useState(false);
   const [error, setError] = useState('');
-  const [end, setEnd] = useState<{ text: string; eval: string } | null>(null);
+  const [end, setEnd] = useState<{ text: string; eval: string; duel?: string } | null>(null);
   const rating = useRef<Promise<number>>();
   const ply = useRef(startPly);
   const game = useRef(0); // muda ao recomeçar ou sair: respostas atrasadas do Maia são ignoradas
 
   rating.current ??= (async () => currentRating(await (await db()).getAll('games')) ?? DEFAULT_RATING)();
+  const best = useRef<Promise<number | undefined>>(); // avaliação do melhor lance na posição do duelo
+  if (duel) best.current ??= evalFor(start, color).then((e) => e?.cp).catch(() => undefined);
   const [shown, setShown] = useState<number>();
 
   useEffect(() => {
@@ -62,8 +74,10 @@ export function PlayView({ fen: start, color, ply: startPly }: { fen: string; co
     setFen(m.toFen);
     setLastMove(m.uci);
     const e = ending(m.toFen, color);
+    const timeUp = !e && !!duel && ply.current - startPly >= DUEL_PLIES;
     if (e) finish(endingText(e), m.toFen, false);
-    return e ? null : m.toFen;
+    if (timeUp) finish(t('boss.duelTime', { n: DUEL_PLIES / 2 }), m.toFen, true);
+    return e || timeUp ? null : m.toFen;
   }
 
   async function reply(from: string, id: number) {
@@ -89,9 +103,23 @@ export function PlayView({ fen: start, color, ply: startPly }: { fen: string; co
     const id = game.current;
     setEnd({ text, eval: '' });
     bump();
-    if (!withEval) return;
-    const e = await finalEval(at, color).catch(() => '');
-    if (id === game.current) setEnd({ text, eval: e });
+    if (!withEval && !duel) return;
+    const e = withEval ? await evalFor(at, color).catch(() => undefined) : undefined;
+    if (id !== game.current) return;
+    setEnd({ text, eval: e ? evalText(e) : '', duel: duel && (await duelVerdict(at, e?.cp)) });
+  }
+
+  /** Regista a posição do duelo como ganha ou perdida; devolve a frase do resultado. */
+  async function duelVerdict(at: string, cp: number | undefined): Promise<string> {
+    const ended = ending(at, color);
+    const [from, to] = [await best.current, ended ? ENDING_CP[ended] : cp];
+    if (from === undefined || to === undefined) return t('boss.duelNoEval');
+    const won = duelWon(from, to);
+    const b = await recordDuel(duel!.key, won, duel!.of);
+    bump();
+    if (b.defeatedAt) return t('boss.defeatedNow');
+    if (duelStatus(b.duel, duel!.of) === 'lost') return t('boss.duelLost');
+    return t(won ? 'boss.positionWon' : 'boss.positionLost');
   }
 
   const myTurn = turnOf(fen) === color;
@@ -99,7 +127,7 @@ export function PlayView({ fen: start, color, ply: startPly }: { fen: string; co
     <div class="train">
       <div class="train-top">
         <button class="icon" onClick={back} aria-label={t('train.exit')}>✕</button>
-        <div class="stage-title">{t('play.title')}{shown ? ` · ${shown}` : ''}</div>
+        <div class="stage-title">{duel ? t('boss.duelTitle', { at: duel.at + 1, of: duel.of }) : t('play.title')}{shown ? ` · ${shown}` : ''}</div>
         <FullscreenButton />
       </div>
       <div class="train-board">
@@ -110,14 +138,16 @@ export function PlayView({ fen: start, color, ply: startPly }: { fen: string; co
           <>
             <div class="msg info">{end.text}</div>
             {end.eval && <div class="note">{end.eval}</div>}
-            <button class="cta big" onClick={restart}>{t('play.again')}</button>
-            <button class="ghost big" onClick={back}>{t('train.finish')}</button>
+            {end.duel && <div class="msg new">{end.duel}</div>}
+            {!duel && <button class="cta big" onClick={restart}>{t('play.again')}</button>}
+            <button class={duel ? 'cta big' : 'ghost big'} onClick={back}>{t('train.finish')}</button>
           </>
         ) : (
           <>
             {error ? <div class="msg bad">{error}</div> : <p class="muted center">{thinking ? t('play.thinking') : myTurn ? t('train.yourTurn') : ''}</p>}
-            <p class="muted small center">{t('play.hint')}</p>
-            <button class="text-btn" onClick={() => finish(t('play.over'), fen, true)}>{t('play.end')}</button>
+            <p class="muted small center">{duel ? t('boss.duelHint', { n: DUEL_PLIES / 2 }) : t('play.hint')}</p>
+            {/* no duelo não se acaba antes dos 20 meios-lances (seria uma vitória sem jogar); sair pelo ✕ não conta */}
+            {!duel && <button class="text-btn" onClick={() => finish(t('play.over'), fen, true)}>{t('play.end')}</button>}
           </>
         )}
       </div>

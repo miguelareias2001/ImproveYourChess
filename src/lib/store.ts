@@ -1,3 +1,4 @@
+import { afterDuel, newBoss, type BossState } from './boss';
 import { addTombstone, db } from './db';
 import { DIAGNOSIS_V } from './diagnose';
 import type { Color } from './fen';
@@ -5,7 +6,7 @@ import { t } from './i18n';
 import { patternQueue, type PatternFilter } from './patterns';
 import { parsePgn } from './pgn';
 import { cardKey, findConflicts, gamesToMoves, moveKey, RepGraph, type Conflict } from './repertoire';
-import { mistakeQueue, newSrsCard } from './srs';
+import { isReady, mistakeQueue, newSrsCard } from './srs';
 import type { Mistake, RepMove, Repertoire, ReviewLogEntry, SrsCard } from './types';
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
@@ -242,7 +243,23 @@ export async function analysedGames(): Promise<{ url: string; endTime: number }[
   return (await (await db()).getAll('games')).filter((g) => (g.analysed ?? 0) >= DIAGNOSIS_V).map(({ url, endTime }) => ({ url, endTime }));
 }
 
-/** Exercícios de um padrão (botão Treinar de "O que mais te custa pontos"). */
-export async function patternMistakes(p: PatternFilter, now = new Date()): Promise<Mistake[]> {
-  return patternQueue(await allMistakes(), p, now);
+/** Exercícios de um padrão (botão Treinar de "O que mais te custa pontos"); `readyOnly`: só os novos e vencidos (ataque a um chefe). */
+export async function patternMistakes(p: PatternFilter, readyOnly = false, now = new Date()): Promise<Mistake[]> {
+  const q = patternQueue(await allMistakes(), p, now);
+  return readyOnly ? q.filter((m) => isReady(m, now)) : q;
+}
+
+export async function bossStates(): Promise<Map<string, BossState>> {
+  return new Map((await (await db()).getAll('boss')).map((b) => [b.key, b]));
+}
+
+export async function putBoss(b: BossState) {
+  await (await db()).put('boss', b);
+}
+
+/** Grava o resultado de uma posição do duelo; devolve o estado novo. */
+export async function recordDuel(key: string, won: boolean, positions: number): Promise<BossState> {
+  const b = afterDuel((await (await db()).get('boss', key)) ?? newBoss(key), won, positions);
+  await putBoss(b);
+  return b;
 }

@@ -1,6 +1,6 @@
 import { num, t } from './i18n';
 import { CATEGORY } from './mistakeExplain';
-import { isNew, worth } from './srs';
+import { isReady, worth } from './srs';
 import type { Mistake, MistakeCategory } from './types';
 
 /** Um padrão de erro: um tipo de erro; os de abertura separados pelo nome da abertura. */
@@ -8,6 +8,9 @@ export interface PatternFilter { category: MistakeCategory; opening?: string }
 export interface Pattern extends PatternFilter { count: number; cost: number } // cost: soma do valor de treino (`worth`)
 
 const openingOf = (m: Mistake) => m.opening ?? '';
+
+/** Identifica o padrão (chave dos chefes). */
+export const patternKey = (p: PatternFilter) => `${p.category}|${p.opening ?? ''}`;
 
 export const inPattern = (m: Mistake, p: PatternFilter) =>
   m.category === p.category && (p.opening === undefined || openingOf(m) === p.opening);
@@ -17,7 +20,7 @@ export function topPatterns(mistakes: Mistake[], n = 3): Pattern[] {
   const groups = new Map<string, Pattern>();
   for (const m of mistakes) {
     const opening = m.category === 'opening' ? openingOf(m) : undefined;
-    const k = `${m.category}|${opening ?? ''}`;
+    const k = patternKey({ category: m.category, opening });
     const g = groups.get(k) ?? { category: m.category, ...(opening !== undefined && { opening }), count: 0, cost: 0 };
     g.count++;
     g.cost += worth(m);
@@ -28,7 +31,7 @@ export function topPatterns(mistakes: Mistake[], n = 3): Pattern[] {
 
 /** Exercícios de um padrão para treinar já: primeiro os vencidos e novos (os mais caros primeiro), depois os outros. */
 export function patternQueue(mistakes: Mistake[], p: PatternFilter, now: Date, n = 10): Mistake[] {
-  const ready = (m: Mistake) => +(isNew(m) || new Date(m.card.due) <= now);
+  const ready = (m: Mistake) => +isReady(m, now);
   return mistakes.filter((m) => inPattern(m, p)).sort((a, b) => ready(b) - ready(a) || worth(b) - worth(a)).slice(0, n);
 }
 

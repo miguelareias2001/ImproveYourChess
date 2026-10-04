@@ -106,12 +106,13 @@ Para acrescentar um texto:
 | `src/lib/play.ts` + `src/views/Play.tsx` | Jogar contra o Maia: o que um humano do teu rating jogaria (Explorer, senão livro de aberturas, senão Maia), sorteio do lance, fim da partida |
 | `src/lib/book.ts` | Livro de aberturas offline (meios-lances 0..9, base de dados do Lichess, gerado por `scripts/book.mjs`) |
 | `src/lib/patterns.ts` | "O que mais te custa pontos": os 3 padrões de erro que mais vale treinar (tipo; abertura pelo nome), os exercícios de cada um e a tendência (erros por 10 partidas, recentes × anteriores) |
+| `src/lib/boss.ts` + `src/views/Bosses.tsx` | Chefes: os padrões de erro como chefes — vida pela memória, golpe final contra o Maia, troféu confirmado nas partidas, regresso |
 | `src/lib/mistakeExplain.ts` | Frase depois de responderes a um exercício: o que o teu lance deixava e o que o melhor lance fazia (factos do motor) |
 | `src/lib/engine.ts` / `uci.ts` | Stockfish 19 lite (WASM, 1 fio) num Web Worker; pedidos em série; leitura UCI |
 | `src/lib/maia.ts` / `maiaClient.ts` / `src/workers/maia.worker.ts` | Maia-2 rapid (ONNX, onnxruntime-web) num worker: lance provável de um humano de certo rating (categorias <1100, de 100 em 100, ≥2000) |
 | `src/lib/i18n.ts` | Textos em português e inglês, `t()`, língua ativa e formatação de datas/números |
 | `src/lib/oauth.ts` | "Entrar com Lichess" (OAuth PKCE, sem permissões) para o Opening Explorer |
-| `src/views/*` | Configuração inicial, Aberturas (início), Abertura, Treino, Catálogo, Partidas, Estatísticas, Perfil; Avançado: Explorador, PGN, Parâmetros |
+| `src/views/*` | Configuração inicial, Aberturas (início), Abertura, Treino, Catálogo, Partidas, Chefes, Estatísticas, Perfil; Avançado: Explorador, PGN, Parâmetros |
 
 Bibliotecas: `chess.js` (regras, BSD-2), `ts-fsrs`, `idb`, `preact`, `uqr`, `vite-plugin-pwa`. O tabuleiro (`src/components/Board.tsx`) é nosso.
 
@@ -175,7 +176,15 @@ Bibliotecas: `chess.js` (regras, BSD-2), `ts-fsrs`, `idb`, `preact`, `uqr`, `vit
   ("Continuar contra o Maia"), continuas a partida contra um humano do teu rating (o da partida mais recente;
   o rating do Lichess desce 250 para a escala do Chess.com):
   Explorer do Lichess até ao meio-lance 20 (sem ele, o livro de aberturas até ao meio-lance 9), depois o Maia, com o lance sorteado pela probabilidade. No fim (mate, afogamento ou
-  "Acabar a partida"), a avaliação do Stockfish na posição final.
+  "Acabar a partida", que não existe nos duelos dos Chefes), a avaliação do Stockfish na posição final.
+- **Chefes** (separador ⚔️): os 3 padrões de erro mais caros (sem os de tempo) são chefes. **Vida** = parte dos exercícios do
+  padrão que ainda não sabes de cor (FSRS prevê que o lembras durante ≥ 21 dias); sobe se esqueceres. 1) **Ferir:** "Atacar"
+  treina só os exercícios desse padrão novos ou vencidos hoje (sem eles: "Volta amanhã"); acertar à primeira é um golpe.
+  2) **Golpe final** (vida < 20%): 3 posições reais do padrão (as que mais te custaram) contra o Maia ao teu rating; cada uma
+  é ganha se, aos 20 meios-lances ou no fim da partida, a probabilidade de ganhar não caiu mais de 0,15 face ao melhor lance.
+  Ganhar 2 derrota o chefe (troféu cinzento); sair a meio não conta. 3) **Confirmação:** o troféu fica dourado quando, com
+  ≥ 10 partidas analisadas depois da vitória, fazes menos erros desse padrão por 10 partidas do que antes. Um chefe derrotado
+  **volta** se a vida passar de 50% ou se a tendência piorar. O estado (store `boss`) entra no backup e na sincronização.
 - **Erros habituais** (Chess.com e Lichess): na lição, seta vermelha no lance que costumas jogar; em Partidas, lista com **Treinar**.
 - Lance do adversário anotado com `?`/`??`: "é um erro — pune-o!". Lances do adversário pesados pelas tuas partidas,
   senão Explorer, senão pesos do PGN (`{[%w 30]}`).
@@ -193,7 +202,7 @@ Bibliotecas: `chess.js` (regras, BSD-2), `ts-fsrs`, `idb`, `preact`, `uqr`, `vit
 | RF-45 (C) | ✅ Stockfish 19 lite WASM no dispositivo (`src/lib/engine.ts`) |
 | RNF-01..05 | ✅ |
 | RNF-06 | ✅ ~2000 posições: importar ≈ 170 ms (desktop) / ≈ 600 ms (CPU 4× mais lento, telemóvel médio); o ecrã de importação mostra o tempo medido |
-| RNF-07 | ✅ toda a lógica em `src/lib` (sem Preact); ecrãs só apresentam. 147 testes |
+| RNF-07 | ✅ toda a lógica em `src/lib` (sem Preact); ecrãs só apresentam. 156 testes |
 | RNF-08 | ✅ Lichess: 1 pedido de cada vez, ≥250 ms entre pedidos, pausa de 60 s após 429; cache 30 dias. Chess.com: pedidos em série, todos os meses, passados em cache permanente, mês atual 10 min |
 
 ### Limitações conhecidas
