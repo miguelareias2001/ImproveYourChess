@@ -1,4 +1,5 @@
 import { posFromFen, type Color } from './fen';
+import { t } from './i18n';
 import { bucketsForChessCom, explorer } from './lichess';
 import { maia } from './maiaClient';
 import type { ChessComGameRecord, ExplorerData, Settings } from './types';
@@ -50,12 +51,8 @@ export function ending(fen: string, me: Color): Ending | null {
   return null;
 }
 
-export const ENDING: Record<Ending, string> = {
-  win: 'Ganhaste com xeque-mate!',
-  loss: 'Perdeste: xeque-mate.',
-  stalemate: 'Empate por afogamento.',
-  material: 'Empate: já ninguém consegue dar mate.',
-};
+/** Frase para o fim da partida. */
+export const endingText = (e: Ending) => t(`playLib.ending.${e}` as const);
 
 /** O teu rating atual: o da partida mais recente com rating (o ritmo que jogas mais recentemente). */
 export function currentRating(games: ChessComGameRecord[]): number | undefined {

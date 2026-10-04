@@ -1,5 +1,6 @@
 import type { Color } from './fen';
 import { START, turnOf } from './fen';
+import { t } from './i18n';
 import type { ParsedGame } from './pgn';
 import type { RepMove } from './types';
 
@@ -234,7 +235,7 @@ export function exportPgn(moves: RepMove[], headers: Record<string, string>, roo
     return parts.join(' ');
   };
 
-  const hdr = { Event: 'Repertório', Site: 'ImproveYourChess', Result: '*', ...headers } as Record<string, string>;
+  const hdr = { Event: t('repertoire.event'), Site: 'ImproveYourChess', Result: '*', ...headers } as Record<string, string>;
   if (rootFen !== START) { hdr.SetUp = '1'; hdr.FEN = `${rootFen} 0 1`; }
   const head = Object.entries(hdr).map(([k, v]) => `[${k} "${v.replace(/"/g, '\\"')}"]`).join('\n');
   const body = writeLine(rootFen, 0, false);

@@ -85,25 +85,25 @@ export function App() {
   const [toastMsg, setToast] = useState<string | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
   const [job, setJob] = useState<Job | null>(null);
-  const [syncNote, setSyncNote] = useState<string | null>(null);
+  const [syncNote, setSyncNote] = useState<(() => string) | null>(null); // função: o texto segue a língua ativa
   const jobRef = useRef(false);
   const [updateReady, setUpdateReady] = useState(false);
   const [updateSW] = useState(() => registerSW({ immediate: true, onNeedRefresh: () => setUpdateReady(true) }));
 
   const toast = useCallback((m: string) => { setToast(m); setTimeout(() => setToast((x) => (x === m ? null : x)), 4000); }, []);
   const bump = useCallback(() => setDV((v) => v + 1), []);
-  const flashNote = useCallback((note: string | null) => {
-    setSyncNote(note);
+  const flashNote = useCallback((note: (() => string) | null) => {
+    setSyncNote(() => note);
     if (note) setTimeout(() => setSyncNote((x) => (x === note ? null : x)), 4000);
   }, []);
 
   // erros das partidas em segundo plano (o Stockfish corre noutro fio); o progresso aparece na nota
   const diagnose = useCallback(async () => {
     try {
-      const r = await analyseGames((n, total) => setSyncNote(t('app.searchingMistakes', { n, total })));
+      const r = await analyseGames((n, total) => setSyncNote(() => () => t('app.searchingMistakes', { n, total })));
       if (!r?.games) return r;
       bump();
-      flashNote(r.found ? t('app.newMistakes', { n: r.found }) : null);
+      flashNote(r.found ? () => t('app.newMistakes', { n: r.found }) : null);
       return r;
     } catch (e) {
       console.warn('Análise das partidas falhou:', e);
@@ -143,13 +143,13 @@ export function App() {
     if (!settings?.onboarded) return;
     const run = async () => {
       let started = false;
-      const r = await autoSync(() => { started = true; setSyncNote(t('app.updatingGames')); });
+      const r = await autoSync(() => { started = true; setSyncNote(() => () => t('app.updatingGames')); });
       if (started) { // senão: outra já em curso, ou ainda não passaram 15 min
         if (r) {
           setS(await getSettings()); // carimbo da sincronização
           bump();
         }
-        flashNote(r?.fresh ? t('app.newGames', { n: r.fresh }) : null);
+        flashNote(r?.fresh ? () => t('app.newGames', { n: r.fresh }) : null);
       }
       await diagnose(); // também retoma uma análise interrompida
     };
@@ -241,7 +241,7 @@ export function App() {
             )}
           </>
         )}
-        {syncNote && !training && <div class="sync-note" role="status">{syncNote}</div>}
+        {syncNote && !training && <div class="sync-note" role="status">{syncNote()}</div>}
         {toastMsg && <div class={training ? 'toast high' : 'toast'} onClick={() => setToast(null)}>{toastMsg}</div>}
       </div>
     </AppCtx.Provider>

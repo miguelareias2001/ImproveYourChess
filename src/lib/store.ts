@@ -1,6 +1,7 @@
 import { db } from './db';
 import { DIAGNOSIS_V } from './diagnose';
 import type { Color } from './fen';
+import { t } from './i18n';
 import { patternQueue, type PatternFilter } from './patterns';
 import { parsePgn } from './pgn';
 import { cardKey, findConflicts, gamesToMoves, moveKey, RepGraph, type Conflict } from './repertoire';
@@ -34,8 +35,8 @@ export async function getRepMoves(repId: string): Promise<RepMove[]> {
 export async function importPgn(opts: { text: string; name: string; color: Color; replaceId?: string }): Promise<ImportResult> {
   const t0 = performance.now();
   const games = parsePgn(opts.text);
-  if (!games.length) throw new Error('Nenhum jogo PGN encontrado.');
-  const errors = games.flatMap((g, i) => g.errors.map((e) => (games.length > 1 ? `Jogo ${i + 1}: ${e}` : e)));
+  if (!games.length) throw new Error(t('store.noGames'));
+  const errors = games.flatMap((g, i) => g.errors.map((e) => (games.length > 1 ? t('store.gameError', { i: i + 1, error: e }) : e)));
   const d = await db();
   const now = Date.now();
   const id = opts.replaceId ?? uid();

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { t } from '../lib/i18n';
 
 // Safari (iPad) ainda só tem as versões com prefixo webkit
 type Doc = Document & { webkitFullscreenEnabled?: boolean; webkitFullscreenElement?: Element; webkitExitFullscreen?: () => void };
@@ -34,23 +35,23 @@ export function FullscreenButton({ tab }: { tab?: boolean }) {
 
   return (
     <>
-      <button class={tab ? 'fs' : 'icon fs'} onClick={toggle} aria-label={full ? 'Sair do ecrã inteiro' : 'Ecrã inteiro'}>
+      <button class={tab ? 'fs' : 'icon fs'} onClick={toggle} aria-label={full ? t('fullscreenButton.exit') : t('fullscreenButton.enter')}>
         <svg class={tab ? 'ico' : undefined} viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <path d={full ? 'M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6' : 'M3 9V3h6M21 9V3h-6M3 15v6h6M21 15v6h-6'} />
         </svg>
-        {tab && <span>{full ? 'Sair' : 'Ecrã inteiro'}</span>}
+        {tab && <span>{full ? t('fullscreenButton.exitShort') : t('fullscreenButton.enter')}</span>}
       </button>
       {help && (
         <div class="sheet-bg" onClick={() => setHelp(false)}>
           <div class="sheet" onClick={(e) => e.stopPropagation()}>
-            <h2>Ecrã inteiro no iPhone</h2>
-            <p class="muted">O Safari do iPhone não deixa as páginas ocuparem o ecrã todo. Põe a app no ecrã principal e abre-a por lá — fica sem barras do browser:</p>
+            <h2>{t('fullscreenButton.iphoneTitle')}</h2>
+            <p class="muted">{t('fullscreenButton.iphoneHint')}</p>
             <ol class="steps">
-              <li>Toca em <b>Partilhar</b> (o quadrado com a seta, em baixo)</li>
-              <li>Escolhe <b>Adicionar ao ecrã principal</b></li>
-              <li>Abre a app pelo ícone <b>Aberturas</b></li>
+              <li>{t('fullscreenButton.step1a')} <b>{t('fullscreenButton.step1b')}</b> {t('fullscreenButton.step1c')}</li>
+              <li>{t('fullscreenButton.step2a')} <b>{t('fullscreenButton.step2b')}</b></li>
+              <li>{t('fullscreenButton.step3a')} <b>Improve Your Chess</b></li>
             </ol>
-            <button class="cta big" onClick={() => setHelp(false)}>Percebi</button>
+            <button class="cta big" onClick={() => setHelp(false)}>{t('fullscreenButton.ok')}</button>
           </div>
         </div>
       )}

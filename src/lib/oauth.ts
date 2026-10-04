@@ -1,4 +1,5 @@
-import { LICHESS_EXPIRED, UnauthorizedError } from './http';
+import { UnauthorizedError } from './http';
+import { t } from './i18n';
 
 /**
  * "Entrar com Lichess": OAuth2 com PKCE (cliente público, sem registo nem segredo).
@@ -29,14 +30,14 @@ export async function finishLichessLogin(): Promise<{ token: string; username?: 
   history.replaceState(null, '', redirectUri());
   const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null') as { verifier: string; state: string } | null;
   localStorage.removeItem(KEY);
-  if (error) throw new Error('Ligação ao Lichess cancelada.');
-  if (!saved || saved.state !== state) throw new Error('Ligação ao Lichess inválida — tenta outra vez.');
+  if (error) throw new Error(t('oauth.cancelled'));
+  if (!saved || saved.state !== state) throw new Error(t('oauth.invalid'));
   const r = await fetch('https://lichess.org/api/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'authorization_code', code: code!, code_verifier: saved.verifier, redirect_uri: redirectUri(), client_id: CLIENT_ID }),
   });
-  if (!r.ok) throw new Error(`Lichess recusou a ligação (HTTP ${r.status}).`);
+  if (!r.ok) throw new Error(t('oauth.refused', { status: r.status }));
   const token = ((await r.json()) as { access_token: string }).access_token;
   // o username serve para importar as partidas do Lichess; sem ele, a ligação vale na mesma
   const acc = await fetch('https://lichess.org/api/account', { headers: { Authorization: `Bearer ${token}` } }).then((a) => (a.ok ? a.json() : null)).catch(() => null) as { username?: string } | null;
@@ -51,5 +52,5 @@ export function revokeLichessToken(token: string) {
 /** Antes de trabalho longo: um token expirado ou revogado lança UnauthorizedError já, não no fim. Sem rede, deixa seguir. */
 export async function checkLichessToken(token: string) {
   const r = await fetch('https://lichess.org/api/account', { headers: { Authorization: `Bearer ${token}` } }).catch(() => null);
-  if (r?.status === 401) throw new UnauthorizedError(LICHESS_EXPIRED);
+  if (r?.status === 401) throw new UnauthorizedError(t('http.lichessExpired'));
 }

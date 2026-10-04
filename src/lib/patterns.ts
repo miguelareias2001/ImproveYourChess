@@ -1,3 +1,4 @@
+import { num, t } from './i18n';
 import { CATEGORY } from './mistakeExplain';
 import { isNew, worth } from './srs';
 import type { Mistake, MistakeCategory } from './types';
@@ -53,28 +54,22 @@ export function patternTrend(mistakes: Mistake[], analysed: { url: string; endTi
   return { before: (before * 10) / games, after: (after * 10) / games, games };
 }
 
-const num = (x: number) => x.toLocaleString('pt-PT', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const dec = (x: number) => num(x, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 /** "3,1 → 1,8 por 10 partidas" */
-export const trendText = (t: Trend, unit = true) => `${num(t.before)} → ${num(t.after)}${unit ? ' por 10 partidas' : ''}`;
+export function trendText(tr: Trend, unit = true): string {
+  const p = { before: dec(tr.before), after: dec(tr.after) };
+  return unit ? t('patterns.trend', p) : `${p.before} → ${p.after}`;
+}
 
 /** Melhorou (menos erros), piorou ou ficou igual, arredondado à décima que se mostra. */
 export const trendDir = (t: Trend) => Math.sign(Math.round(t.before * 10) - Math.round(t.after * 10));
 
-const DETAIL: Record<MistakeCategory, string> = {
-  tactic: 'o melhor lance ganhava material ou dava mate',
-  hanging: 'o adversário podia ganhar material logo a seguir',
-  time: 'com menos de 30 segundos no relógio',
-  endgame: 'com poucas peças no tabuleiro',
-  middlegame: 'perdeste vantagem sem uma tática à vista',
-  opening: 'nos primeiros 12 lances',
-};
-
 export function patternTitle(p: PatternFilter): string {
-  return p.category === 'opening' ? `Abertura: ${p.opening || 'sem nome'}` : CATEGORY[p.category];
+  return p.category === 'opening' ? t('patterns.opening', { name: p.opening || t('patterns.unnamed') }) : CATEGORY[p.category];
 }
 
-/** Uma frase em português simples: quantas vezes e o que aconteceu. */
+/** Uma frase simples: quantas vezes e o que aconteceu. */
 export function patternDetail(p: Pattern): string {
-  return `${p.count === 1 ? '1 erro' : `${p.count} erros`}: ${DETAIL[p.category]}.`;
+  return `${t('patterns.count', { n: p.count })}: ${t(`patterns.detail.${p.category}`)}.`;
 }

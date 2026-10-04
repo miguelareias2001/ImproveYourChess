@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { TopBar, useApp } from '../app';
+import { t } from '../lib/i18n';
 import { bucketsForChessCom, RATING_BUCKETS, SPEEDS } from '../lib/lichess';
 import type { Settings } from '../lib/types';
 
@@ -21,50 +22,50 @@ export function ParamsView() {
 
   return (
     <div class="page">
-      <TopBar title="Parâmetros avançados" />
+      <TopBar title={t('params.title')} />
       <div class="card">
-        <h2>Explorer do Lichess</h2>
-        <span class="label">Faixas de rating</span>
+        <h2>{t('params.explorer')}</h2>
+        <span class="label">{t('params.ratings')}</span>
         <div class="chips">
           {RATING_BUCKETS.map((b) => (
             <button key={b} class={s.ratings.includes(b) ? 'chip on' : 'chip'} onClick={() => { const r = toggle(s.ratings, b).sort((x, y) => x - y); if (r.length) set({ ratings: r }); }}>{b}</button>
           ))}
         </div>
         <div class="row">
-          <input type="number" placeholder="O teu rating no Chess.com" value={ccRating} onInput={(e) => setCcRating((e.target as HTMLInputElement).value)} />
-          <button disabled={!Number(ccRating)} onClick={() => set({ ratings: bucketsForChessCom(Number(ccRating)) })}>Sugerir</button>
+          <input type="number" placeholder={t('params.ccRating')} value={ccRating} onInput={(e) => setCcRating((e.target as HTMLInputElement).value)} />
+          <button disabled={!Number(ccRating)} onClick={() => set({ ratings: bucketsForChessCom(Number(ccRating)) })}>{t('params.suggest')}</button>
         </div>
-        <span class="label">Ritmos</span>
+        <span class="label">{t('params.speeds')}</span>
         <div class="chips">
           {SPEEDS.map((sp) => (
             <button key={sp} class={s.speeds.includes(sp) ? 'chip on' : 'chip'} onClick={() => { const r = toggle(s.speeds, sp); if (r.length) set({ speeds: r }); }}>{sp}</button>
           ))}
         </div>
         <label class="field">
-          <span>Token pessoal do Lichess</span>
+          <span>{t('params.token')}</span>
           <input type="password" value={s.lichessToken} placeholder="lip_…" onChange={(e) => set({ lichessToken: (e.target as HTMLInputElement).value.trim() })} />
-          <small class="muted">Alternativa ao "Entrar com Lichess": cria-o em lichess.org/account/oauth/token (sem permissões). Fica só neste dispositivo.</small>
+          <small class="muted">{t('params.tokenHint')}</small>
         </label>
       </div>
 
       <div class="card">
-        <h2>Explorador de lances</h2>
-        <Num label="Lance prático: margem máx. (cp)" value={s.practicalMaxLossCp} min={0} onChange={(n) => set({ practicalMaxLossCp: n })} />
-        <Num label="Lance prático: mínimo de partidas" value={s.practicalMinGames} min={0} onChange={(n) => set({ practicalMinGames: n })} />
-        <Num label="Erro comum: perda mínima (cp)" value={s.punishMinLossCp} min={0} onChange={(n) => set({ punishMinLossCp: n })} />
-        <Num label="Erro comum: frequência mínima (%)" value={Math.round(s.punishMinShare * 100)} min={0} max={100} onChange={(n) => set({ punishMinShare: n / 100 })} />
+        <h2>{t('params.moveExplorer')}</h2>
+        <Num label={t('params.practicalMaxLoss')} value={s.practicalMaxLossCp} min={0} onChange={(n) => set({ practicalMaxLossCp: n })} />
+        <Num label={t('params.practicalMinGames')} value={s.practicalMinGames} min={0} onChange={(n) => set({ practicalMinGames: n })} />
+        <Num label={t('params.punishMinLoss')} value={s.punishMinLossCp} min={0} onChange={(n) => set({ punishMinLossCp: n })} />
+        <Num label={t('params.punishMinShare')} value={Math.round(s.punishMinShare * 100)} min={0} max={100} onChange={(n) => set({ punishMinShare: n / 100 })} />
       </div>
 
       <div class="card">
-        <h2>Treino</h2>
+        <h2>{t('params.training')}</h2>
         <label class="field">
-          <span>Lances do adversário</span>
+          <span>{t('params.oppMoves')}</span>
           <select value={s.opponentWeighting} onChange={(e) => set({ opponentWeighting: (e.target as HTMLSelectElement).value as Settings['opponentWeighting'] })}>
-            <option value="explorer">As tuas partidas do Chess.com, senão Explorer</option>
-            <option value="pgn">Pesos do PGN</option>
+            <option value="explorer">{t('params.weightExplorer')}</option>
+            <option value="pgn">{t('params.weightPgn')}</option>
           </select>
         </label>
-        <Num label="Retenção desejada (FSRS)" value={s.desiredRetention} step={0.01} min={0.7} max={0.99} onChange={(n) => set({ desiredRetention: Math.min(0.99, Math.max(0.7, n)) })} />
+        <Num label={t('params.retention')} value={s.desiredRetention} step={0.01} min={0.7} max={0.99} onChange={(n) => set({ desiredRetention: Math.min(0.99, Math.max(0.7, n)) })} />
       </div>
     </div>
   );

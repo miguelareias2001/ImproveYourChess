@@ -8,6 +8,7 @@ import { loadGameStats } from '../lib/chesscom';
 import { db } from '../lib/db';
 import { explain } from '../lib/explain';
 import { applyMove, START, turnOf, type Color } from '../lib/fen';
+import { date, t } from '../lib/i18n';
 import { buildLessons, nextLesson, recapLessons, type Lesson } from '../lib/lessons';
 import { cloudEval, explorer } from '../lib/lichess';
 import { explainMistake } from '../lib/mistakeExplain';
@@ -52,13 +53,12 @@ interface Ui {
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const day = (ts: number) => new Date(ts).toLocaleDateString('pt-PT', { day: 'numeric', month: 'short', year: 'numeric' });
 /** De onde vem o exercício: abertura e data da partida. */
-const origin = (m: Mistake) => `Da tua partida de ${day(m.endTime)}${m.opening ? ` · ${m.opening}` : ''}`;
+const origin = (m: Mistake) => `${t('train.origin', { date: date(m.endTime, { day: 'numeric', month: 'short', year: 'numeric' }) })}${m.opening ? ` · ${m.opening}` : ''}`;
 const pawns = (cp: number) => `${cp >= 0 ? '+' : ''}${(cp / 100).toFixed(2)}`;
 const COLORS: Color[] = ['white', 'black'];
 /** Porquê dos lances da seta verde; com várias setas, diz de que lance é cada frase. */
-const why = (es: Edge[]) => es.map((e) => { const t = explain(e.fen, e.uci, e.comment); return t && es.length > 1 ? `${e.san}: ${t}` : t; }).filter(Boolean).join(' | ');
+const why = (es: Edge[]) => es.map((e) => { const x = explain(e.fen, e.uci, e.comment); return x && es.length > 1 ? `${e.san}: ${x}` : x; }).filter(Boolean).join(' | ');
 
 async function lessonFor(repId: string, lessonId?: string): Promise<{ l: Lesson; lessons: Lesson[] } | undefined> {
   const rep = await (await db()).get('repertoires', repId);
@@ -70,15 +70,15 @@ async function lessonFor(repId: string, lessonId?: string): Promise<{ l: Lesson;
 
 /** Lição nova: com setas, de memória, 2-3 linhas antigas pelo meio (`recap`) e a nova outra vez, já com uns minutos de intervalo. */
 function lessonStages(repId: string, l: Lesson, replay: boolean, recap: Lesson[] = []): Stage[] {
-  const guided: Stage = { kind: 'guided', repId, lesson: l, intro: { title: l.name, text: `${l.tail}\n\nSegue as setas verdes: aprendes ${l.newKeys.length === 1 ? '1 lance novo' : `${l.newKeys.length} lances novos`}. O adversário joga sozinho.` } };
-  const recall: Stage = { kind: 'recall', repId, lesson: l, intro: { title: replay ? l.name : 'Agora de memória', text: replay ? 'Joga a linha de memória.' : 'Joga a mesma linha sem ajuda.' } };
+  const guided: Stage = { kind: 'guided', repId, lesson: l, intro: { title: l.name, text: `${l.tail}\n\n${t('train.guidedText', { n: l.newKeys.length })}` } };
+  const recall: Stage = { kind: 'recall', repId, lesson: l, intro: { title: replay ? l.name : t('train.recallTitle'), text: t(replay ? 'train.recallText' : 'train.recallSame') } };
   if (replay) return [recall];
   if (!recap.length) return [guided, recall];
   return [
     guided,
     recall,
-    ...recap.map((r, i): Stage => ({ kind: 'recall', repId, lesson: r, intro: { title: `Recapitular · ${i + 1}/${recap.length}`, text: `${r.name}\n\nJoga de memória uma linha que já aprendeste.` } })),
-    { kind: 'recall', repId, lesson: l, intro: { title: 'Outra vez a linha nova', text: 'Passaram uns minutos: joga-a de novo de memória.' } },
+    ...recap.map((r, i): Stage => ({ kind: 'recall', repId, lesson: r, intro: { title: t('train.recapTitle', { i: i + 1, total: recap.length }), text: `${r.name}\n\n${t('train.recapText')}` } })),
+    { kind: 'recall', repId, lesson: l, intro: { title: t('train.againTitle'), text: t('train.againText') } },
   ];
 }
 
@@ -95,7 +95,7 @@ async function planStages(plan: TrainPlan, settings: Settings): Promise<Stage[]>
       const ls = buildLessons(await loadGraph(rep.color, rep.id), rep.rootFen, rep.variants).filter((l) => l.edges.some((e) => e.fen === fen));
       // uma lição cortada em blocos repete a linha: fica só o bloco mais longo
       const prefixOf = (a: Lesson, b: Lesson) => b.edges.length > a.edges.length && a.edges.every((e, i) => b.edges[i] === e);
-      for (const l of ls) if (!ls.some((m) => prefixOf(l, m))) found.push({ kind: 'recall', repId: rep.id, lesson: l, intro: { title: l.name, text: 'Joga de memória a linha que passa por esta posição.' } });
+      for (const l of ls) if (!ls.some((m) => prefixOf(l, m))) found.push({ kind: 'recall', repId: rep.id, lesson: l, intro: { title: l.name, text: t('train.throughPos') } });
     }
     if (found.length) return found.slice(0, 3).map((s, i, a) => ({ ...s, intro: { ...s.intro!, title: `${plan.label || s.intro!.title} · ${i + 1}/${a.length}` } }));
   }
@@ -105,19 +105,19 @@ async function planStages(plan: TrainPlan, settings: Settings): Promise<Stage[]>
     const rep = await (await db()).get('repertoires', plan.repId);
     if (!rep) return [];
     const lessons = buildLessons(await loadGraph(rep.color, plan.repId), rep.rootFen, rep.variants).filter((l) => plan.lessonIds.includes(l.id));
-    return lessons.map((l, i) => ({ kind: 'recall', repId: plan.repId, lesson: l, intro: { title: `${plan.label} · ${i + 1}/${lessons.length}`, text: 'Joga a linha de memória.' } }));
+    return lessons.map((l, i) => ({ kind: 'recall', repId: plan.repId, lesson: l, intro: { title: `${plan.label} · ${i + 1}/${lessons.length}`, text: t('train.recallText') } }));
   }
   if (plan.kind === 'lesson') {
     const found = await lessonFor(plan.repId, plan.lessonId);
     if (!found) return [];
     const { l, lessons } = found;
-    return [...lessonStages(plan.repId, l, isLearned(l), recapLessons(lessons, l, cards, settings.desiredRetention)), { kind: 'review', colors: COLORS, repId: plan.repId, intro: { title: 'Bom trabalho!', text: 'Agora uma revisão rápida das posições desta abertura que estão a fugir-te.' } }];
+    return [...lessonStages(plan.repId, l, isLearned(l), recapLessons(lessons, l, cards, settings.desiredRetention)), { kind: 'review', colors: COLORS, repId: plan.repId, intro: { title: t('train.wellDone'), text: t('train.wellDoneText') } }];
   }
   // treino do dia: revisões + exercícios das tuas partidas + uma linha nova da abertura em foco
   const o = await loadOverview();
   const out: Stage[] = [
     { kind: 'review', colors: COLORS },
-    { kind: 'mistakes', intro: { title: 'Erros das tuas partidas', text: 'Posições onde erraste nas tuas partidas. Encontra o melhor lance; depois de responderes, vês porquê.' } },
+    { kind: 'mistakes', intro: { title: t('train.mistakesTitle'), text: t('train.mistakesText') } },
   ];
   const f = focusRep(o, settings.focusRepId);
   if (f?.next && settings.newPerDay - o.newToday > 0) out.push(...lessonStages(f.rep.id, f.next, false, recapLessons(f.lessons, f.next, cards, settings.desiredRetention)));
@@ -175,9 +175,9 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
   }
 
   function stageTitle(s: Stage) {
-    if (s.kind === 'review') return 'Revisão';
-    if (s.kind === 'mistakes') return s.pattern ? patternTitle(s.pattern) : 'Erros das tuas partidas';
-    return s.kind === 'guided' ? `Nova linha · ${s.lesson.name}` : `De memória · ${s.lesson.name}`;
+    if (s.kind === 'review') return t('train.review');
+    if (s.kind === 'mistakes') return s.pattern ? patternTitle(s.pattern) : t('train.mistakesTitle');
+    return t(s.kind === 'guided' ? 'train.newLine' : 'train.fromMemory', { name: s.lesson.name });
   }
 
   async function nextStage(skipLesson = false) {
@@ -260,11 +260,11 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
   }
 
   async function loop(id: number) {
-    const t = trainer.current!;
-    const alive = () => run.current.alive && run.current.id === id && trainer.current === t;
+    const tr = trainer.current!;
+    const alive = () => run.current.alive && run.current.id === id && trainer.current === tr;
     const stage = stages.current[si.current];
     while (alive()) {
-      const step = t.step();
+      const step = tr.step();
       if (step.type === 'end') {
         if (stage.kind === 'mistakes') { patch({ interactive: false, next: true }); return; }
         patch({ interactive: false });
@@ -273,26 +273,26 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
         return;
       }
       if (step.type === 'quiz') {
-        const q = t.quiz!;
+        const q = tr.quiz!;
         firstTry.current = true;
-        if (t instanceof MistakeSession) {
-          patch({ interactive: true, arrows: [], line: origin(t.mistake!), msg: { kind: 'info', text: 'Encontra o melhor lance.' } });
+        if (tr instanceof MistakeSession) {
+          patch({ interactive: true, arrows: [], line: origin(tr.mistake!), msg: { kind: 'info', text: t('train.findBest') } });
           return;
         }
-        const blunder = q.opponentBlunder ? `⚠ ${q.opponentBlunder.san} é um erro — pune-o! ` : '';
+        const blunder = q.opponentBlunder ? `${t('train.punish', { san: q.opponentBlunder.san })} ` : '';
         const habit = q.isNew ? habitArrow(q.fen, q.expected) : undefined;
         const arrows: Arrow[] = q.isNew ? q.expected.map((x) => ({ uci: x.uci, brush: 'green' as const })) : [];
         if (habit) arrows.push({ uci: habit.uci, brush: 'red' });
         const text = q.isNew
-          ? habit ? `Nas tuas partidas jogas ${habit.san} aqui. O melhor é ${q.expected[0].san} — joga-o.` : 'Joga o lance da seta.'
-          : stage.kind === 'review' ? 'Qual é o teu lance?' : 'A tua vez.';
+          ? habit ? t('train.habit', { habit: habit.san, best: q.expected[0].san }) : t('train.playArrow')
+          : t(stage.kind === 'review' ? 'train.whatMove' : 'train.yourTurn');
         patch({ interactive: true, arrows, msg: { kind: q.isNew ? 'new' : 'info', text: blunder + text }, ...(q.isNew && { note: why(q.expected) }) });
         return; // espera pelo utilizador
       }
-      const edge = step.type === 'auto' ? step.edge : t.pickOpponent(step.options, step.options.length > 1 ? await opponentGames(t.fen, step.options) : undefined);
+      const edge = step.type === 'auto' ? step.edge : tr.pickOpponent(step.options, step.options.length > 1 ? await opponentGames(tr.fen, step.options) : undefined);
       await sleep(settings.autoplayDelayMs);
       if (!alive()) return;
-      t.play(edge);
+      tr.play(edge);
       patch({ fen: edge.toFen, lastMove: edge.uci, note: edge.comment, line: edge.line, arrows: [] });
     }
   }
@@ -324,16 +324,16 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
   }
 
   async function onUserMove(uci: string) {
-    const t = trainer.current;
-    const q = t?.quiz;
-    if (!t || !q) return;
-    const m = t instanceof MistakeSession ? t.mistake : null;
+    const tr = trainer.current;
+    const q = tr?.quiz;
+    if (!tr || !q) return;
+    const m = tr instanceof MistakeSession ? tr.mistake : null;
     if (!m && !q.expected.some((e) => e.uci === uci) && firstTry.current) {
       patch({ interactive: false });
       const a = await goodAlternative(q.fen, uci, q.expected);
       if (a) { setAlt(a); patch({ phase: 'alt' }); return; }
     }
-    const r = await t.answer(uci);
+    const r = await tr.answer(uci);
     if (r.kind === 'correct') {
       if (firstTry.current) { tally.current.total++; tally.current.ok++; mark(true); }
       square.current++;
@@ -346,7 +346,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
         note: m ? explainMistake(m) : e.comment,
         line: m ? uiRef.current.line : e.line,
         arrows: [],
-        msg: { kind: 'ok', text: habit ? `✓ ${e.san} — nas tuas partidas costumas jogar ${habit.san} aqui.` : `✓ ${e.san}` },
+        msg: { kind: 'ok', text: habit ? t('train.okHabit', { san: e.san, habit: habit.san }) : `✓ ${e.san}` },
       });
       loop(run.current.id);
     } else if (r.kind === 'wrong') {
@@ -356,7 +356,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
         interactive: true,
         nonce: uiRef.current.nonce + 1,
         arrows: [...r.expected.map((x) => ({ uci: x.uci, brush: 'green' as const })), ...(uci === '0000' ? [] : [{ uci, brush: 'red' as const }])],
-        msg: { kind: 'bad', text: uci === '0000' ? `É ${r.expected.map((x) => x.san).join(' ou ')} — joga-o.` : 'Não é esse. Joga o lance da seta.' },
+        msg: { kind: 'bad', text: uci === '0000' ? t('train.itIs', { moves: r.expected.map((x) => x.san).join(t('train.or')) }) : t('train.wrong') },
         note: m ? explainMistake(m) : why(r.expected),
       });
     }
@@ -366,20 +366,20 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
     const a = alt!;
     setAlt(null);
     firstTry.current = true; // não conta como erro: o teu lance também era bom
-    patch({ phase: 'play', interactive: true, nonce: uiRef.current.nonce + 1, arrows: [{ uci: a.exp.uci, brush: 'green' }], msg: { kind: 'new', text: `Joga ${a.exp.san}, o lance do teu repertório.` }, note: why([a.exp]) });
+    patch({ phase: 'play', interactive: true, nonce: uiRef.current.nonce + 1, arrows: [{ uci: a.exp.uci, brush: 'green' }], msg: { kind: 'new', text: t('train.playRep', { san: a.exp.san }) }, note: why([a.exp]) });
   }
 
   async function adopt() {
     const a = alt!;
     const grows = !!settings.lichessToken && navigator.onLine;
-    if (!confirm(`Adotar ${a.playedSan}? Apaga as linhas do repertório que vinham depois de ${a.exp.san}.${grows ? ` A app monta as novas a partir de ${a.playedSan}.` : ' Depois podes acrescentar lances no Explorador.'}`)) return;
+    if (!confirm(`${t('train.adoptConfirm', { played: a.playedSan, exp: a.exp.san })} ${grows ? t('train.adoptGrows', { played: a.playedSan }) : t('train.adoptManual')}`)) return;
     setAlt(null);
     patch({ phase: 'busy', interactive: false });
     const lookup = settings.lichessToken && navigator.onLine ? lichessLookup(settings) : undefined;
-    await runJob(`A adotar ${a.playedSan}`, async (p) => {
-      p('A atualizar o repertório…');
+    await runJob(t('train.adopting', { san: a.playedSan }), async (p) => {
+      p(t('train.updatingRep'));
       await adoptMove(a.exp.repIds, a.fen, a.exp.uci, a.played, lookup);
-      return `${a.playedSan} adotado no teu repertório ✓`;
+      return t('train.adopted', { san: a.playedSan });
     });
     if (!run.current.alive) return;
     patch({ phase: 'play' });
@@ -399,33 +399,33 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
       <div class="page train-end">
         <div class="fs-corner"><FullscreenButton /></div>
         <div class="end-emoji">✅</div>
-        <h1>Nada para treinar agora</h1>
-        <p class="muted">Estás em dia. Volta mais tarde ou aprende uma linha nova.</p>
-        <button class="cta big" onClick={back}>Voltar</button>
+        <h1>{t('train.nothing')}</h1>
+        <p class="muted">{t('train.upToDate')}</p>
+        <button class="cta big" onClick={back}>{t('app.back')}</button>
       </div>
     );
   }
 
   if (ui.phase === 'done' && end) {
     const acc = tally.current.total ? Math.round((tally.current.ok / tally.current.total) * 100) : 100;
-    const days = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
+    const days = t('train.weekdays').split(' ');
     const today = new Date().getDay();
     return (
       <div class="page train-end">
         <div class="fs-corner"><FullscreenButton /></div>
         <div class="end-emoji">🔥</div>
-        <h1>{end.streak.days} {end.streak.days === 1 ? 'dia seguido' : 'dias seguidos'}</h1>
+        <h1>{t('train.streakDays', { n: end.streak.days })}</h1>
         <div class="week">
           {end.streak.week.map((on, i) => <div key={i} class={on ? 'on' : ''}><span>{days[(today - 6 + i + 7) % 7]}</span><i /></div>)}
         </div>
         <div class="end-stats">
-          <div><b>{tally.current.total}</b><span>posições</span></div>
-          <div><b>{acc}%</b><span>à primeira</span></div>
+          <div><b>{tally.current.total}</b><span>{t('train.positions')}</span></div>
+          <div><b>{acc}%</b><span>{t('train.firstTry')}</span></div>
         </div>
-        <p class="muted small">Treina amanhã para não perderes a sequência.</p>
-        {end.next && <button class="cta big" onClick={() => replace({ name: 'train', plan: { kind: 'lesson', repId: end.next!.repId } })}>Próxima linha: {end.next.name}</button>}
-        {end.play && <button class="ghost big" onClick={() => replace({ name: 'play', ...end.play! })}>Jogar contra o Maia desta posição</button>}
-        <button class={end.next ? 'ghost big' : 'cta big'} onClick={back}>Terminar</button>
+        <p class="muted small">{t('train.keepStreak')}</p>
+        {end.next && <button class="cta big" onClick={() => replace({ name: 'train', plan: { kind: 'lesson', repId: end.next!.repId } })}>{t('train.nextLine', { name: end.next.name })}</button>}
+        {end.play && <button class="ghost big" onClick={() => replace({ name: 'play', ...end.play! })}>{t('train.playMaia')}</button>}
+        <button class={end.next ? 'ghost big' : 'cta big'} onClick={back}>{t('train.finish')}</button>
       </div>
     );
   }
@@ -436,7 +436,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
   return (
     <div class="train">
       <div class="train-top">
-        <button class="icon" onClick={back} aria-label="Sair">✕</button>
+        <button class="icon" onClick={back} aria-label={t('train.exit')}>✕</button>
         <div class="stage-title">{ui.stageTitle}</div>
         <div class="score">{tally.current.ok}/{tally.current.total}</div>
         <FullscreenButton />
@@ -448,7 +448,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
             <div class="overlay-card">
               <h2>{intro.title}</h2>
               <p>{intro.text}</p>
-              <button class="cta big" onClick={startStage}>Continuar</button>
+              <button class="cta big" onClick={startStage}>{t('train.continue')}</button>
             </div>
           </div>
         )}
@@ -458,23 +458,23 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
         {ui.msg && <div class={`msg ${ui.msg.kind}`}>{ui.msg.text}</div>}
         {ui.note && <div class="note">💡 {ui.note}</div>}
         <div class="line">{ui.line}</div>
-        {ui.phase === 'loading' && <p class="muted center">A preparar…</p>}
-        {ui.phase === 'busy' && <p class="muted center">A atualizar o repertório…</p>}
-        {ui.phase === 'play' && ui.interactive && <button class="text-btn" onClick={() => onUserMove('0000')}>Não sei</button>}
-        {ui.next && <button class="cta big" onClick={nextLine}>Seguinte</button>}
-        {ui.next && mistake && !ending(ui.fen, mistake.color) && <button class="ghost big" onClick={() => go({ name: 'play', fen: ui.fen, color: mistake.color, ply: mistake.ply + 1 })}>Continuar contra o Maia</button>}
+        {ui.phase === 'loading' && <p class="muted center">{t('train.preparing')}</p>}
+        {ui.phase === 'busy' && <p class="muted center">{t('train.updatingRep')}</p>}
+        {ui.phase === 'play' && ui.interactive && <button class="text-btn" onClick={() => onUserMove('0000')}>{t('train.dontKnow')}</button>}
+        {ui.next && <button class="cta big" onClick={nextLine}>{t('train.next')}</button>}
+        {ui.next && mistake && !ending(ui.fen, mistake.color) && <button class="ghost big" onClick={() => go({ name: 'play', fen: ui.fen, color: mistake.color, ply: mistake.ply + 1 })}>{t('train.continueMaia')}</button>}
       </div>
       {alt && (
         <div class="sheet-bg">
           <div class="sheet">
-            <h2>{alt.playedSan} também é bom!</h2>
-            <p class="muted">Queres mudar o teu repertório para jogar {alt.playedSan} aqui?</p>
+            <h2>{t('train.altGood', { san: alt.playedSan })}</h2>
+            <p class="muted">{t('train.altAsk', { san: alt.playedSan })}</p>
             <div class="evals">
-              <div><span>O teu lance</span><b>{alt.playedSan}</b><em>{pawns(alt.playedCp)}</em></div>
-              <div><span>Repertório</span><b>{alt.exp.san}</b><em>{pawns(alt.expCp)}</em></div>
+              <div><span>{t('train.yourMove')}</span><b>{alt.playedSan}</b><em>{pawns(alt.playedCp)}</em></div>
+              <div><span>{t('train.repertoire')}</span><b>{alt.exp.san}</b><em>{pawns(alt.expCp)}</em></div>
             </div>
-            <button class="cta big" onClick={keepCourse}>Manter {alt.exp.san}</button>
-            <button class="ghost big" onClick={adopt}>Adotar {alt.playedSan}</button>
+            <button class="cta big" onClick={keepCourse}>{t('train.keep', { san: alt.exp.san })}</button>
+            <button class="ghost big" onClick={adopt}>{t('train.adopt', { san: alt.playedSan })}</button>
           </div>
         </div>
       )}

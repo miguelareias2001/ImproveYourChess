@@ -3,6 +3,7 @@ import { useApp } from '../app';
 import { FullscreenButton } from '../components/FullscreenButton';
 import { hasAccount, lichessLookup } from '../lib/autorep';
 import { lockedSync } from '../lib/autosync';
+import { t } from '../lib/i18n';
 import { checkLichessToken, startLichessLogin } from '../lib/oauth';
 
 /** Primeira utilização: Lichess (base de dados) → de onde vem o repertório (partidas do Chess.com/Lichess ou catálogo). */
@@ -22,14 +23,14 @@ export function OnboardingView() {
     } catch {
       await setSettings({ ...settings, lichessToken: '' });
       setStep('lichess');
-      toast('A ligação ao Lichess expirou — entra outra vez.');
+      toast(t('onboarding.expired'));
       return;
     }
     const s = { ...accounts, onboarded: true };
     // o trinco da sincronização fica com a montagem antes de `onboarded` ligar a sincronização automática
-    runJob('A montar o teu repertório', async (p) => {
+    runJob(t('games.building'), async (p) => {
       const r = await lockedSync(s, lichessLookup(s), p);
-      return r ? `${r.fetched} partidas lidas: ${r.repertoires} aberturas no teu repertório ✓` : 'As partidas já estão a ser atualizadas — tenta daqui a pouco.';
+      return r ? t('games.built', { games: r.fetched, reps: r.repertoires }) : t('games.busy');
     });
     await setSettings(s);
   }
@@ -45,43 +46,43 @@ export function OnboardingView() {
       {step === 'welcome' && (
         <div class="ob-step">
           <div class="ob-logo">♞</div>
-          <h1>Aprende as tuas aberturas</h1>
+          <h1>{t('onboarding.title')}</h1>
           <ul class="ob-points">
-            <li><b>Repertório feito para ti</b><span>A partir das tuas partidas no Chess.com ou no Lichess, ou escolhe aberturas populares.</span></li>
-            <li><b>Linhas curtas</b><span>Primeiro segues as setas, depois jogas de memória.</span></li>
-            <li><b>Revisão inteligente</b><span>Só voltas às posições que estás a esquecer.</span></li>
+            <li><b>{t('onboarding.p1')}</b><span>{t('onboarding.p1Text')}</span></li>
+            <li><b>{t('onboarding.p2')}</b><span>{t('onboarding.p2Text')}</span></li>
+            <li><b>{t('onboarding.p3')}</b><span>{t('onboarding.p3Text')}</span></li>
           </ul>
-          <button class="cta big" onClick={() => setStep('lichess')}>Começar</button>
+          <button class="cta big" onClick={() => setStep('lichess')}>{t('onboarding.start')}</button>
         </div>
       )}
 
       {step === 'lichess' && (
         <div class="ob-step">
           <div class="ob-logo">♘</div>
-          <h1>Liga o Lichess</h1>
-          <p class="muted">A app usa a base de dados do Lichess (milhões de partidas) para escolher os melhores lances e as respostas mais comuns dos adversários. É grátis; só pedimos acesso público — nada é publicado na tua conta.</p>
-          <button class="cta big" onClick={startLichessLogin}>Entrar com Lichess</button>
+          <h1>{t('onboarding.lichessTitle')}</h1>
+          <p class="muted">{t('onboarding.lichessText')}</p>
+          <button class="cta big" onClick={startLichessLogin}>{t('onboarding.signIn')}</button>
           {!manual ? (
-            <button class="text-btn" onClick={() => setManual(true)}>Prefiro colar um token pessoal</button>
+            <button class="text-btn" onClick={() => setManual(true)}>{t('onboarding.pasteToken')}</button>
           ) : (
             <div class="row">
               <input type="password" placeholder="lip_…" value={token} onInput={(e) => setToken((e.target as HTMLInputElement).value.trim())} />
               <button disabled={!token} onClick={async () => { await setSettings({ ...settings, lichessToken: token }); setStep('source'); }}>OK</button>
             </div>
           )}
-          <p class="muted small">Não tens conta? Cria uma grátis em lichess.org — demora 1 minuto.</p>
+          <p class="muted small">{t('onboarding.noAccount')}</p>
         </div>
       )}
 
       {step === 'source' && (
         <div class="ob-step">
           <div class="ob-logo">♟</div>
-          <h1>Onde jogas?</h1>
-          <p class="muted">Lemos as tuas partidas públicas e montamos um repertório para cada abertura que jogas. Preenche uma conta ou as duas.</p>
-          <input placeholder="Utilizador do Chess.com" value={cc} onInput={(e) => setCc((e.target as HTMLInputElement).value)} />
-          <input placeholder="Utilizador do Lichess" value={li} onInput={(e) => setLi((e.target as HTMLInputElement).value)} />
-          <button class="cta big" disabled={!hasAccount(accounts)} onClick={fromGames}>Montar o meu repertório</button>
-          <button class="ghost big" onClick={fromCatalog}>Não jogo online — escolher aberturas</button>
+          <h1>{t('onboarding.sourceTitle')}</h1>
+          <p class="muted">{t('onboarding.sourceText')}</p>
+          <input placeholder={t('games.ccUser')} value={cc} onInput={(e) => setCc((e.target as HTMLInputElement).value)} />
+          <input placeholder={t('games.liUser')} value={li} onInput={(e) => setLi((e.target as HTMLInputElement).value)} />
+          <button class="cta big" disabled={!hasAccount(accounts)} onClick={fromGames}>{t('onboarding.build')}</button>
+          <button class="ghost big" onClick={fromCatalog}>{t('onboarding.catalog')}</button>
         </div>
       )}
     </div>

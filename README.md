@@ -31,6 +31,20 @@ versão a cache muda de nome e a antiga apaga-se ao arrancar. Perfil → Avança
 não carregar ou o Stockfish ficar 60 s sem responder, o pedido falha e o próximo arranca o motor de novo.
 Uma versão nova da app só entra (recarrega) fora do treino e de montagens em curso.
 
+## Línguas
+
+A app está em português e inglês. Por omissão segue a língua do navegador (português se começar por `pt`, senão
+inglês); Perfil → **Língua / Language** fixa uma delas (fica no backup). Trocar redesenha a app sem recarregar; datas e
+números seguem a língua ativa (`pt-PT` / `en-GB`). Os nomes de aberturas do Lichess/Chess.com e a notação dos lances não
+se traduzem. O manifest da PWA não pode mudar de língua e está em inglês.
+
+Para acrescentar um texto:
+
+1. Em `src/lib/i18n.ts`, junta a chave ao dicionário `pt` e ao `en` (sem ela no `en`, o `tsc` falha).
+   `{nome}` é um parâmetro; `"1 partida nova|{n} partidas novas"` escolhe a forma pelo parâmetro `n`.
+2. No código, `t('ecra.chave', { n })`; números e datas com `num()` / `date()` do mesmo módulo.
+3. Textos em constantes de módulo não mudam com a língua: chama `t` quando o texto é mostrado.
+
 ## Arquitetura
 
 | Pasta | Conteúdo |
@@ -58,6 +72,7 @@ Uma versão nova da app só entra (recarrega) fora do treino e de montagens em c
 | `src/lib/mistakeExplain.ts` | Frase depois de responderes a um exercício: o que o teu lance deixava e o que o melhor lance fazia (factos do motor) |
 | `src/lib/engine.ts` / `uci.ts` | Stockfish 19 lite (WASM, 1 fio) num Web Worker; pedidos em série; leitura UCI |
 | `src/lib/maia.ts` / `maiaClient.ts` / `src/workers/maia.worker.ts` | Maia-3 5M (ONNX, onnxruntime-web) num worker: lance provável de um humano de certo rating |
+| `src/lib/i18n.ts` | Textos em português e inglês, `t()`, língua ativa e formatação de datas/números |
 | `src/lib/oauth.ts` | "Entrar com Lichess" (OAuth PKCE, sem permissões) para o Opening Explorer |
 | `src/views/*` | Configuração inicial, Aberturas (início), Abertura, Treino, Catálogo, Partidas, Estatísticas, Perfil; Avançado: Explorador, PGN, Parâmetros |
 

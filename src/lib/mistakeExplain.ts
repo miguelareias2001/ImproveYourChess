@@ -1,20 +1,20 @@
 import { materialSwing } from './diagnose';
 import { explain } from './explain';
 import { applyMove, uciToSan } from './fen';
+import { t } from './i18n';
 import type { Mistake, MistakeCategory } from './types';
 
-/** Nome de cada tipo de erro, em português simples. */
+/** Nome de cada tipo de erro, em linguagem simples (getters: o texto sai na língua ativa quando é lido). */
 export const CATEGORY: Record<MistakeCategory, string> = {
-  tactic: 'Tática falhada',
-  hanging: 'Peça pendurada',
-  opening: 'Abertura',
-  endgame: 'Final',
-  time: 'Pouco tempo',
-  middlegame: 'Meio-jogo',
+  get tactic() { return t('mistakeExplain.cat.tactic'); },
+  get hanging() { return t('mistakeExplain.cat.hanging'); },
+  get opening() { return t('mistakeExplain.cat.opening'); },
+  get endgame() { return t('mistakeExplain.cat.endgame'); },
+  get time() { return t('mistakeExplain.cat.time'); },
+  get middlegame() { return t('mistakeExplain.cat.middlegame'); },
 };
 
-const AMOUNT: Record<number, string> = { 1: 'um peão', 2: 'dois peões', 3: 'uma peça', 5: 'uma torre', 9: 'a dama' };
-const amount = (n: number) => AMOUNT[n] ?? `${n} pontos de material`;
+const amount = (n: number) => (n === 1 || n === 2 || n === 3 || n === 5 || n === 9 ? t(`mistakeExplain.amount.${n}` as const) : t('mistakeExplain.amount.other', { pts: n }));
 
 /** A linha acaba em mate? */
 function mates(fen: string, line: string[]): boolean {
@@ -38,15 +38,15 @@ export function explainMistake(m: Mistake): string {
   const answer = applyMove(m.fen, m.played);
   const replySan = answer && m.reply[0] ? uciToSan(answer.toFen, m.reply[0]) : null;
   const lost = -materialSwing(m.fen, [m.played, ...m.reply], m.color);
-  if (mates(m.fen, [m.played, ...m.reply])) parts.push(`Na partida jogaste ${played} e o adversário tinha mate${replySan ? `, a começar por ${replySan}` : ''}.`);
-  else if (lost >= 1 && replySan) parts.push(`Na partida jogaste ${played}: depois de ${replySan} perdias ${amount(lost)}.`);
-  else parts.push(`Na partida jogaste ${played} e as tuas hipóteses de ganhar caíram ${Math.round(m.loss * 50)} pontos em 100.`);
+  if (mates(m.fen, [m.played, ...m.reply])) parts.push(replySan ? t('mistakeExplain.matedFrom', { played, reply: replySan }) : t('mistakeExplain.mated', { played }));
+  else if (lost >= 1 && replySan) parts.push(t('mistakeExplain.lost', { played, reply: replySan, amount: amount(lost) }));
+  else parts.push(t('mistakeExplain.dropped', { played, pts: Math.round(m.loss * 50) }));
   const won = materialSwing(m.fen, m.pv, m.color);
   const idea = explain(m.fen, m.best[0]);
-  if (mates(m.fen, m.pv)) parts.push(`${best} dava mate.`);
-  else if (won >= 1) parts.push(`${best} ganhava ${amount(won)}.`);
-  else parts.push(idea ? `${best}: ${idea}` : `${best} era o melhor lance.`);
-  if (m.category === 'time') parts.push('Tinhas pouco tempo no relógio.');
-  if (m.hard) parts.push('Difícil para o teu nível: poucos jogadores do teu rating encontram este lance.');
+  if (mates(m.fen, m.pv)) parts.push(t('mistakeExplain.bestMates', { best }));
+  else if (won >= 1) parts.push(t('mistakeExplain.bestWins', { best, amount: amount(won) }));
+  else parts.push(idea ? `${best}: ${idea}` : t('mistakeExplain.bestMove', { best }));
+  if (m.category === 'time') parts.push(t('mistakeExplain.time'));
+  if (m.hard) parts.push(t('mistakeExplain.hard'));
   return parts.join(' ');
 }

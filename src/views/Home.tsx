@@ -4,6 +4,7 @@ import { MiniBoard } from '../components/MiniBoard';
 import { lichessLookup } from '../lib/autorep';
 import { canDeepen, deepenRepertoire } from '../lib/deepen';
 import type { Color } from '../lib/fen';
+import { t } from '../lib/i18n';
 import { focusRep, loadOverview, type Overview, type RepOverview } from '../lib/overview';
 import { patternDetail, patternTitle, patternTrend, topPatterns, trendDir, trendText, type Pattern, type Trend } from '../lib/patterns';
 import { allMistakes, analysedGames, mistakesToday } from '../lib/store';
@@ -22,15 +23,15 @@ export function useDeepen(o: Overview | null) {
       canDeepen(x.rep) && x.lessons.length > 0 && x.statuses.filter((s) => s !== 'done').length <= 1 && !tried.has(`${x.rep.id}@${x.rep.level ?? 0}`));
     if (!r) return;
     tried.add(`${r.rep.id}@${r.rep.level ?? 0}`);
-    runJob(`Teoria nova: ${r.rep.name}`, async (p) => {
-      const n = await deepenRepertoire(r.rep, lichessLookup(settings), (k) => p(`${k} posições analisadas no Lichess…`));
-      return n ? `${r.rep.name}: ${n} ${n === 1 ? 'lance novo' : 'lances novos'} para aprender` : `${r.rep.name}: já cobres a teoria principal`;
+    runJob(t('home.deepenJob', { name: r.rep.name }), async (p) => {
+      const n = await deepenRepertoire(r.rep, lichessLookup(settings), (k) => p(t('home.deepenProgress', { n: k })));
+      return t(n ? 'home.deepenDone' : 'home.deepenNone', { name: r.rep.name, n });
     });
   }, [o]);
 }
 
 export function Streak({ days, today }: { days: number; today: boolean }) {
-  return <span class={today ? 'streak on' : 'streak'} title="Dias seguidos a treinar">🔥 {days}</span>;
+  return <span class={today ? 'streak on' : 'streak'} title={t('home.streakTitle')}>🔥 {days}</span>;
 }
 
 function OpeningCard({ o }: { o: RepOverview }) {
@@ -41,7 +42,7 @@ function OpeningCard({ o }: { o: RepOverview }) {
       <MiniBoard fen={o.previewFen} orientation={o.rep.color} />
       <div class="op-name">{o.rep.name}</div>
       <div class="bar"><div style={{ width: `${p}%` }} /></div>
-      <div class="op-meta">{o.due ? <span class="due">{o.due} para rever</span> : <span>{p}% dominado</span>}</div>
+      <div class="op-meta">{o.due ? <span class="due">{t('home.toReview', { n: o.due })}</span> : <span>{t('home.mastered', { p })}</span>}</div>
     </button>
   );
 }
@@ -52,11 +53,11 @@ function Shelf({ title, color, reps }: { title: string; color: Color; reps: RepO
   return (
     <section>
       <h2 class="section-title">{title}</h2>
-      {!mine.length ? <button class="add-row" onClick={() => go({ name: 'add', color })}>+ Adicionar abertura de {title.toLowerCase()}</button> : <div class="shelf">
+      {!mine.length ? <button class="add-row" onClick={() => go({ name: 'add', color })}>{t(`home.addFirst.${color}`)}</button> : <div class="shelf">
         {mine.map((o) => <OpeningCard key={o.rep.id} o={o} />)}
         <button class="op-card add" onClick={() => go({ name: 'add', color })}>
           <span class="plus">+</span>
-          <span>Adicionar abertura</span>
+          <span>{t('home.addOpening')}</span>
         </button>
       </div>}
     </section>
@@ -98,50 +99,50 @@ export function HomeView() {
 
       {!o.reps.length && !job && (
         <div class="card hero">
-          <h2>Ainda não tens aberturas</h2>
-          <p class="muted">Monta o teu repertório a partir das tuas partidas, ou escolhe aberturas populares.</p>
-          <button class="primary big" onClick={() => go({ name: 'games' })}>Importar as minhas partidas</button>
-          <button class="ghost big" onClick={() => go({ name: 'add' })}>Escolher aberturas</button>
+          <h2>{t('home.noOpenings')}</h2>
+          <p class="muted">{t('home.noOpeningsHint')}</p>
+          <button class="primary big" onClick={() => go({ name: 'games' })}>{t('home.importGames')}</button>
+          <button class="ghost big" onClick={() => go({ name: 'add' })}>{t('home.pickOpenings')}</button>
         </div>
       )}
 
       {(o.reps.length > 0 || patterns.length > 0) && (
         <div class="card workout">
-          <div class="workout-title">Treino de hoje</div>
+          <div class="workout-title">{t('home.today')}</div>
           <ul class="tasks">
-            {o.reps.length > 0 && <li class={o.dueTotal ? '' : 'done'}><span class="check" />{o.dueTotal ? `Rever ${o.dueTotal} ${o.dueTotal === 1 ? 'posição' : 'posições'}` : 'Revisões em dia'}</li>}
+            {o.reps.length > 0 && <li class={o.dueTotal ? '' : 'done'}><span class="check" />{o.dueTotal ? t('home.review', { n: o.dueTotal }) : t('home.reviewsDone')}</li>}
             {patterns.length > 0 && (
-              <li class={drills ? '' : 'done'}><span class="check" />{drills ? `${drills === 1 ? '1 erro' : `${drills} erros`} das tuas partidas` : 'Erros das partidas em dia'}</li>
+              <li class={drills ? '' : 'done'}><span class="check" />{drills ? t('home.drills', { n: drills }) : t('home.drillsDone')}</li>
             )}
             {focus?.next && (
               <li class={lessonToday ? '' : 'done'}>
                 <span class="check" />
-                <span>Nova linha: <b>{focus.next.name}</b> <span class="muted">· {focus.rep.name}</span></span>
+                <span>{t('home.newLine')} <b>{focus.next.name}</b> <span class="muted">· {focus.rep.name}</span></span>
               </li>
             )}
           </ul>
           {nothing ? (
             <>
-              <p class="workout-done">Tudo feito por hoje 🎉</p>
-              {focus?.next && <button class="ghost big" onClick={() => go({ name: 'train', plan: { kind: 'lesson', repId: focus.rep.id } })}>Aprender mais uma linha</button>}
+              <p class="workout-done">{t('home.allDone')}</p>
+              {focus?.next && <button class="ghost big" onClick={() => go({ name: 'train', plan: { kind: 'lesson', repId: focus.rep.id } })}>{t('home.learnOneMore')}</button>}
             </>
           ) : (
-            <button class="cta big" onClick={() => go({ name: 'train', plan: { kind: 'daily' } })}>Começar</button>
+            <button class="cta big" onClick={() => go({ name: 'train', plan: { kind: 'daily' } })}>{t('home.start')}</button>
           )}
         </div>
       )}
 
       {patterns.length > 0 && (
         <section>
-          <h2 class="section-title">O que mais te custa pontos</h2>
+          <h2 class="section-title">{t('home.costly')}</h2>
           {patterns.map((p) => (
             <div class="card habit" key={patternTitle(p)}>
               <div>
                 <b>{patternTitle(p)}</b>
                 <div class="muted small">{patternDetail(p)}</div>
-                {p.trend && <div class={`small ${['bad', 'muted', 'good'][trendDir(p.trend) + 1]}`}>{['A piorar', 'Igual', 'A melhorar'][trendDir(p.trend) + 1]}: {trendText(p.trend)}</div>}
+                {p.trend && <div class={`small ${['bad', 'muted', 'good'][trendDir(p.trend) + 1]}`}>{t(`home.trend.${(['worse', 'same', 'better'] as const)[trendDir(p.trend) + 1]}`, { trend: trendText(p.trend) })}</div>}
               </div>
-              <button class="small-btn" onClick={() => go({ name: 'train', plan: { kind: 'mistakes', pattern: { category: p.category, opening: p.opening } } })}>Treinar</button>
+              <button class="small-btn" onClick={() => go({ name: 'train', plan: { kind: 'mistakes', pattern: { category: p.category, opening: p.opening } } })}>{t('home.train')}</button>
             </div>
           ))}
         </section>
@@ -149,8 +150,8 @@ export function HomeView() {
 
       {o.reps.length > 0 && (
         <>
-          <Shelf title="Brancas" color="white" reps={o.reps} />
-          <Shelf title="Pretas" color="black" reps={o.reps} />
+          <Shelf title={t('home.white')} color="white" reps={o.reps} />
+          <Shelf title={t('home.black')} color="black" reps={o.reps} />
         </>
       )}
     </div>

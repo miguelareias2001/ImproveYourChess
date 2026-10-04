@@ -4,6 +4,7 @@ import { winRateByOpening } from '../lib/chesscom';
 import { db } from '../lib/db';
 import { DIAGNOSIS_V } from '../lib/diagnose';
 import { applyMove, turnOf, type Color } from '../lib/fen';
+import { date, num, t, type Key } from '../lib/i18n';
 import { buildLessons, lessonLearned, type Lesson } from '../lib/lessons';
 import { RepGraph, type Edge } from '../lib/repertoire';
 import { CATEGORY } from '../lib/mistakeExplain';
@@ -18,10 +19,10 @@ import { allCards, getRepMoves, listRepertoires, newIntroducedToday } from '../l
 import type { Mistake, MistakeCategory, Repertoire, SrsCard } from '../lib/types';
 
 const pct = (x: number) => Math.round(x * 100);
-const COLOR_NAME: Record<Color, string> = { white: 'brancas', black: 'pretas' };
-const TIME_CLASS: Record<string, string> = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rápidas', classical: 'Clássicas', daily: 'Diárias' };
-const seriesLabel = (x: RatingSeries) => `${TIME_CLASS[x.timeClass] ?? x.timeClass}${x.site ? ' (Lichess)' : ''}`;
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const side = (c: Color) => t(`stats.side.${c}`);
+const TIME_CLASSES = ['bullet', 'blitz', 'rapid', 'classical', 'daily'];
+const timeClass = (tc: string) => (TIME_CLASSES.includes(tc) ? t(`stats.tc.${tc}` as Key) : tc);
+const seriesLabel = (x: RatingSeries) => `${timeClass(x.timeClass)}${x.site ? ' (Lichess)' : ''}`;
 
 interface RepLessons { rep: Repertoire; lessons: Lesson[] }
 
@@ -106,18 +107,18 @@ export function StatsView() {
 
   return (
     <div class="page">
-      <h1 class="page-title">Estatísticas</h1>
-      {!data && <div class="card job"><div class="spinner" /><span class="muted">A calcular…</span></div>}
+      <h1 class="page-title">{t('app.tab.stats')}</h1>
+      {!data && <div class="card job"><div class="spinner" /><span class="muted">{t('stats.computing')}</span></div>}
       {data && (
         <>
-          <h2 class="section-title">Treino</h2>
+          <h2 class="section-title">{t('stats.training')}</h2>
           <Activity d={data} />
           <Minutes weeks={data.training} timeClass={data.ratings[0] && seriesLabel(data.ratings[0])} />
           <Accuracy weeks={data.weeks} />
           <RepProgress p={data.progress} />
           <Lines lines={data.lines} />
 
-          <h2 class="section-title">Partidas</h2>
+          <h2 class="section-title">{t('stats.games')}</h2>
           {!data.games ? <NoGames /> : (
             <>
               <Results d={data} />
@@ -136,7 +137,7 @@ export function StatsView() {
 }
 
 /** Uma linha de interpretação e, quando aponta para um problema, o botão para o treinar. */
-function Insight({ text, sub, plan, action, label = 'Treinar' }: { text: string; sub?: string; plan?: TrainPlan; action?: () => void; label?: string }) {
+function Insight({ text, sub, plan, action, label = t('stats.train') }: { text: string; sub?: string; plan?: TrainPlan; action?: () => void; label?: string }) {
   const { go } = useApp();
   const onClick = plan ? () => go({ name: 'train', plan }) : action;
   return (
@@ -166,31 +167,31 @@ function Activity({ d }: { d: Data }) {
   const total = d.days.reduce((a, x) => a + x.n, 0);
   return (
     <div class="card">
-      <div class="stat-head"><h2>Atividade</h2><span class="muted small">últimos 90 dias</span></div>
-      {!total ? <Empty text="Ainda não treinaste. Cada dia com treino acende um quadrado." label="Começar" onClick={() => go({ name: 'train', plan: { kind: 'daily' } })} /> : (
+      <div class="stat-head"><h2>{t('stats.activity')}</h2><span class="muted small">{t('stats.last90')}</span></div>
+      {!total ? <Empty text={t('stats.activityEmpty')} label={t('stats.start')} onClick={() => go({ name: 'train', plan: { kind: 'daily' } })} /> : (
         <>
-          <div class="heat" role="img" aria-label={`${total} respostas em 90 dias`}>
+          <div class="heat" role="img" aria-label={t('stats.answersIn90', { n: total })}>
             {Array.from({ length: pad }, (_, i) => <i key={`p${i}`} class="pad" />)}
-            {d.days.map((x) => <i key={x.day} class={x.n ? `l${Math.ceil((4 * x.n) / max)}` : ''} title={`${new Date(x.day).toLocaleDateString('pt-PT')}: ${x.n}`} />)}
+            {d.days.map((x) => <i key={x.day} class={x.n ? `l${Math.ceil((4 * x.n) / max)}` : ''} title={`${date(x.day)}: ${x.n}`} />)}
           </div>
           <div class="stat-nums">
-            <div><b>🔥 {d.current}</b><span>{d.current === 1 ? 'dia seguido' : 'dias seguidos'}</span></div>
-            <div><b>{d.best}</b><span>recorde</span></div>
-            <div><b>{last30}/30</b><span>dias com treino</span></div>
+            <div><b>🔥 {d.current}</b><span>{t('stats.daysInRow', { n: d.current })}</span></div>
+            <div><b>{d.best}</b><span>{t('stats.record')}</span></div>
+            <div><b>{last30}/30</b><span>{t('stats.daysTrained')}</span></div>
           </div>
           {!d.trainedToday && d.current > 0
-            ? <Insight text={`Ainda não treinaste hoje: treina para manteres a sequência de ${plural(d.current, 'dia', 'dias')}.`} plan={{ kind: 'daily' }} />
-            : <Insight text={d.current && d.current >= d.best ? 'Estás no teu recorde de dias seguidos.' : `Treinaste em ${last30} dos últimos 30 dias.`} />}
+            ? <Insight text={t('stats.keepStreak', { n: d.current })} plan={{ kind: 'daily' }} />
+            : <Insight text={d.current && d.current >= d.best ? t('stats.atRecord') : t('stats.trainedOf30', { n: last30 })} />}
         </>
       )}
     </div>
   );
 }
 
-const KINDS: { kind: TrainingKind; label: string; cls: string }[] = [
-  { kind: 'opening', label: 'Aberturas', cls: 'blue' },
-  { kind: 'mistake', label: 'Erros das partidas', cls: 'bad' },
-  { kind: 'play', label: 'Contra o Maia', cls: 'good' },
+const KINDS: { kind: TrainingKind; cls: string }[] = [
+  { kind: 'opening', cls: 'blue' },
+  { kind: 'mistake', cls: 'bad' },
+  { kind: 'play', cls: 'good' },
 ];
 
 /** Minutos de treino por semana e tipo, com a linha do rating por cima (no mesmo eixo das semanas). */
@@ -205,13 +206,13 @@ function Minutes({ weeks, timeClass: tc }: { weeks: TrainingWeek[]; timeClass?: 
   const y = (r: number) => (hi > lo ? 94 - ((r - lo) / (hi - lo)) * 88 : 50);
   return (
     <div class="card">
-      <div class="stat-head"><h2>Treino e rating</h2><span class="muted small">minutos por semana</span></div>
-      {!minutes ? <Empty text="Aparece quando treinares: cada semana mostra os minutos de aberturas, erros e jogo." /> : (
+      <div class="stat-head"><h2>{t('stats.minutesTitle')}</h2><span class="muted small">{t('stats.minutesPerWeek')}</span></div>
+      {!minutes ? <Empty text={t('stats.minutesEmpty')} /> : (
         <>
           <div class="tchart">
             <div class="wbars">
               {weeks.map((w) => (
-                <div key={w.start} title={`Semana de ${new Date(w.start).toLocaleDateString('pt-PT')}: ${Math.round(total(w))} min${w.rating ? ` · rating ${w.rating}` : ''}`}>
+                <div key={w.start} title={`${t('stats.weekOf', { date: date(w.start) })}: ${Math.round(total(w))} min${w.rating ? ` · rating ${w.rating}` : ''}`}>
                   {KINDS.map(({ kind, cls }) => w[kind] > 0 && <i key={kind} class={cls} style={{ height: `${(w[kind] / max) * 100}%` }} />)}
                 </div>
               ))}
@@ -222,12 +223,12 @@ function Minutes({ weeks, timeClass: tc }: { weeks: TrainingWeek[]; timeClass?: 
               </svg>
             )}
           </div>
-          <div class="axis small muted"><span>há 12 semanas</span><span>esta semana</span></div>
+          <div class="axis small muted"><span>{t('stats.weeksAgo')}</span><span>{t('stats.thisWeek')}</span></div>
           <div class="legend small">
-            {KINDS.map(({ kind, label, cls }) => <span key={kind}><i class={cls} />{label}</span>)}
-            {rated.length > 1 && <span><i class="rline" />Rating {tc}</span>}
+            {KINDS.map(({ kind, cls }) => <span key={kind}><i class={cls} />{t(`stats.kind.${kind}`)}</span>)}
+            {rated.length > 1 && <span><i class="rline" />{t('stats.ratingOf', { tc: tc ?? '' })}</span>}
           </div>
-          <Insight text={`Treinaste ${minutes} min nas últimas 12 semanas${rated.length > 1 ? `; o teu rating ${tc} foi de ${rs[0]} para ${rs[rs.length - 1]}` : ''}.`} />
+          <Insight text={rated.length > 1 ? t('stats.minutesRating', { n: minutes, tc: tc ?? '', a: rs[0], b: rs[rs.length - 1] }) : t('stats.minutesTotal', { n: minutes })} />
         </>
       )}
     </div>
@@ -241,26 +242,26 @@ function Accuracy({ weeks }: { weeks: WeekAccuracy[] }) {
   const diff = recent !== null && before !== null ? pct(recent) - pct(before) : null;
   return (
     <div class="card">
-      <div class="stat-head"><h2>Precisão</h2><span class="muted small">respostas certas por semana</span></div>
-      {!weeks.some((w) => w.answers) ? <Empty text="Aparece quando fizeres revisões (os lances novos não contam)." /> : (
+      <div class="stat-head"><h2>{t('stats.accuracy')}</h2><span class="muted small">{t('stats.accuracyHint')}</span></div>
+      {!weeks.some((w) => w.answers) ? <Empty text={t('stats.accuracyEmpty')} /> : (
         <>
           <div class="wbars">
             {weeks.map((w) => {
               const p = w.answers ? pct(w.correct / w.answers) : 0;
               return (
-                <div key={w.start} title={`Semana de ${new Date(w.start).toLocaleDateString('pt-PT')}: ${w.correct}/${w.answers}`}>
+                <div key={w.start} title={`${t('stats.weekOf', { date: date(w.start) })}: ${w.correct}/${w.answers}`}>
                   <span>{w.answers ? p : ''}</span>
                   <i class={p < 80 ? 'low' : ''} style={{ height: `${w.answers ? Math.max(4, p) : 0}%` }} />
                 </div>
               );
             })}
           </div>
-          <div class="axis small muted"><span>há 12 semanas</span><span>esta semana</span></div>
-          {recent === null ? <Insight text="Sem revisões nas últimas 4 semanas." plan={{ kind: 'daily' }} /> : (
+          <div class="axis small muted"><span>{t('stats.weeksAgo')}</span><span>{t('stats.thisWeek')}</span></div>
+          {recent === null ? <Insight text={t('stats.noReviews4')} plan={{ kind: 'daily' }} /> : (
             <Insight
-              text={`Acertas ${pct(recent)}% nas últimas 4 semanas${diff === null ? '' : diff === 0 ? ', o mesmo que antes' : ` (${diff > 0 ? '+' : ''}${diff} pontos face às 4 anteriores)`}.${recent < 0.8 ? ' Rever os erros ajuda a fixar.' : ''}`}
+              text={`${t(diff === null ? 'stats.acc' : diff === 0 ? 'stats.accSame' : 'stats.accDiff', { p: pct(recent), diff: `${diff! > 0 ? '+' : ''}${diff}` })}${recent < 0.8 ? ` ${t('stats.accTip')}` : ''}`}
               plan={recent < 0.8 ? { kind: 'review' } : undefined}
-              label="Rever"
+              label={t('stats.review')}
             />
           )}
         </>
@@ -271,23 +272,23 @@ function Accuracy({ weeks }: { weeks: WeekAccuracy[] }) {
 
 function RepProgress({ p }: { p: Progress }) {
   const { go } = useApp();
-  if (!p.total) return <div class="card"><h2>Repertório</h2><Empty text="Ainda não tens aberturas." label="Escolher aberturas" onClick={() => go({ name: 'add' })} /></div>;
+  if (!p.total) return <div class="card"><h2>{t('stats.repertoire')}</h2><Empty text={t('stats.noOpenings')} label={t('stats.pickOpenings')} onClick={() => go({ name: 'add' })} /></div>;
   const w = (n: number) => `${(n / p.total) * 100}%`;
-  const pace = p.pace.toLocaleString('pt-PT', { maximumFractionDigits: 1 });
+  const pace = num(p.pace, { maximumFractionDigits: 1 });
   return (
     <div class="card">
-      <div class="stat-head"><h2>Repertório</h2><span class="muted small">{plural(p.total, 'lance teu', 'lances teus')}</span></div>
+      <div class="stat-head"><h2>{t('stats.repertoire')}</h2><span class="muted small">{t('stats.myMoves', { n: p.total })}</span></div>
       <div class="stack"><i class="good" style={{ width: w(p.learned) }} /><i class="mid" style={{ width: w(p.learning) }} /></div>
       <div class="legend small">
-        <span><i class="good" />{p.learned} aprendidos</span>
-        <span><i class="mid" />{p.learning} a aprender</span>
-        <span><i />{p.fresh} por aprender</span>
+        <span><i class="good" />{t('stats.learned', { n: p.learned })}</span>
+        <span><i class="mid" />{t('stats.learning', { n: p.learning })}</span>
+        <span><i />{t('stats.toLearn', { n: p.fresh })}</span>
       </div>
       {!p.fresh
-        ? <Insight text="Já viste todos os lances do teu repertório. Agora é manter as revisões em dia." />
+        ? <Insight text={t('stats.allSeen')} />
         : p.daysLeft === null
-          ? <Insight text={`Nas últimas 2 semanas não aprendeste lances novos — faltam ${p.fresh}.`} plan={{ kind: 'daily' }} label="Aprender" />
-          : <Insight text={`Ao ritmo das últimas 2 semanas (${pace} lances novos por dia), vês o resto do repertório em ~${plural(p.daysLeft, 'dia', 'dias')}.`} />}
+          ? <Insight text={t('stats.noPace', { n: p.fresh })} plan={{ kind: 'daily' }} label={t('stats.learn')} />
+          : <Insight text={t('stats.pace', { pace, n: p.daysLeft })} />}
     </div>
   );
 }
@@ -299,13 +300,13 @@ function Lines({ lines }: { lines: LineStat[] }) {
   const plan = (l: LineStat): TrainPlan => ({ kind: 'practice', repId: l.repId, lessonIds: [l.lesson.id], label: l.lesson.name });
   return (
     <div class="card">
-      <div class="stat-head"><h2>Linhas</h2><span class="muted small">taxa de erro nas revisões</span></div>
-      {!lines.length ? <Empty text="Aparece quando tiveres pelo menos 5 revisões numa linha." /> : (
+      <div class="stat-head"><h2>{t('stats.lines')}</h2><span class="muted small">{t('stats.linesHint')}</span></div>
+      {!lines.length ? <Empty text={t('stats.linesEmpty')} /> : (
         <>
-          {weak.length > 0 && <Insight text={`Erras ${pct(weak[0].rate)}% em ${name(weak[0])}.`} plan={plan(weak[0])} />}
-          {weak.length > 0 && <h3 class="mini-title">Mais fracas</h3>}
+          {weak.length > 0 && <Insight text={t('stats.lineMiss', { p: pct(weak[0].rate), name: name(weak[0]) })} plan={plan(weak[0])} />}
+          {weak.length > 0 && <h3 class="mini-title">{t('stats.weakest')}</h3>}
           {weak.map((l) => <LineRow key={l.lesson.id + l.repId} l={l} plan={plan(l)} bad />)}
-          {strong.length > 0 && <h3 class="mini-title">Mais fortes</h3>}
+          {strong.length > 0 && <h3 class="mini-title">{t('stats.strongest')}</h3>}
           {strong.map((l) => <LineRow key={l.lesson.id + l.repId} l={l} />)}
         </>
       )}
@@ -322,7 +323,7 @@ function LineRow({ l, plan, bad }: { l: LineStat; plan?: TrainPlan; bad?: boolea
         <div class="san-line small muted">{l.lesson.tail}</div>
       </div>
       <span class={bad ? 'bad' : 'good'}><b>{pct(l.rate)}%</b></span>
-      {plan && <button class="text-btn" onClick={() => go({ name: 'train', plan })}>treinar</button>}
+      {plan && <button class="text-btn" onClick={() => go({ name: 'train', plan })}>{t('stats.trainLower')}</button>}
     </div>
   );
 }
@@ -331,12 +332,12 @@ function LineRow({ l, plan, bad }: { l: LineStat; plan?: TrainPlan; bad?: boolea
 
 function NoGames() {
   const { tab } = useApp();
-  return <div class="card"><Empty text="Importa as tuas partidas do Chess.com ou do Lichess para veres resultados por abertura, onde sais da teoria e a evolução do rating." label="Importar partidas" onClick={() => tab({ name: 'games' })} /></div>;
+  return <div class="card"><Empty text={t('stats.noGames')} label={t('stats.importGames')} onClick={() => tab({ name: 'games' })} /></div>;
 }
 
-function Wdl({ t }: { t: Tally }) {
-  const w = (n: number) => `${(n / t.n) * 100}%`;
-  return <div class="stack wdl" title={`${t.w} vitórias · ${t.d} empates · ${t.l} derrotas`}><i class="good" style={{ width: w(t.w) }} /><i class="draw" style={{ width: w(t.d) }} /><i class="bad" style={{ width: w(t.l) }} /></div>;
+function Wdl({ t: x }: { t: Tally }) {
+  const w = (n: number) => `${(n / x.n) * 100}%`;
+  return <div class="stack wdl" title={t('stats.wdl', { w: x.w, d: x.d, l: x.l })}><i class="good" style={{ width: w(x.w) }} /><i class="draw" style={{ width: w(x.d) }} /><i class="bad" style={{ width: w(x.l) }} /></div>;
 }
 
 /** Treinar uma abertura: as linhas já aprendidas (de memória) ou, se ainda nenhuma, a próxima lição. */
@@ -355,30 +356,30 @@ function Results({ d }: { d: Data }) {
   const repL = rep && d.reps.find((r) => r.rep.id === rep.id);
   return (
     <div class="card">
-      <div class="stat-head"><h2>Resultados</h2><span class="muted small">{plural(d.games, 'partida', 'partidas')}</span></div>
+      <div class="stat-head"><h2>{t('stats.results')}</h2><span class="muted small">{t('stats.gameCount', { n: d.games })}</span></div>
       {(['white', 'black'] as Color[]).filter((c) => d.byColor[c].n).map((c) => (
         <div class="res-row" key={c}>
-          <div class="res-name"><span class={`side-dot ${c}`} /> <b>Com as {COLOR_NAME[c]}</b></div>
+          <div class="res-name"><span class={`side-dot ${c}`} /> <b>{t('stats.withSide', { side: side(c) })}</b></div>
           <Wdl t={d.byColor[c]} />
-          <div class="res-num small"><b>{pct(avg[c])}%</b> <span class="muted">{d.byColor[c].w}V {d.byColor[c].d}E {d.byColor[c].l}D</span></div>
+          <div class="res-num small"><b>{pct(avg[c])}%</b> <span class="muted">{t('stats.wdlShort', { ...d.byColor[c] })}</span></div>
         </div>
       ))}
       {worst && worst.diff < -0.05 ? (
         <Insight
-          text={`Com as ${COLOR_NAME[worst.color]}, na ${worst.opening} fazes ${pct(score(worst))}% dos pontos (a tua média é ${pct(avg[worst.color])}%).`}
+          text={t('stats.worstOpening', { side: side(worst.color), opening: worst.opening, p: pct(score(worst)), avg: pct(avg[worst.color]) })}
           plan={repL ? repPlan(repL, d.cards) : undefined}
         />
       ) : best ? (
-        <Insight text={`Nenhuma abertura frequente fica muito abaixo da tua média. A melhor: ${best.opening} com as ${COLOR_NAME[best.color]} (${pct(score(best))}%).`} />
+        <Insight text={t('stats.bestOpening', { opening: best.opening, side: side(best.color), p: pct(score(best)) })} />
       ) : (
-        <Insight text={`Fazes ${pct(avg.white)}% dos pontos com as brancas e ${pct(avg.black)}% com as pretas.`} />
+        <Insight text={t('stats.scoreBySide', { w: pct(avg.white), b: pct(avg.black) })} />
       )}
-      {d.openings.length > 0 && <h3 class="mini-title">Por abertura</h3>}
+      {d.openings.length > 0 && <h3 class="mini-title">{t('stats.byOpening')}</h3>}
       {d.openings.slice(0, 10).map((o) => (
         <div class="res-row" key={o.color + o.opening}>
           <div class="res-name"><span class={`side-dot ${o.color}`} /> {o.opening}</div>
           <Wdl t={o} />
-          <div class="res-num small"><b>{pct(score(o))}%</b> <span class="muted">{o.n} jogos</span></div>
+          <div class="res-num small"><b>{pct(score(o))}%</b> <span class="muted">{t('stats.gamesN', { n: o.n })}</span></div>
         </div>
       ))}
     </div>
@@ -392,30 +393,28 @@ function Leaving({ d }: { d: Data }) {
   const w = (n: number) => `${(n / total) * 100}%`;
   // as saídas da teoria que mais te custam (amostra mínima: 0,2% das partidas, pelo menos 3), mais derrotas primeiro
   const costly = dep.groups.filter((g) => g.n >= Math.max(3, total / 500) && g.l / g.n >= 0.5).sort((a, b) => b.l / b.n - a.l / a.n || b.n - a.n).slice(0, 3);
-  const avg = (x: number) => x.toLocaleString('pt-PT', { maximumFractionDigits: 0 });
+  const avg = (x: number) => num(x, { maximumFractionDigits: 0 });
   return (
     <div class="card">
-      <div class="stat-head"><h2>Onde sais da teoria</h2></div>
-      {!(dep.mine + dep.opp) ? <Empty text="Aparece quando tiveres repertório: comparamos as tuas partidas com as linhas que treinas." label="Escolher aberturas" onClick={() => go({ name: 'add' })} /> : (
+      <div class="stat-head"><h2>{t('stats.leaving')}</h2></div>
+      {!(dep.mine + dep.opp) ? <Empty text={t('stats.leavingEmpty')} label={t('stats.pickOpenings')} onClick={() => go({ name: 'add' })} /> : (
         <>
           <div class="stack"><i class="bad" style={{ width: w(dep.mine) }} /><i class="blue" style={{ width: w(dep.opp) }} /><i class="good" style={{ width: w(dep.end) }} /></div>
           <div class="legend small">
-            <span><i class="bad" />Tu: {pct(dep.mine / total)}%{dep.mine ? ` (lance ${avg(dep.avgMine)})` : ''}</span>
-            <span><i class="blue" />Adversário: {pct(dep.opp / total)}%{dep.opp ? ` (lance ${avg(dep.avgOpp)})` : ''}</span>
-            <span><i class="good" />Até ao fim: {pct(dep.end / total)}%</span>
+            <span><i class="bad" />{t(dep.mine ? 'stats.leaveMeAt' : 'stats.leaveMe', { p: pct(dep.mine / total), m: avg(dep.avgMine) })}</span>
+            <span><i class="blue" />{t(dep.opp ? 'stats.leaveOppAt' : 'stats.leaveOpp', { p: pct(dep.opp / total), m: avg(dep.avgOpp) })}</span>
+            <span><i class="good" />{t('stats.leaveEnd', { p: pct(dep.end / total) })}</span>
           </div>
           <Insight text={dep.mine >= dep.opp
-            ? `Em ${pct(dep.mine / total)}% das partidas és tu que sais do repertório, em média no lance ${avg(dep.avgMine)}.`
-            : `Na maior parte das partidas é o adversário que sai da teoria, em média no lance ${avg(dep.avgOpp)}.`} />
+            ? t('stats.leaveMine', { p: pct(dep.mine / total), m: avg(dep.avgMine) })
+            : t('stats.leaveTheirs', { m: avg(dep.avgOpp) })} />
           {costly.map((g) => {
             const label = moveLabel(g.ply, g.played);
             const sub = `${g.line} ${g.ply % 2 ? `${Math.ceil(g.ply / 2)}. ` : ''}${g.played}`.trim(); // linha completa até ao lance
-            const text = g.mine
-              ? `Perdes ${pct(g.l / g.n)}% quando jogas ${label} em vez de ${g.expected?.join(' / ')} (${g.n} partidas).`
-              : `Perdes ${pct(g.l / g.n)}% quando o adversário joga ${label} (${g.n} partidas).`;
+            const p = { p: pct(g.l / g.n), move: label, expected: g.expected?.join(' / ') ?? '', n: g.n };
             return g.mine
-              ? <Insight key={g.fen + g.played} text={text} sub={sub} plan={{ kind: 'review', color: turnOf(g.fen), rootFen: g.fen, label: g.line || 'Início' }} />
-              : <Insight key={g.fen + g.played} text={`${text} Ainda não tens resposta preparada.`} sub={sub} label="Preparar" action={() => go({ name: 'builder', fen: applyMove(g.fen, g.played)?.toFen ?? g.fen })} />;
+              ? <Insight key={g.fen + g.played} text={t('stats.loseMine', p)} sub={sub} plan={{ kind: 'review', color: turnOf(g.fen), rootFen: g.fen, label: g.line || t('stats.startPos') }} />
+              : <Insight key={g.fen + g.played} text={t('stats.loseOpp', p)} sub={sub} label={t('stats.prepare')} action={() => go({ name: 'builder', fen: applyMove(g.fen, g.played)?.toFen ?? g.fen })} />;
           })}
         </>
       )}
@@ -429,11 +428,11 @@ function ErrorTypes({ rows }: { rows: { category: MistakeCategory; trend: Trend 
   const dir = total && trendDir(total);
   return (
     <div class="card">
-      <div class="stat-head"><h2>Erros por tipo</h2><span class="muted small">por 10 partidas</span></div>
-      {!total ? <Empty text="Aparece quando houver pelo menos 20 partidas analisadas: compara as mais recentes com as anteriores." /> : (
+      <div class="stat-head"><h2>{t('stats.errorTypes')}</h2><span class="muted small">{t('stats.per10')}</span></div>
+      {!total ? <Empty text={t('stats.errorTypesEmpty')} /> : (
         <>
           <Insight
-            text={`Nas tuas últimas ${total.games} partidas: ${trendText(total)} (antes → agora). ${dir! > 0 ? 'Estás a errar menos.' : dir! < 0 ? `Estás a errar mais, sobretudo em ${CATEGORY[rising.category].toLowerCase()}.` : 'Erras o mesmo que antes.'}`}
+            text={t('stats.errorTrend', { n: total.games, trend: trendText(total), verdict: dir! > 0 ? t('stats.fewerErrors') : dir! < 0 ? t('stats.moreErrors', { cat: CATEGORY[rising.category].toLowerCase() }) : t('stats.sameErrors') })}
             plan={dir! < 0 ? { kind: 'mistakes', pattern: { category: rising.category } } : undefined}
           />
           {rows.map((r) => (
@@ -452,20 +451,20 @@ function Impact({ impact: { trained, untrained } }: { impact: { trained: Tally; 
   const diff = pct(score(trained)) - pct(score(untrained));
   return (
     <div class="card">
-      <div class="stat-head"><h2>Treino e resultados</h2></div>
-      {[['Linhas que já tinhas treinado', trained], ['Linhas por treinar', untrained]].map(([label, t]) => (t as Tally).n > 0 && (
+      <div class="stat-head"><h2>{t('stats.impact')}</h2></div>
+      {[[t('stats.trainedLines'), trained], [t('stats.untrainedLines'), untrained]].map(([label, x]) => (x as Tally).n > 0 && (
         <div class="res-row" key={label as string}>
           <div class="res-name">{label as string}</div>
-          <Wdl t={t as Tally} />
-          <div class="res-num small"><b>{pct(score(t as Tally))}%</b> <span class="muted">{(t as Tally).n} jogos</span></div>
+          <Wdl t={x as Tally} />
+          <div class="res-num small"><b>{pct(score(x as Tally))}%</b> <span class="muted">{t('stats.gamesN', { n: (x as Tally).n })}</span></div>
         </div>
       ))}
       {trained.n < 3
-        ? <Insight text={`Ainda ${trained.n ? `só ${plural(trained.n, 'partida', 'partidas')}` : 'nenhuma partida'} em linhas que já tinhas treinado. Treina e joga para comparar.`} plan={{ kind: 'daily' }} />
+        ? <Insight text={trained.n ? t('stats.impactFew', { n: trained.n }) : t('stats.impactNone')} plan={{ kind: 'daily' }} />
         : <Insight
-            text={diff > 0 ? `Nas linhas que treinaste fazes mais ${diff} pontos percentuais do que nas outras.` : diff < 0 ? `Nas linhas que treinaste fazes menos ${-diff} pontos percentuais — vale a pena rever onde erras.` : 'Fazes o mesmo nas linhas treinadas e nas outras.'}
+            text={diff > 0 ? t('stats.impactMore', { n: diff }) : diff < 0 ? t('stats.impactLess', { n: -diff }) : t('stats.impactSame')}
             plan={diff < 0 ? { kind: 'review' } : undefined}
-            label="Rever"
+            label={t('stats.review')}
           />}
     </div>
   );
@@ -476,8 +475,8 @@ function Ratings({ series }: { series: RatingSeries[] }) {
   const s = series[Math.min(sel, series.length - 1)];
   return (
     <div class="card">
-      <div class="stat-head"><h2>Rating</h2></div>
-      {!s ? <Empty text="Ainda sem ratings: aparecem depois da próxima atualização das partidas." /> : (
+      <div class="stat-head"><h2>{t('stats.rating')}</h2></div>
+      {!s ? <Empty text={t('stats.ratingEmpty')} /> : (
         <>
           {series.length > 1 && (
             <div class="seg">
@@ -485,7 +484,7 @@ function Ratings({ series }: { series: RatingSeries[] }) {
             </div>
           )}
           <RatingChart s={s} />
-          <Insight text={`${seriesLabel(s)}: ${s.points[s.points.length - 1].r}${s.change90 ? ` (${s.change90 > 0 ? '+' : ''}${s.change90} nos últimos 90 dias)` : ', igual há 90 dias'}.`} />
+          <Insight text={t(s.change90 ? 'stats.ratingChange' : 'stats.ratingSame', { label: seriesLabel(s), r: s.points[s.points.length - 1].r, change: `${s.change90 > 0 ? '+' : ''}${s.change90}` })} />
         </>
       )}
     </div>
@@ -506,7 +505,7 @@ function RatingChart({ s }: { s: RatingSeries }) {
   return (
     <div class="rchart">
       <div class="rchart-y small muted"><span>{hi}</span><span>{lo}</span></div>
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`Rating de ${rs[0]} a ${rs[rs.length - 1]}`}>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={t('stats.ratingRange', { a: rs[0], b: rs[rs.length - 1] })}>
         <polyline points={s.points.map((p) => `${x(p.t).toFixed(1)},${y(p.r).toFixed(1)}`).join(' ')} />
       </svg>
       <div class="axis small muted"><span>{date(t0)}</span><span>{date(t1)}</span></div>
@@ -520,9 +519,9 @@ function Details({ d }: { d: Data }) {
   const { go } = useApp();
   return (
     <details class="card">
-      <summary>Mais detalhes</summary>
+      <summary>{t('stats.moreDetails')}</summary>
       <div class="hscroll"><table class="cands">
-        <thead><tr><th></th><th>Em atraso</th><th>Novos hoje</th><th>Por aprender</th><th>A aprender</th><th>Aprendidos</th><th>Posições</th></tr></thead>
+        <thead><tr><th></th>{(['due', 'newToday', 'toLearn', 'learning', 'learned', 'positions'] as const).map((c) => <th key={c}>{t(`stats.col.${c}`)}</th>)}</tr></thead>
         <tbody>
           {d.rows.map((r) => (
             <tr key={r.color}>
@@ -532,15 +531,15 @@ function Details({ d }: { d: Data }) {
           ))}
         </tbody>
       </table></div>
-      <h3 class="mini-title">Posições com mais erros</h3>
-      {!d.worst.length && <p class="muted small">Ainda sem erros registados.</p>}
+      <h3 class="mini-title">{t('stats.worstPositions')}</h3>
+      {!d.worst.length && <p class="muted small">{t('stats.noErrors')}</p>}
       <ul class="list">
         {d.worst.map(({ card, edge }) => (
           <li key={card.key}>
             <b>{card.errors}×</b> <code>{edge?.line ?? card.fen}</code>
             <div class="small">
-              <button class="link" onClick={() => go({ name: 'builder', fen: card.fen })}>ver</button> ·{' '}
-              <button class="link" onClick={() => go({ name: 'train', plan: { kind: 'review', color: turnOf(card.fen), rootFen: card.fen, label: edge?.line } })}>treinar</button>
+              <button class="link" onClick={() => go({ name: 'builder', fen: card.fen })}>{t('stats.view')}</button> ·{' '}
+              <button class="link" onClick={() => go({ name: 'train', plan: { kind: 'review', color: turnOf(card.fen), rootFen: card.fen, label: edge?.line } })}>{t('stats.trainLower')}</button>
             </div>
           </li>
         ))}

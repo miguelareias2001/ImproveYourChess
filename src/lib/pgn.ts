@@ -1,4 +1,5 @@
 import { epd, parseMove, playMove, posFromFen, START_FEN, type Position } from './fen';
+import { t } from './i18n';
 
 export interface ParsedMove {
   fen: string; // posição normalizada antes do lance
@@ -151,7 +152,7 @@ export function parsePgn(text: string, maxPly = Infinity): ParsedGame[] {
         try {
           pos = posFromFen(g.headers.FEN);
         } catch {
-          g.errors.push(`FEN inválida no cabeçalho: ${g.headers.FEN}`);
+          g.errors.push(t('pgnLib.badHeaderFen', { fen: g.headers.FEN }));
         }
       }
       g.rootFen = epd(pos);
@@ -190,7 +191,7 @@ export function parsePgn(text: string, maxPly = Infinity): ParsedGame[] {
       case 'open': {
         stack.push(st);
         if (st.posBefore === null) {
-          g.errors.push('Variante antes de qualquer lance — ignorada.');
+          g.errors.push(t('pgnLib.variationFirst'));
           st = { ...st, dead: true, pos: st.pos.clone() };
         } else {
           st = {
@@ -217,7 +218,7 @@ export function parsePgn(text: string, maxPly = Infinity): ParsedGame[] {
         if (tok.v === '--' || tok.v === 'Z0' || st.ply >= maxPly) { st.dead = true; break; }
         const mv = parseMove(st.pos, tok.v);
         if (!mv) {
-          g.errors.push(`Lance ilegal "${tok.v}" após: ${st.line || '(início)'} — resto da variante ignorado.`);
+          g.errors.push(t('pgnLib.illegalMove', { move: tok.v, line: st.line || t('pgnLib.start') }));
           st.dead = true;
           break;
         }

@@ -1,4 +1,5 @@
 import { fullFen } from './fen';
+import { t } from './i18n';
 import { parseBestMove, parseInfo, type EngineLine } from './uci';
 
 /**
@@ -46,7 +47,7 @@ class Stockfish {
   private until<T>(cmd: string, done: (msg: string) => T | undefined): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       // um motor que deixou de responder não pode prender a fila para sempre
-      const timer = setTimeout(() => this.reset('O Stockfish deixou de responder.'), TIMEOUT);
+      const timer = setTimeout(() => this.reset(t('engine.stopped')), TIMEOUT);
       this.fail = (e) => { clearTimeout(timer); reject(e); };
       this.listener = (msg) => {
         const r = done(msg);
@@ -61,7 +62,7 @@ class Stockfish {
     this.worker = new Worker(engineUrl('stockfish-19-lite-single.js'));
     this.worker.onmessage = (e) => this.listener(String(e.data));
     // sem rede e sem cache o motor não carrega: falha o pedido e tenta de novo no próximo
-    this.worker.onerror = () => this.reset('O Stockfish não carregou.');
+    this.worker.onerror = () => this.reset(t('engine.failed'));
     await this.until('uci', (m) => (m === 'uciok' ? true : undefined));
     await this.until('isready', (m) => (m === 'readyok' ? true : undefined));
   }

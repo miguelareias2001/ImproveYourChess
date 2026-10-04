@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { cardKey, type Edge, type RepGraph } from './repertoire';
 import { isNew, scheduler, State } from './srs';
 import type { SrsCard, Variant } from './types';
@@ -47,9 +48,9 @@ function branchName(graph: RepGraph, edges: Edge[]): string {
     const e = edges[i];
     if (e.mine || graph.edges(e.fen)[0] === e) continue;
     const n = Math.ceil(e.ply / 2);
-    return `Contra ${e.ply % 2 ? `${n}.` : `${n}...`}${e.san}`;
+    return t('lessons.against', { move: `${e.ply % 2 ? `${n}.` : `${n}...`}${e.san}` });
   }
-  return 'Linha principal';
+  return t('lessons.mainLine');
 }
 
 /** Fim da linha para mostrar: os últimos ~4 lances, a começar num número de lance. */
@@ -93,7 +94,7 @@ function levelLessons(graph: RepGraph, root: string, level: number, names: Map<s
       for (const e of edges) name = names.get(e.toFen) ?? name;
       out.push({
         id: `${last.fen}|${last.uci}#${part}`,
-        name: part ? `${name} (continuação)` : name,
+        name: part ? t('lessons.continued', { name }) : name,
         tail: tailOf(edges),
         edges,
         newKeys: chunk,

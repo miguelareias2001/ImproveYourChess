@@ -1,4 +1,5 @@
 import { db, getSettings, groupByRep, STORES, type StoreName } from './db';
+import { t } from './i18n';
 import { DEFAULT_SETTINGS, type RepMove, type Settings } from './types';
 
 const VERSION = 2; // v2: lances agrupados por repertório (repMoves)
@@ -46,12 +47,12 @@ function cleanSettings(v: unknown): Partial<Settings> {
 /** Restaura um backup (substitui todos os dados). O Lichess deste dispositivo continua ligado. */
 export async function importBackup(json: string): Promise<void> {
   const data = JSON.parse(json);
-  if (data?.app !== 'improveyourchess') throw new Error('Ficheiro não é um backup desta app.');
-  if (data.version > VERSION) throw new Error('Backup de uma versão mais recente da app.');
+  if (data?.app !== 'improveyourchess') throw new Error(t('backup.notBackup'));
+  if (data.version > VERSION) throw new Error(t('backup.newer'));
   if (data.version < 2 && Array.isArray(data.moves)) {
     data.repMoves = [...groupByRep(data.moves as RepMove[])].map(([repId, moves]) => ({ repId, moves }));
   }
-  for (const s of STORES) if (data[s] !== undefined && !Array.isArray(data[s])) throw new Error('Backup inválido.');
+  for (const s of STORES) if (data[s] !== undefined && !Array.isArray(data[s])) throw new Error(t('backup.invalid'));
   // backup de antes dos exercícios das partidas: as partidas voltam a ser analisadas para os recriar
   if (data.mistake === undefined && Array.isArray(data.games)) data.games = data.games.map(({ analysed: _, ...g }: { analysed?: number }) => g);
   const { lichessToken } = await getSettings();

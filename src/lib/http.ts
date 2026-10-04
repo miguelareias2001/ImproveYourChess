@@ -1,4 +1,5 @@
 import { db } from './db';
+import { t } from './i18n';
 import type { CacheEntry } from './types';
 
 export class RateLimitedError extends Error {}
@@ -39,7 +40,7 @@ export class RequestQueue {
     const existing = this.inflight.get(key);
     if (existing) return existing as Promise<T>;
     const job = this.tail.then(async () => {
-      if (this.pausedFor > 0) throw new RateLimitedError(`${this.name}: limite de pedidos atingido — tenta dentro de ${Math.ceil(this.pausedFor / 1000)} s.`);
+      if (this.pausedFor > 0) throw new RateLimitedError(t('http.rateLimited', { service: this.name, s: Math.ceil(this.pausedFor / 1000) }));
       const wait = this.last + this.minGapMs - this.now();
       if (wait > 0) await this.sleep(wait);
       try {
@@ -55,8 +56,6 @@ export class RequestQueue {
   }
 }
 
-export const LICHESS_EXPIRED = 'A ligação ao Lichess expirou ou foi revogada — volta a entrar no Lichess (Perfil).';
-
 export const lichessQueue = new RequestQueue('Lichess', 250);
 export const chessComQueue = new RequestQueue('Chess.com', 100);
 
@@ -67,21 +66,21 @@ export const chessComQueue = new RequestQueue('Chess.com', 100);
 export async function queuedJson<T>(q: RequestQueue, url: string, init: RequestInit = {}, timeoutMs = 10_000, read = (r: Response) => r.json() as Promise<T>): Promise<T | null> {
   return q.run(url, async () => {
     const ctl = new AbortController();
-    const t = setTimeout(() => ctl.abort(), timeoutMs);
+    const timer = setTimeout(() => ctl.abort(), timeoutMs);
     let r: Response;
     try {
       r = await fetch(url, { ...init, signal: ctl.signal });
     } catch {
-      throw new Error(`Sem ligação a ${q.name} (rede em baixo, bloqueada ou sem resposta).`);
+      throw new Error(t('http.offline', { service: q.name }));
     } finally {
-      clearTimeout(t);
+      clearTimeout(timer);
     }
     if (r.status === 404) return null;
     if (r.status === 429) {
       q.pause();
-      throw new RateLimitedError(`${q.name}: demasiados pedidos (429). Pausa de 1 minuto.`);
+      throw new RateLimitedError(t('http.tooMany', { service: q.name }));
     }
-    if (r.status === 401) throw new UnauthorizedError(LICHESS_EXPIRED);
+    if (r.status === 401) throw new UnauthorizedError(t('http.lichessExpired'));
     if (!r.ok) throw new Error(`${q.name}: HTTP ${r.status}`);
     return read(r);
   });

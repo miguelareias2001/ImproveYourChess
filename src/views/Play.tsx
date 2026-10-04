@@ -5,7 +5,8 @@ import { FullscreenButton } from '../components/FullscreenButton';
 import { db } from '../lib/db';
 import { stockfish } from '../lib/engine';
 import { applyMove, turnOf, type Color } from '../lib/fen';
-import { currentRating, ending, ENDING, humanPolicy, pickMove } from '../lib/play';
+import { t } from '../lib/i18n';
+import { currentRating, ending, endingText, humanPolicy, pickMove } from '../lib/play';
 import { logReview } from '../lib/store';
 
 const DEFAULT_RATING = 1200;
@@ -16,9 +17,9 @@ async function finalEval(fen: string, me: Color): Promise<string> {
   const [l] = await stockfish().analyse(fen, { nodes: 200000 });
   if (!l) return '';
   const sign = turnOf(fen) === me ? 1 : -1;
-  if (l.mate !== undefined) return sign * l.mate > 0 ? `Tinhas mate em ${Math.abs(l.mate)}.` : `O Maia tinha mate em ${Math.abs(l.mate)}.`;
+  if (l.mate !== undefined) return t(sign * l.mate > 0 ? 'play.youHadMate' : 'play.maiaHadMate', { moves: Math.abs(l.mate) });
   const cp = sign * l.cp;
-  return `Stockfish na posição final: ${cp >= 0 ? '+' : ''}${(cp / 100).toFixed(1)} para ti.`;
+  return t('play.finalEval', { eval: `${cp >= 0 ? '+' : ''}${(cp / 100).toFixed(1)}` });
 }
 
 /** Joga contra o Maia (um humano do teu rating) a partir de uma posição: fim de uma lição ou de um exercício. */
@@ -61,7 +62,7 @@ export function PlayView({ fen: start, color, ply: startPly }: { fen: string; co
     setFen(m.toFen);
     setLastMove(m.uci);
     const e = ending(m.toFen, color);
-    if (e) finish(ENDING[e], m.toFen, false);
+    if (e) finish(endingText(e), m.toFen, false);
     return e ? null : m.toFen;
   }
 
@@ -72,7 +73,7 @@ export function PlayView({ fen: start, color, ply: startPly }: { fen: string; co
       const [policy] = await Promise.all([humanPolicy(from, ply.current, r, r, settings), sleep(400)]);
       show(pickMove(policy, Math.random()), from, id);
     } catch {
-      if (id === game.current) setError('O Maia não carregou. Da primeira vez precisa de internet.');
+      if (id === game.current) setError(t('play.maiaFailed'));
     } finally {
       if (id === game.current) setThinking(false);
     }
@@ -97,8 +98,8 @@ export function PlayView({ fen: start, color, ply: startPly }: { fen: string; co
   return (
     <div class="train">
       <div class="train-top">
-        <button class="icon" onClick={back} aria-label="Sair">✕</button>
-        <div class="stage-title">Contra o Maia{shown ? ` · ${shown}` : ''}</div>
+        <button class="icon" onClick={back} aria-label={t('train.exit')}>✕</button>
+        <div class="stage-title">{t('play.title')}{shown ? ` · ${shown}` : ''}</div>
         <FullscreenButton />
       </div>
       <div class="train-board">
@@ -109,14 +110,14 @@ export function PlayView({ fen: start, color, ply: startPly }: { fen: string; co
           <>
             <div class="msg info">{end.text}</div>
             {end.eval && <div class="note">{end.eval}</div>}
-            <button class="cta big" onClick={restart}>Jogar outra vez desta posição</button>
-            <button class="ghost big" onClick={back}>Terminar</button>
+            <button class="cta big" onClick={restart}>{t('play.again')}</button>
+            <button class="ghost big" onClick={back}>{t('train.finish')}</button>
           </>
         ) : (
           <>
-            {error ? <div class="msg bad">{error}</div> : <p class="muted center">{thinking ? 'O Maia está a pensar…' : myTurn ? 'A tua vez.' : ''}</p>}
-            <p class="muted small center">O Maia joga como um humano do teu rating.</p>
-            <button class="text-btn" onClick={() => finish('Partida terminada.', fen, true)}>Acabar a partida</button>
+            {error ? <div class="msg bad">{error}</div> : <p class="muted center">{thinking ? t('play.thinking') : myTurn ? t('train.yourTurn') : ''}</p>}
+            <p class="muted small center">{t('play.hint')}</p>
+            <button class="text-btn" onClick={() => finish(t('play.over'), fen, true)}>{t('play.end')}</button>
           </>
         )}
       </div>

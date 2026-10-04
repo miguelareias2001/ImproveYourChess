@@ -2,13 +2,13 @@ import { useEffect, useState } from 'preact/hooks';
 import { TopBar, useApp } from '../app';
 import { lichessLookup } from '../lib/autorep';
 import { buildCatalogRepertoire, CATALOG, catalogRepId } from '../lib/catalog';
+import { t } from '../lib/i18n';
 import { lessonMastery, type Lesson } from '../lib/lessons';
 import { loadOverview, type Overview } from '../lib/overview';
 import { exportPgn } from '../lib/repertoire';
 import { deleteRepertoire, getRepMoves } from '../lib/store';
 import { pct, useDeepen } from './Home';
 
-const SOURCE = { pgn: 'importada de PGN', built: 'construída por ti', auto: 'das tuas partidas', catalog: 'do catálogo' };
 const PER_PART = 5;
 
 function download(name: string, text: string) {
@@ -35,11 +35,11 @@ export function OpeningView({ repId }: { repId: string }) {
 
   const r = o?.reps.find((x) => x.rep.id === repId);
   if (!o) return <div class="page" />;
-  if (!r) return <div class="page"><TopBar title="Abertura" /><p class="muted">Esta abertura já não existe.</p></div>;
+  if (!r) return <div class="page"><TopBar title={t('opening.title')} /><p class="muted">{t('opening.gone')}</p></div>;
   const { rep, lessons, statuses } = r;
 
   function openLesson(l: Lesson, i: number) {
-    if (statuses[i] === 'locked') { toast('Primeiro acaba a linha atual (a laranja).'); return; }
+    if (statuses[i] === 'locked') { toast(t('opening.locked')); return; }
     if (settings.focusRepId !== repId) setSettings({ ...settings, focusRepId: repId });
     go({ name: 'train', plan: { kind: 'lesson', repId, lessonId: l.id } });
   }
@@ -49,7 +49,7 @@ export function OpeningView({ repId }: { repId: string }) {
   }
 
   async function remove() {
-    if (!confirm(`Apagar "${rep.name}"? O histórico de treino fica guardado.`)) return;
+    if (!confirm(t('opening.deleteConfirm', { name: rep.name }))) return;
     await deleteRepertoire(rep.id);
     bump();
     back();
@@ -58,8 +58,8 @@ export function OpeningView({ repId }: { repId: string }) {
   const entry = CATALOG.find((e) => catalogRepId(e) === rep.id);
   function rebuild() {
     if (!entry) return;
-    if (!settings.lichessToken) { toast('Liga primeiro o Lichess no Perfil.'); return; }
-    runJob(`A atualizar ${rep.name}`, async (p) => { await buildCatalogRepertoire(entry, lichessLookup(settings), (n) => p(`${n} posições analisadas`)); });
+    if (!settings.lichessToken) { toast(t('opening.connectLichess')); return; }
+    runJob(t('opening.updating', { name: rep.name }), async (p) => { await buildCatalogRepertoire(entry, lichessLookup(settings), (n) => p(t('opening.positions', { nodes: n }))); });
   }
 
   // cabeçalhos do caminho: partes de PER_PART lições; cada nível de teoria começa uma parte nova
@@ -68,16 +68,17 @@ export function OpeningView({ repId }: { repId: string }) {
   lessons.forEach((l, i) => {
     if (i && l.level !== lessons[i - 1].level) start = i;
     if ((i - start) % PER_PART) return;
-    const text = i === 0 ? 'As linhas que mais vais encontrar'
-      : i === start && l.level ? 'Teoria mais profunda: linhas mais longas e respostas menos comuns'
-        : `Linhas ${i + 1}–${Math.min(i + PER_PART, lessons.length)} por frequência`;
+    const text = i === 0 ? t('opening.part.first')
+      : i === start && l.level ? t('opening.part.deeper')
+        : t('opening.part.range', { from: i + 1, to: Math.min(i + PER_PART, lessons.length) });
     parts.set(i, { n: parts.size + 1, text });
   });
 
   // agrupa as linhas por variante (nome) para "Praticar"
   const groups = new Map<string, { lessons: Lesson[]; idx: number[] }>();
+  const cont = t('lessons.continued', { name: '' }); // " (continuação)" na língua ativa
   lessons.forEach((l, i) => {
-    const name = l.name.replace(/ \(continuação\)$/, '');
+    const name = l.name.endsWith(cont) ? l.name.slice(0, -cont.length) : l.name;
     const g = groups.get(name) ?? { lessons: [], idx: [] };
     g.lessons.push(l);
     g.idx.push(i);
@@ -85,20 +86,20 @@ export function OpeningView({ repId }: { repId: string }) {
   });
 
   const cta = r.due
-    ? { label: `Rever ${r.due} ${r.due === 1 ? 'posição' : 'posições'}`, run: () => go({ name: 'train', plan: { kind: 'review', repId, label: rep.name } }) }
+    ? { label: t('opening.review', { n: r.due }), run: () => go({ name: 'train', plan: { kind: 'review', repId, label: rep.name } }) }
     : r.next
-      ? { label: 'Aprender a próxima linha', run: () => openLesson(r.next!, lessons.indexOf(r.next!)) }
+      ? { label: t('opening.nextLine'), run: () => openLesson(r.next!, lessons.indexOf(r.next!)) }
       : null;
 
   return (
     <div class="page with-cta">
-      <TopBar title={rep.name} right={<button class="icon" onClick={() => setMenu(!menu)} aria-label="Mais opções">⋯</button>} />
+      <TopBar title={rep.name} right={<button class="icon" onClick={() => setMenu(!menu)} aria-label={t('opening.moreOptions')}>⋯</button>} />
       {menu && (
         <div class="menu" onClick={() => setMenu(false)}>
-          <button onClick={() => go({ name: 'builder', repId, fen: rep.rootFen })}>Ver/editar a árvore de lances</button>
-          <button onClick={exportRep}>Exportar PGN</button>
-          {entry && <button onClick={rebuild}>Atualizar com o Lichess</button>}
-          <button class="danger" onClick={remove}>Apagar abertura</button>
+          <button onClick={() => go({ name: 'builder', repId, fen: rep.rootFen })}>{t('opening.editTree')}</button>
+          <button onClick={exportRep}>{t('opening.exportPgn')}</button>
+          {entry && <button onClick={rebuild}>{t('opening.updateLichess')}</button>}
+          <button class="danger" onClick={remove}>{t('opening.delete')}</button>
         </div>
       )}
 
@@ -106,19 +107,19 @@ export function OpeningView({ repId }: { repId: string }) {
         <div class="mastery-row">
           <div>
             <div class="big-num">{pct(r.learned, r.total)}%</div>
-            <div class="muted small">dominado · {r.learned} de {r.total} posições</div>
+            <div class="muted small">{t('opening.mastered', { learned: r.learned, total: r.total })}</div>
           </div>
-          <div class="muted small right">{rep.color === 'white' ? 'Brancas' : 'Pretas'}<br />{SOURCE[rep.source]}</div>
+          <div class="muted small right">{t(rep.color === 'white' ? 'opening.white' : 'opening.black')}<br />{t(`opening.source.${rep.source}`)}</div>
         </div>
         <div class="bar"><div style={{ width: `${pct(r.learned, r.total)}%` }} /></div>
       </div>
 
       <div class="seg">
-        <button class={tab === 'path' ? 'on' : ''} onClick={() => setTab('path')}>Aprender</button>
-        <button class={tab === 'lines' ? 'on' : ''} onClick={() => setTab('lines')}>Linhas que sei</button>
+        <button class={tab === 'path' ? 'on' : ''} onClick={() => setTab('path')}>{t('opening.learn')}</button>
+        <button class={tab === 'lines' ? 'on' : ''} onClick={() => setTab('lines')}>{t('opening.known')}</button>
       </div>
 
-      {!lessons.length && <p class="muted center">Esta abertura ainda não tem lances.</p>}
+      {!lessons.length && <p class="muted center">{t('opening.empty')}</p>}
 
       {tab === 'path' && (
         <div class="path">
@@ -130,18 +131,18 @@ export function OpeningView({ repId }: { repId: string }) {
               <div key={l.id}>
                 {part && (
                   <div class="part">
-                    <b>Parte {part.n}</b>
+                    <b>{t('opening.part', { part: part.n })}</b>
                     <span>{part.text}</span>
                   </div>
                 )}
                 <div class={`node-row o${offset}`}>
                   <button class={`node ${st}`} onClick={() => openLesson(l, i)}>
                     {st === 'done' ? <><Ring value={lessonMastery(l, o.cards)} /><span>✓</span></> : st === 'current' ? '★' : '🔒'}
-                    {st === 'current' && <span class="bubble">COMEÇAR</span>}
+                    {st === 'current' && <span class="bubble">{t('opening.start')}</span>}
                   </button>
                   <div class="node-label">
                     <b>{l.name}</b>
-                    <span class="muted small">{l.tail} · {l.newKeys.length} {l.newKeys.length === 1 ? 'lance novo' : 'lances novos'}</span>
+                    <span class="muted small">{l.tail} · {t('opening.newMoves', { n: l.newKeys.length })}</span>
                   </div>
                 </div>
               </div>
@@ -159,9 +160,9 @@ export function OpeningView({ repId }: { repId: string }) {
             return (
               <div class="card line-group" key={name}>
                 <div class="lg-head">
-                  <div><b>{name}</b><div class="muted small">{learnedIdx.length}/{g.lessons.length} linhas aprendidas · {Math.round(m * 100)}% dominado</div></div>
+                  <div><b>{name}</b><div class="muted small">{t('opening.learnedLines', { learned: learnedIdx.length, total: g.lessons.length, pct: Math.round(m * 100) })}</div></div>
                   {learnedIdx.length > 0 && (
-                    <button class="small-btn" onClick={() => go({ name: 'train', plan: { kind: 'practice', repId, lessonIds: learnedIdx.map((i) => lessons[i].id), label: name } })}>Praticar</button>
+                    <button class="small-btn" onClick={() => go({ name: 'train', plan: { kind: 'practice', repId, lessonIds: learnedIdx.map((i) => lessons[i].id), label: name } })}>{t('opening.practise')}</button>
                   )}
                 </div>
                 <ul class="lines">

@@ -2,6 +2,7 @@ import { slim, type ApiGame } from './chesscom';
 import { db } from './db';
 import { cachedFetch, isOnline, lichessQueue, pruneCache, queuedJson } from './http';
 import { fullFen } from './fen';
+import { t } from './i18n';
 import type { CloudEval, ExplorerData, Settings } from './types';
 
 const CACHE_TTL = 30 * 24 * 3600 * 1000; // 30 dias: estatísticas de aberturas mudam devagar
@@ -118,7 +119,7 @@ export async function fetchLichessGames(username: string, s: Settings): Promise<
   const params = new URLSearchParams({ since: String(since), max: '1000', pgnInJson: 'true', clocks: 'true', evals: 'false', literate: 'false' });
   const init = { headers: { Accept: 'application/x-ndjson', ...(authHeaders(s).headers as Record<string, string> | undefined) } };
   const text = await queuedJson(lichessQueue, `https://lichess.org/api/games/user/${u}?${params}`, init, 30_000, (r) => r.text());
-  if (text === null) throw new Error('Lichess: utilizador não encontrado.');
+  if (text === null) throw new Error(t('lichess.userNotFound'));
   const fresh = text.split('\n').filter(Boolean).map((l) => fromLichess(JSON.parse(l) as LichessGame)).filter((g): g is ApiGame => !!g);
   const byUrl = new Map(old.map((g) => [g.url, g]));
   for (const g of fresh) byUrl.set(g.url, g);

@@ -2,6 +2,7 @@ import { pvScore } from './candidates';
 import { fetchAllGames, importChessComGames, opponentMoveCounts, readGames, type ChessComImportSummary } from './chesscom';
 import { applyMove, START, turnOf, type Color } from './fen';
 import { lichessQueue, RateLimitedError } from './http';
+import { t } from './i18n';
 import { cloudEval, explorer, fetchLichessGames } from './lichess';
 import { lineLabel } from './pgn';
 import { moveKey, RepGraph } from './repertoire';
@@ -241,13 +242,13 @@ export async function syncGames(s: Settings, lookup: Lookup | null, onProgress: 
     [s.lichessUsername.trim(), (u: string) => fetchLichessGames(u, s)],
   ] as const) {
     if (!user) continue;
-    onProgress('A descarregar partidas…');
+    onProgress(t('autorep.downloading'));
     const api = await get(user);
-    read.push(...(await readGames(api, user, (n) => onProgress(`A ler partidas… ${n}/${api.length}`))));
+    read.push(...(await readGames(api, user, (n) => onProgress(t('autorep.reading', { done: n, total: api.length })))));
   }
   const records = read.map((r) => r.rec);
-  onProgress(`${records.length} partidas. A analisar posições…`);
-  const repertoires = lookup ? await buildAutoRepertoires(records, lookup, (n) => onProgress(`${records.length} partidas. A analisar posições… ${n}`)) : 0;
+  onProgress(t('autorep.analysing', { games: records.length }));
+  const repertoires = lookup ? await buildAutoRepertoires(records, lookup, (n) => onProgress(t('autorep.analysingN', { games: records.length, nodes: n }))) : 0;
   const graphs = { white: await loadGraph('white'), black: await loadGraph('black') };
   return { ...(await importChessComGames(read, graphs)), repertoires };
 }

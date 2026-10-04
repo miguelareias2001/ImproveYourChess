@@ -5,6 +5,7 @@ import { makeSanAndPlay, parseSan } from 'chessops/san';
 import type { Move, NormalMove } from 'chessops/types';
 import { makeSquare, parseUci, squareFile, squareRank } from 'chessops/util';
 import { normalizeMove } from 'chessops/chess';
+import { t } from './i18n';
 
 export const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
@@ -14,9 +15,9 @@ export type Position = Chess;
 /** Posição a partir de FEN (completa ou sem contadores). Lança erro se inválida. */
 export function posFromFen(fen: string): Position {
   const setup = parseFen(fen.trim());
-  if (setup.isErr) throw new Error(`FEN inválida: ${fen}`);
+  if (setup.isErr) throw new Error(t('fen.invalid', { fen }));
   const pos = Chess.fromSetup(setup.value);
-  if (pos.isErr) throw new Error(`Posição ilegal: ${fen}`);
+  if (pos.isErr) throw new Error(t('fen.illegal', { fen }));
   return pos.value;
 }
 

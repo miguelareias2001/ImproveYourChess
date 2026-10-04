@@ -2,6 +2,7 @@ import type { Color } from './fen';
 import { applyMove, START, turnOf } from './fen';
 import { db } from './db';
 import { cachedFetch, chessComQueue, queuedJson } from './http';
+import { t } from './i18n';
 import { parsePgn, type ParsedMove } from './pgn';
 import { cardKey, lineBefore, type RepGraph } from './repertoire';
 import type { ChessComGameRecord } from './types';
@@ -38,7 +39,7 @@ export function archiveTtl(archiveUrl: string, now = new Date()): number {
 
 async function getJson<T>(url: string): Promise<T> {
   const j = await queuedJson<T>(chessComQueue, url);
-  if (j === null) throw new Error('Chess.com: utilizador não encontrado.');
+  if (j === null) throw new Error(t('chesscom.userNotFound'));
   return j;
 }
 

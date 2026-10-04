@@ -6,10 +6,9 @@ import { winRateByOpening } from '../lib/chesscom';
 import { checkLichessToken } from '../lib/oauth';
 import { db } from '../lib/db';
 import { applyMove, turnOf } from '../lib/fen';
+import { t } from '../lib/i18n';
 import { resultsByColor, score } from '../lib/stats';
 import type { ChessComGameRecord, Gap } from '../lib/types';
-
-const BUSY = 'As partidas já estão a ser atualizadas — tenta daqui a pouco.';
 
 export function GamesView() {
   const { settings, setSettings, go, bump, dataVersion, runJob, job, toast } = useApp();
@@ -29,13 +28,13 @@ export function GamesView() {
 
   async function sync() {
     if (!hasAccount(accounts)) return;
-    if (!settings.lichessToken) { toast('Liga primeiro o Lichess (Perfil) — é daí que vêm os melhores lances.'); go({ name: 'profile' }); return; }
-    if (syncing()) { toast(BUSY); return; }
+    if (!settings.lichessToken) { toast(t('games.connectLichess')); go({ name: 'profile' }); return; }
+    if (syncing()) { toast(t('games.busy')); return; }
     await setSettings(accounts);
-    runJob('A montar o teu repertório', async (p) => {
+    runJob(t('games.building'), async (p) => {
       await checkLichessToken(settings.lichessToken); // antes de descarregar as partidas, não no fim
       const r = await lockedSync(accounts, lichessLookup(settings), p);
-      return r ? `${r.fetched} partidas lidas: ${r.repertoires} aberturas no teu repertório ✓` : BUSY;
+      return r ? t('games.built', { games: r.fetched, reps: r.repertoires }) : t('games.busy');
     });
   }
 
@@ -58,27 +57,27 @@ export function GamesView() {
 
   return (
     <div class="page">
-      <h1 class="page-title">Partidas</h1>
+      <h1 class="page-title">{t('games.title')}</h1>
       <div class="card">
-        <label class="label">Utilizador do Chess.com</label>
-        <input placeholder="o teu username" value={cc} onInput={(e) => setCc((e.target as HTMLInputElement).value)} />
-        <label class="label">Utilizador do Lichess</label>
-        <input placeholder="o teu username" value={li} onInput={(e) => setLi((e.target as HTMLInputElement).value)} />
-        <button class="cta" onClick={sync} disabled={!!job || !navigator.onLine || !hasAccount(accounts)}>{games.length ? 'Atualizar' : 'Importar'}</button>
+        <label class="label">{t('games.ccUser')}</label>
+        <input placeholder={t('games.yourUsername')} value={cc} onInput={(e) => setCc((e.target as HTMLInputElement).value)} />
+        <label class="label">{t('games.liUser')}</label>
+        <input placeholder={t('games.yourUsername')} value={li} onInput={(e) => setLi((e.target as HTMLInputElement).value)} />
+        <button class="cta" onClick={sync} disabled={!!job || !navigator.onLine || !hasAccount(accounts)}>{games.length ? t('games.update') : t('games.import')}</button>
         {job ? <p class="muted small">{job.label}: {job.msg}</p> : (
-          <p class="muted small">{games.length ? `${games.length} partidas importadas. Atualizar refaz o repertório com as partidas novas — o teu progresso mantém-se.` : 'A app lê as tuas partidas e monta um repertório para cada abertura que jogas. A primeira vez demora alguns minutos.'}</p>
+          <p class="muted small">{games.length ? `${t('games.imported', { n: games.length })} ${t('games.updateHint')}` : t('games.intro')}</p>
         )}
       </div>
 
       {habitList.length > 0 && (
         <section>
-          <h2 class="section-title">Erros habituais</h2>
-          <p class="muted small">Onde sais do teu repertório. Estas posições aparecem primeiro no treino.</p>
+          <h2 class="section-title">{t('games.habits')}</h2>
+          <p class="muted small">{t('games.habitsHint')}</p>
           {habitList.slice(0, 15).map((h) => (
             <div class="card habit" key={h.fen + h.played}>
-              <div class="san-line">{h.line || 'Início'}</div>
-              <div>Jogas <b class="bad">{h.played}</b> · melhor <b class="good">{h.expected.join(' / ')}</b> <span class="muted small">({h.n}×)</span></div>
-              <button class="small-btn" onClick={() => go({ name: 'train', plan: { kind: 'review', color: turnOf(h.fen), rootFen: h.fen, label: h.line } })}>Treinar</button>
+              <div class="san-line">{h.line || t('games.start')}</div>
+              <div>{t('games.youPlay')} <b class="bad">{h.played}</b> · {t('games.better')} <b class="good">{h.expected.join(' / ')}</b> <span class="muted small">({h.n}×)</span></div>
+              <button class="small-btn" onClick={() => go({ name: 'train', plan: { kind: 'review', color: turnOf(h.fen), rootFen: h.fen, label: h.line } })}>{t('games.train')}</button>
             </div>
           ))}
         </section>
@@ -86,10 +85,10 @@ export function GamesView() {
 
       {rates.length > 0 && (
         <section>
-          <h2 class="section-title">Resultados por abertura</h2>
+          <h2 class="section-title">{t('games.results')}</h2>
           <div class="card">
             <table class="table">
-              <thead><tr><th>Abertura</th><th>Jogos</th><th>Pontos</th><th>vs média</th></tr></thead>
+              <thead><tr><th>{t('games.col.opening')}</th><th>{t('games.col.games')}</th><th>{t('games.col.score')}</th><th>{t('games.col.vsAvg')}</th></tr></thead>
               <tbody>
                 {rates.slice(0, 20).map((r) => {
                   const s = score(r);
@@ -111,13 +110,13 @@ export function GamesView() {
 
       {gaps.length > 0 && (
         <details class="card">
-          <summary>Lances dos adversários que ainda não preparaste ({gaps.length})</summary>
+          <summary>{t('games.gaps', { count: gaps.length })}</summary>
           <ul class="plain">
             {gaps.slice(0, 30).map((g) => (
               <li key={g.key}>
                 <span class="san-line">{g.line}</span> <span class="muted small">×{g.count}</span>
-                <button class="text-btn" onClick={() => { const m = applyMove(g.fen, g.uci); go({ name: 'builder', fen: m?.toFen ?? g.fen }); }}>preparar</button>
-                <button class="text-btn" onClick={async () => { await (await db()).delete('gaps', g.key); bump(); }}>ignorar</button>
+                <button class="text-btn" onClick={() => { const m = applyMove(g.fen, g.uci); go({ name: 'builder', fen: m?.toFen ?? g.fen }); }}>{t('games.prepare')}</button>
+                <button class="text-btn" onClick={async () => { await (await db()).delete('gaps', g.key); bump(); }}>{t('games.ignore')}</button>
               </li>
             ))}
           </ul>

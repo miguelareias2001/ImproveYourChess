@@ -1,4 +1,5 @@
 /** Pedidos ao Maia (worker carregado só no primeiro pedido). */
+import { t } from './i18n';
 
 export interface MaiaResult {
   policy: { uci: string; p: number }[]; // probabilidade de cada lance legal, por ordem decrescente
@@ -24,7 +25,7 @@ export function maia(fen: string, eloSelf: number, eloOppo = eloSelf): Promise<M
     worker.onerror = () => {
       worker?.terminate();
       worker = undefined;
-      for (const p of pending.values()) p.reject(new Error('O Maia não carregou.'));
+      for (const p of pending.values()) p.reject(new Error(t('maiaClient.failed')));
       pending.clear();
     };
   }
