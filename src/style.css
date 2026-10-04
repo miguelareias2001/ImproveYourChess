@@ -78,6 +78,10 @@ button.icon { background: none; border: none; font-size: 26px; min-height: 40px;
 input, select, textarea { width: 100%; background: var(--card2); color: var(--fg); border: 1px solid var(--line); border-radius: 12px; padding: 12px; font-size: 16px; margin: 4px 0 8px; font-family: inherit; }
 input[type='checkbox'] { width: auto; margin: 0; }
 .row { display: flex; gap: 8px; align-items: center; }
+.sync-panel { display: flex; flex-direction: column; gap: 10px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.sync-panel .qr { align-self: center; width: 200px; background: #fff; border-radius: 8px; }
+.sync-panel .qr svg { display: block; width: 100%; height: auto; }
+.sync-code { align-self: center; font-size: 15px; letter-spacing: 1px; user-select: all; word-break: break-all; text-align: center; }
 .row input { flex: 1; margin: 0; }
 .field { display: block; margin-bottom: 6px; }
 .field span { display: block; font-size: 14px; }

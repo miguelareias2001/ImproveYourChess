@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { useApp } from '../app';
 import { FullscreenButton } from '../components/FullscreenButton';
+import { SyncJoin } from '../components/Sync';
 import { hasAccount, lichessLookup } from '../lib/autorep';
 import { lockedSync } from '../lib/autosync';
 import { t } from '../lib/i18n';
@@ -9,7 +10,7 @@ import { checkLichessToken, startLichessLogin } from '../lib/oauth';
 /** Primeira utilização: Lichess (base de dados) → de onde vem o repertório (partidas do Chess.com/Lichess ou catálogo). */
 export function OnboardingView() {
   const { settings, setSettings, runJob, go, toast } = useApp();
-  const [step, setStep] = useState<'welcome' | 'lichess' | 'source'>(settings.lichessToken ? 'source' : 'welcome');
+  const [step, setStep] = useState<'welcome' | 'lichess' | 'source' | 'device'>(settings.lichessToken ? 'source' : 'welcome');
   const [cc, setCc] = useState(settings.chesscomUsername);
   const [li, setLi] = useState(settings.lichessUsername);
   const accounts = { ...settings, chesscomUsername: cc.trim(), lichessUsername: li.trim() };
@@ -53,6 +54,17 @@ export function OnboardingView() {
             <li><b>{t('onboarding.p3')}</b><span>{t('onboarding.p3Text')}</span></li>
           </ul>
           <button class="cta big" onClick={() => setStep('lichess')}>{t('onboarding.start')}</button>
+          <button class="text-btn" onClick={() => setStep('device')}>{t('onboarding.otherDevice')}</button>
+        </div>
+      )}
+
+      {step === 'device' && (
+        <div class="ob-step">
+          <div class="ob-logo">⇄</div>
+          <h1>{t('onboarding.otherDeviceTitle')}</h1>
+          <p class="muted">{t('onboarding.otherDeviceText')}</p>
+          <SyncJoin />
+          <button class="text-btn" onClick={() => setStep('welcome')}>{t('app.back')}</button>
         </div>
       )}
 

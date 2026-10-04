@@ -167,6 +167,7 @@ export interface Settings {
   onboarded: boolean;
   focusRepId?: string; // abertura de onde vem a lição do "Treino de hoje"
   language: 'auto' | 'pt' | 'en'; // auto: a língua do navegador
+  updatedAt?: number; // última mudança de uma definição partilhada entre aparelhos
 }
 
 export const DEFAULT_SETTINGS: Settings = {

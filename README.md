@@ -1,7 +1,8 @@
 # Improve Your Chess — treino de aberturas
 
 PWA (Android) para treinar um repertório de aberturas com repetição espaçada (FSRS).
-Sem servidor: alojamento estático + dados locais (IndexedDB). Custo 0 €.
+Alojamento estático + dados locais (IndexedDB). O único servidor é opcional: guarda, cifrados, os dados de quem
+sincroniza aparelhos (Cloudflare Pages Function + KV, plano gratuito).
 
 ## Correr localmente
 
@@ -16,7 +17,10 @@ npm run build    # gera dist/ (estático)
 
 1. Cloudflare → Workers & Pages → Create → Pages → ligar ao repositório GitHub.
 2. Branch de produção `main`, comando `npm run build`, pasta `dist`. Cada push para `main` publica.
-3. No Android (Chrome), abrir o URL → menu → **Instalar app**.
+3. Sincronização de aparelhos: Workers & Pages → KV → criar um namespace (p. ex. `iyc-sync`); no projeto Pages →
+   Settings → Bindings → adicionar **KV namespace** com o nome `SYNC` (Production e Preview) e voltar a publicar.
+   Sem isto a app funciona na mesma, só a sincronização responde 503.
+4. No Android (Chrome), abrir o URL → menu → **Instalar app**.
 
 O workflow `.github/workflows/ci.yml` corre os testes e o build em cada push.
 `public/_headers` aplica a CSP (só Lichess e Chess.com na rede; `wasm-unsafe-eval` para os motores) e os outros cabeçalhos de segurança no Cloudflare Pages.
@@ -30,6 +34,24 @@ na cache `engine-sf<versão>-ort<versão>` do service worker (funcionam offline)
 versão a cache muda de nome e a antiga apaga-se ao arrancar. Perfil → Avançado → **Apagar motores** limpa-as. Se um motor
 não carregar ou o Stockfish ficar 60 s sem responder, o pedido falha e o próximo arranca o motor de novo.
 Uma versão nova da app só entra (recarrega) fora do treino e de montagens em curso.
+
+## Sincronizar aparelhos
+
+Perfil → **Sincronizar aparelhos** → Criar código. Os outros aparelhos leem o QR (abre a app com `#sync=CÓDIGO`) ou
+escrevem o código (Perfil, ou "Já usas a app noutro aparelho?" no início). Não há contas: o código (26 letras e
+algarismos, aleatório) é a chave.
+
+1. Do código saem um id (SHA-256) e uma chave AES-GCM. O servidor (`functions/api/sync/[id].ts`) só vê o id e um
+   bloco cifrado; sem o código não consegue ler nada.
+2. Cada sincronização: lê o bloco, junta-o com os dados locais registo a registo, grava e envia de volta só se mudou.
+   Corre ao abrir a app, ao voltar a ela (no máximo de 30 em 30 s) e ao sair dela.
+3. Regras da junção: cartões e exercícios ficam com a revisão mais recente; o histórico de revisões é a união; um
+   repertório e os seus lances vêm do aparelho que o mudou por último; repertórios e lacunas apagados não voltam
+   (marca de apagado); nas definições ganha a mudança mais recente. O token do Lichess e o estado da importação do
+   Chess.com ficam em cada aparelho.
+
+No iPhone, a app instalada no ecrã principal não partilha dados com o Safari: ler o QR com a câmara abre o Safari, por
+isso aí escreve-se o código dentro da app.
 
 ## Línguas
 
@@ -62,6 +84,7 @@ Para acrescentar um texto:
 | `src/lib/candidates.ts` | Junta Explorer + cloud eval, lance prático, erros comuns |
 | `src/lib/lichess.ts` / `chesscom.ts` | APIs públicas + cache em IndexedDB; partidas do Lichess (NDJSON, incremental) convertidas para o formato do Chess.com |
 | `src/lib/store.ts` / `db.ts` / `backup.ts` | IndexedDB, importação/reimportação, backup JSON |
+| `src/lib/cloudsync.ts` + `functions/api/sync/[id].ts` | Sincronizar aparelhos: código, cifra AES-GCM, junção registo a registo; Function que guarda o bloco no KV |
 | `src/lib/lessons.ts` | Lições de uma abertura (caminho estilo Lotus): linhas por frequência, ≤ 4 lances novos cada |
 | `src/lib/deepen.ts` | Teoria que cresce: quando o caminho de uma abertura auto/catálogo está quase no fim, monta o nível seguinte |
 | `src/lib/catalog.ts` | Catálogo de 20 aberturas populares montadas com o Lichess; "Adotar o meu lance" |

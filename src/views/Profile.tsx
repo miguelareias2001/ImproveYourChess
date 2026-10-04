@@ -1,4 +1,5 @@
 import { useApp } from '../app';
+import { SyncSection } from '../components/Sync';
 import { exportBackup, importBackup } from '../lib/backup';
 import { dropEngineCaches } from '../lib/engine';
 import { revokeLichessToken, startLichessLogin } from '../lib/oauth';
@@ -92,6 +93,7 @@ export function ProfileView() {
 
       <h2 class="section-title">{t('profile.data')}</h2>
       <div class="card list">
+        <SyncSection />
         <div class="item" onClick={doExport}><b>{t('profile.export')}</b><span class="chev">›</span></div>
         <label class="item"><b>{t('profile.restore')}</b><span class="chev">›</span><input type="file" accept="application/json,.json" hidden onChange={(e) => doImport((e.target as HTMLInputElement).files?.[0])} /></label>
       </div>

@@ -13,8 +13,8 @@ export async function exportBackup(): Promise<string> {
     if (s === 'kv') {
       const keys = await d.getAllKeys('kv');
       const vals = await d.getAll('kv');
-      // o token do Lichess não sai do dispositivo
-      data.kv = keys.map((k, i) => [k, k === 'settings' ? { ...(vals[i] as object), lichessToken: '' } : vals[i]]);
+      // o token do Lichess e o código de sincronização não saem do dispositivo
+      data.kv = keys.map((k, i) => [k, k === 'settings' ? { ...(vals[i] as object), lichessToken: '' } : vals[i]]).filter(([k]) => k !== 'sync');
     } else {
       data[s] = await d.getAll(s as Exclude<StoreName, 'kv'>);
     }
@@ -23,7 +23,7 @@ export async function exportBackup(): Promise<string> {
 }
 
 const DATE_KEYS = new Set(['due', 'last_review']);
-function reviveDates(v: unknown): unknown {
+export function reviveDates(v: unknown): unknown {
   if (Array.isArray(v)) return v.map(reviveDates);
   if (v && typeof v === 'object') {
     const o: Record<string, unknown> = {};
@@ -34,7 +34,7 @@ function reviveDates(v: unknown): unknown {
 }
 
 /** Só os campos conhecidos e com o tipo certo: um backup estragado não impede a app de arrancar. */
-function cleanSettings(v: unknown): Partial<Settings> {
+export function cleanSettings(v: unknown): Partial<Settings> {
   const out: Record<string, unknown> = {};
   const defaults = DEFAULT_SETTINGS as unknown as Record<string, unknown>;
   for (const [k, x] of Object.entries(v && typeof v === 'object' ? v : {})) {
@@ -44,7 +44,7 @@ function cleanSettings(v: unknown): Partial<Settings> {
   return out;
 }
 
-/** Restaura um backup (substitui todos os dados). O Lichess deste dispositivo continua ligado. */
+/** Restaura um backup (substitui todos os dados). O Lichess e a sincronização deste dispositivo continuam ligados. */
 export async function importBackup(json: string): Promise<void> {
   const data = JSON.parse(json);
   if (data?.app !== 'improveyourchess') throw new Error(t('backup.notBackup'));
@@ -57,6 +57,7 @@ export async function importBackup(json: string): Promise<void> {
   if (data.mistake === undefined && Array.isArray(data.games)) data.games = data.games.map(({ analysed: _, ...g }: { analysed?: number }) => g);
   const { lichessToken } = await getSettings();
   const d = await db();
+  const sync = await d.get('kv', 'sync');
   const tx = d.transaction([...STORES], 'readwrite');
   for (const s of STORES) {
     if (s === 'cache') continue;
@@ -66,7 +67,8 @@ export async function importBackup(json: string): Promise<void> {
   for (const s of STORES) {
     if (s === 'cache') continue;
     if (s === 'kv') {
-      for (const [k, v] of (data.kv ?? []) as [string, unknown][]) ops.push(tx.objectStore('kv').put(k === 'settings' ? { ...cleanSettings(v), lichessToken } : v, k));
+      for (const [k, v] of (data.kv ?? []) as [string, unknown][]) if (k !== 'sync') ops.push(tx.objectStore('kv').put(k === 'settings' ? { ...cleanSettings(v), lichessToken } : v, k));
+      if (sync) ops.push(tx.objectStore('kv').put(sync, 'sync'));
       continue;
     }
     for (const row of (data[s] ?? []) as unknown[]) {

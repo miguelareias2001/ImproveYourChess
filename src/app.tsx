@@ -4,6 +4,7 @@ import { useCallback, useContext, useEffect, useRef, useState } from 'preact/hoo
 import { getSettings, saveSettings } from './lib/db';
 import type { Color } from './lib/fen';
 import { autoSync } from './lib/autosync';
+import { autoCloudSync, getSyncState, joinSync, parseSyncCode } from './lib/cloudsync';
 import { analyseGames } from './lib/diagnosis';
 import { UnauthorizedError } from './lib/http';
 import { pruneLichessCache } from './lib/lichess';
@@ -114,6 +115,19 @@ export function App() {
 
   useEffect(() => {
     (async () => {
+      // link de sincronização de outro aparelho (QR): liga este antes de carregar os dados
+      if (location.hash.includes('sync=')) {
+        const code = parseSyncCode(location.hash);
+        history.replaceState(null, '', location.pathname + location.search);
+        if (code && (code === (await getSyncState())?.code || confirm(t('sync.linkConfirm')))) {
+          try {
+            await joinSync(code);
+            toast(t('sync.done'));
+          } catch (e) {
+            toast(t('app.error', { msg: (e as Error).message }));
+          }
+        }
+      }
       let s = await getSettings();
       setLang(resolveLang(s.language));
       // quem já tinha repertórios antes do novo ecrã inicial não repete a configuração
@@ -158,6 +172,19 @@ export function App() {
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [settings?.onboarded]);
+
+  // sincronização entre aparelhos ao abrir a app, ao voltar a ela e ao sair (para levar o treino feito)
+  useEffect(() => {
+    const run = async () => {
+      if (await autoCloudSync(document.visibilityState === 'hidden' ? 0 : 30_000)) {
+        setS(await getSettings());
+        bump();
+      }
+    };
+    run();
+    document.addEventListener('visibilitychange', run);
+    return () => document.removeEventListener('visibilitychange', run);
+  }, []);
 
   const runJob = useCallback(async (label: string, fn: (p: (m: string) => void) => Promise<string | void>) => {
     if (jobRef.current) { toast(t('app.jobBusy')); return; }

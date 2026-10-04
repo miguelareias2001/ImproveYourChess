@@ -61,8 +61,25 @@ export async function getSettings(): Promise<Settings> {
   return { ...DEFAULT_SETTINGS, ...(s ?? {}) };
 }
 
+/** Definições iguais em todos os aparelhos (as outras são deste dispositivo). */
+export function sharedSettings(s: Partial<Settings>): string {
+  const { lichessToken: _t, chesscomSyncedAt: _c, updatedAt: _u, ...rest } = s;
+  return JSON.stringify(Object.keys(rest).sort().map((k) => [k, rest[k as keyof typeof rest]]));
+}
+
+/** Grava as definições; `updatedAt` só avança quando muda uma definição partilhada (decide a sincronização). */
 export async function saveSettings(s: Settings) {
-  await (await db()).put('kv', s, 'settings');
+  const d = await db();
+  const prev = (await d.get('kv', 'settings')) as Partial<Settings> | undefined;
+  const changed = sharedSettings({ ...DEFAULT_SETTINGS, ...prev }) !== sharedSettings(s);
+  await d.put('kv', { ...s, updatedAt: changed ? Date.now() : prev?.updatedAt }, 'settings');
+}
+
+/** Lembra o que foi apagado, para a sincronização não o trazer de volta de outro aparelho. */
+export async function addTombstone(store: 'repertoires' | 'gaps', key: string, now = Date.now()) {
+  const d = await db();
+  const list = ((await d.get('kv', 'tombstones')) ?? []) as [string, number][];
+  await d.put('kv', [...list.filter(([k]) => k !== `${store}|${key}`), [`${store}|${key}`, now]], 'tombstones');
 }
 
 export function groupByRep(moves: RepMove[]): Map<string, RepMove[]> {

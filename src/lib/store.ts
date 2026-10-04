@@ -1,4 +1,4 @@
-import { db } from './db';
+import { addTombstone, db } from './db';
 import { DIAGNOSIS_V } from './diagnose';
 import type { Color } from './fen';
 import { t } from './i18n';
@@ -104,6 +104,22 @@ export async function deleteRepertoire(id: string) {
   await tx.objectStore('repMoves').delete(id);
   await tx.objectStore('repertoires').delete(id);
   await tx.done;
+  await addTombstone('repertoires', id);
+}
+
+export async function ignoreGap(key: string) {
+  await (await db()).delete('gaps', key);
+  await addTombstone('gaps', key);
+}
+
+/** Grava os lances de um repertório e marca-o como alterado (a sincronização fica com a versão mais recente). */
+async function putRepMoves(repId: string, moves: RepMove[]) {
+  const d = await db();
+  const tx = d.transaction(['repMoves', 'repertoires'], 'readwrite');
+  const rep = await tx.objectStore('repertoires').get(repId);
+  await tx.objectStore('repMoves').put({ repId, moves });
+  if (rep) await tx.objectStore('repertoires').put({ ...rep, updatedAt: Date.now() });
+  await tx.done;
 }
 
 export async function createBuiltRepertoire(name: string, color: Color, rootFen: string): Promise<Repertoire> {
@@ -146,7 +162,7 @@ export async function addMove(rep: Repertoire, m: Omit<RepMove, 'key' | 'repId' 
 export async function setMoveComment(repId: string, fen: string, uci: string, comment: string) {
   const moves = await getRepMoves(repId);
   const k = moveKey(repId, fen, uci);
-  await (await db()).put('repMoves', { repId, moves: moves.map((m) => (m.key === k ? { ...m, comment } : m)) });
+  await putRepMoves(repId, moves.map((m) => (m.key === k ? { ...m, comment } : m)));
 }
 
 /** Remove um lance e tudo o que só é alcançável através dele nesse repertório (RF-06). */
@@ -159,7 +175,7 @@ export async function removeMoveSubtree(repId: string, fen: string, uci: string)
   const remaining = all.filter((m) => m !== target);
   const alive = new RepGraph(rep.color, remaining, [rep.rootFen]).reachable(rep.rootFen);
   const keep = remaining.filter((m) => alive.has(m.fen));
-  await d.put('repMoves', { repId, moves: keep });
+  await putRepMoves(repId, keep);
   return all.length - keep.length;
 }
 

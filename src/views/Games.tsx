@@ -6,6 +6,7 @@ import { winRateByOpening } from '../lib/chesscom';
 import { checkLichessToken } from '../lib/oauth';
 import { db } from '../lib/db';
 import { applyMove, turnOf } from '../lib/fen';
+import { ignoreGap } from '../lib/store';
 import { t } from '../lib/i18n';
 import { resultsByColor, score } from '../lib/stats';
 import type { ChessComGameRecord, Gap } from '../lib/types';
@@ -116,7 +117,7 @@ export function GamesView() {
               <li key={g.key}>
                 <span class="san-line">{g.line}</span> <span class="muted small">×{g.count}</span>
                 <button class="text-btn" onClick={() => { const m = applyMove(g.fen, g.uci); go({ name: 'builder', fen: m?.toFen ?? g.fen }); }}>{t('games.prepare')}</button>
-                <button class="text-btn" onClick={async () => { await (await db()).delete('gaps', g.key); bump(); }}>{t('games.ignore')}</button>
+                <button class="text-btn" onClick={async () => { await ignoreGap(g.key); bump(); }}>{t('games.ignore')}</button>
               </li>
             ))}
           </ul>
