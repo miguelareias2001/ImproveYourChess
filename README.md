@@ -18,7 +18,7 @@ npm run build    # gera dist/ (estático)
 1. Cloudflare → Workers & Pages → Create → Pages → ligar ao repositório GitHub.
 2. Branch de produção `main`, comando `npm run build`, pasta `dist`. Cada push para `main` publica.
 3. Sincronização de aparelhos: Workers & Pages → KV → criar um namespace (p. ex. `iyc-sync`); no projeto Pages →
-   Settings → Bindings → adicionar **KV namespace** com o nome `SYNC` (Production e Preview) e voltar a publicar.
+   Settings → Bindings → adicionar **KV namespace** com o nome `SYNC` (em Production; Preview só se usares outros branches) e voltar a publicar.
    Sem isto a app funciona na mesma, só a sincronização responde 503.
 4. No Android (Chrome), abrir o URL → menu → **Instalar app**.
 
