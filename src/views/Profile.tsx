@@ -2,9 +2,11 @@ import { useApp } from '../app';
 import { exportBackup, importBackup } from '../lib/backup';
 import { dropEngineCaches } from '../lib/engine';
 import { revokeLichessToken, startLichessLogin } from '../lib/oauth';
+import { t } from '../lib/i18n';
 import type { Settings } from '../lib/types';
 
-const SPEEDS: [number, string][] = [[150, 'Rápido'], [350, 'Normal'], [700, 'Lento']];
+const SPEEDS = [[150, 'profile.speed.fast'], [350, 'profile.speed.normal'], [700, 'profile.speed.slow']] as const;
+const LANGUAGES: [Settings['language'], string][] = [['auto', ''], ['pt', 'Português'], ['en', 'English']];
 
 export function ProfileView() {
   const { settings: s, setSettings, go, toast, diagnose } = useApp();
@@ -20,50 +22,50 @@ export function ProfileView() {
   }
 
   async function doImport(f: File | undefined) {
-    if (!f || !confirm('Substituir TODOS os dados atuais pelo backup?')) return;
+    if (!f || !confirm(t('profile.restoreConfirm'))) return;
     try {
       await importBackup(await f.text());
-      toast('Backup restaurado. A recarregar…');
+      toast(t('profile.restored'));
       setTimeout(() => location.reload(), 800);
     } catch (e) {
-      toast(`Erro: ${(e as Error).message}`);
+      toast(t('app.error', { msg: (e as Error).message }));
     }
   }
 
   async function analyseNow() {
     const r = await diagnose();
-    if (!r) toast('Já está a analisar, ou o motor não carregou.');
-    else if (!r.games) toast('Não há partidas por analisar.');
+    if (!r) toast(t('profile.analyseBusy'));
+    else if (!r.games) toast(t('profile.nothingToAnalyse'));
   }
 
   async function deleteEngines() {
-    if (!confirm('Apagar os motores deste dispositivo? Voltam a descarregar-se quando forem precisos.')) return;
+    if (!confirm(t('profile.deleteEnginesConfirm'))) return;
     await dropEngineCaches(false);
-    toast('Motores apagados.');
+    toast(t('profile.enginesDeleted'));
   }
 
   return (
     <div class="page">
-      <h1 class="page-title">Perfil</h1>
+      <h1 class="page-title">{t('profile.title')}</h1>
 
-      <h2 class="section-title">Contas</h2>
+      <h2 class="section-title">{t('profile.accounts')}</h2>
       <div class="card list">
         <div class="item">
-          <div><b>Lichess</b><div class="muted small">{s.lichessToken ? 'Ligado — base de dados e avaliações' : 'Necessário para montar aberturas'}</div></div>
+          <div><b>Lichess</b><div class="muted small">{s.lichessToken ? t('profile.lichessOn') : t('profile.lichessOff')}</div></div>
           {s.lichessToken
-            ? <button class="small-btn ghost" onClick={() => { if (!confirm('Desligar o Lichess?')) return; revokeLichessToken(s.lichessToken); set({ lichessToken: '' }); }}>Desligar</button>
-            : <button class="small-btn" onClick={startLichessLogin}>Entrar</button>}
+            ? <button class="small-btn ghost" onClick={() => { if (!confirm(t('profile.disconnectConfirm'))) return; revokeLichessToken(s.lichessToken); set({ lichessToken: '' }); }}>{t('profile.disconnect')}</button>
+            : <button class="small-btn" onClick={startLichessLogin}>{t('profile.signIn')}</button>}
         </div>
         <div class="item" onClick={() => go({ name: 'games' })}>
-          <div><b>Partidas</b><div class="muted small">{[s.chesscomUsername && `Chess.com: ${s.chesscomUsername}`, s.lichessUsername && `Lichess: ${s.lichessUsername}`].filter(Boolean).join(' · ') || 'Nenhuma conta'}</div></div>
+          <div><b>{t('profile.games')}</b><div class="muted small">{[s.chesscomUsername && `Chess.com: ${s.chesscomUsername}`, s.lichessUsername && `Lichess: ${s.lichessUsername}`].filter(Boolean).join(' · ') || t('profile.noAccount')}</div></div>
           <span class="chev">›</span>
         </div>
       </div>
 
-      <h2 class="section-title">Treino</h2>
+      <h2 class="section-title">{t('profile.training')}</h2>
       <div class="card list">
         <div class="item">
-          <div><b>Lances novos por dia</b><div class="muted small">Quantos lances aprendes no treino de hoje</div></div>
+          <div><b>{t('profile.newPerDay')}</b><div class="muted small">{t('profile.newPerDayHint')}</div></div>
           <div class="stepper">
             <button onClick={() => set({ newPerDay: Math.max(1, s.newPerDay - 2) })}>−</button>
             <b>{s.newPerDay}</b>
@@ -71,40 +73,46 @@ export function ProfileView() {
           </div>
         </div>
         <div class="item">
-          <div><b>Velocidade do adversário</b></div>
+          <div><b>{t('profile.opponentSpeed')}</b></div>
           <select class="compact" value={String(SPEEDS.find(([ms]) => ms >= s.autoplayDelayMs)?.[0] ?? 350)} onChange={(e) => set({ autoplayDelayMs: Number((e.target as HTMLSelectElement).value) })}>
-            {SPEEDS.map(([ms, l]) => <option key={ms} value={ms}>{l}</option>)}
+            {SPEEDS.map(([ms, l]) => <option key={ms} value={ms}>{t(l)}</option>)}
           </select>
         </div>
         <label class="item">
-          <div><b>Modo cego</b><div class="muted small">Sem destaque do último lance</div></div>
+          <div><b>{t('profile.blindMode')}</b><div class="muted small">{t('profile.blindModeHint')}</div></div>
           <input type="checkbox" class="switch" checked={s.blindMode} onChange={(e) => set({ blindMode: (e.target as HTMLInputElement).checked })} />
         </label>
-      </div>
-
-      <h2 class="section-title">Dados</h2>
-      <div class="card list">
-        <div class="item" onClick={doExport}><b>Exportar backup</b><span class="chev">›</span></div>
-        <label class="item"><b>Restaurar backup</b><span class="chev">›</span><input type="file" accept="application/json,.json" hidden onChange={(e) => doImport((e.target as HTMLInputElement).files?.[0])} /></label>
-      </div>
-
-      <h2 class="section-title">Avançado</h2>
-      <div class="card list">
-        <div class="item" onClick={() => go({ name: 'builder' })}><div><b>Explorador de lances</b><div class="muted small">Ver e editar a árvore com dados do Lichess</div></div><span class="chev">›</span></div>
-        <div class="item" onClick={() => go({ name: 'pgn' })}><div><b>Importar PGN</b><div class="muted small">Repertórios teus em PGN</div></div><span class="chev">›</span></div>
-        <div class="item" onClick={() => go({ name: 'params' })}><div><b>Parâmetros</b><div class="muted small">Ratings do Explorer, FSRS…</div></div><span class="chev">›</span></div>
         <div class="item">
-          <div><b>Exercícios novos por dia</b><div class="muted small">Erros das tuas partidas que entram no treino</div></div>
+          <div><b>{t('profile.language')}</b></div>
+          <select class="compact" value={s.language} onChange={(e) => set({ language: (e.target as HTMLSelectElement).value as Settings['language'] })}>
+            {LANGUAGES.map(([v, l]) => <option key={v} value={v}>{l || t('profile.language.auto')}</option>)}
+          </select>
+        </div>
+      </div>
+
+      <h2 class="section-title">{t('profile.data')}</h2>
+      <div class="card list">
+        <div class="item" onClick={doExport}><b>{t('profile.export')}</b><span class="chev">›</span></div>
+        <label class="item"><b>{t('profile.restore')}</b><span class="chev">›</span><input type="file" accept="application/json,.json" hidden onChange={(e) => doImport((e.target as HTMLInputElement).files?.[0])} /></label>
+      </div>
+
+      <h2 class="section-title">{t('profile.advanced')}</h2>
+      <div class="card list">
+        <div class="item" onClick={() => go({ name: 'builder' })}><div><b>{t('profile.explorer')}</b><div class="muted small">{t('profile.explorerHint')}</div></div><span class="chev">›</span></div>
+        <div class="item" onClick={() => go({ name: 'pgn' })}><div><b>{t('profile.pgn')}</b><div class="muted small">{t('profile.pgnHint')}</div></div><span class="chev">›</span></div>
+        <div class="item" onClick={() => go({ name: 'params' })}><div><b>{t('profile.params')}</b><div class="muted small">{t('profile.paramsHint')}</div></div><span class="chev">›</span></div>
+        <div class="item">
+          <div><b>{t('profile.mistakesPerDay')}</b><div class="muted small">{t('profile.mistakesPerDayHint')}</div></div>
           <div class="stepper">
             <button onClick={() => set({ mistakesPerDay: Math.max(1, s.mistakesPerDay - 1) })}>−</button>
             <b>{s.mistakesPerDay}</b>
             <button onClick={() => set({ mistakesPerDay: s.mistakesPerDay + 1 })}>+</button>
           </div>
         </div>
-        <div class="item" onClick={analyseNow}><div><b>Analisar partidas agora</b><div class="muted small">Procura os teus erros com o Stockfish, no dispositivo</div></div><span class="chev">›</span></div>
-        <div class="item" onClick={deleteEngines}><div><b>Apagar motores</b><div class="muted small">Liberta ~25 MB; voltam a descarregar-se quando forem precisos</div></div><span class="chev">›</span></div>
+        <div class="item" onClick={analyseNow}><div><b>{t('profile.analyseNow')}</b><div class="muted small">{t('profile.analyseNowHint')}</div></div><span class="chev">›</span></div>
+        <div class="item" onClick={deleteEngines}><div><b>{t('profile.deleteEngines')}</b><div class="muted small">{t('profile.deleteEnginesHint')}</div></div><span class="chev">›</span></div>
       </div>
-      <p class="muted small center">Os teus dados ficam só neste dispositivo.</p>
+      <p class="muted small center">{t('profile.localOnly')}</p>
     </div>
   );
 }

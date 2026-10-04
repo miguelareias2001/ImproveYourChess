@@ -166,6 +166,7 @@ export interface Settings {
   chesscomSyncedAt?: number; // última sincronização das partidas (automática ou o botão)
   onboarded: boolean;
   focusRepId?: string; // abertura de onde vem a lição do "Treino de hoje"
+  language: 'auto' | 'pt' | 'en'; // auto: a língua do navegador
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -185,4 +186,5 @@ export const DEFAULT_SETTINGS: Settings = {
   chesscomUsername: '',
   lichessUsername: '',
   onboarded: false,
+  language: 'auto',
 };

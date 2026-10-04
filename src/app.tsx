@@ -9,6 +9,7 @@ import { UnauthorizedError } from './lib/http';
 import { pruneLichessCache } from './lib/lichess';
 import type { PatternFilter } from './lib/patterns';
 import { finishLichessLogin } from './lib/oauth';
+import { resolveLang, setLang, t, type Key } from './lib/i18n';
 import { listRepertoires } from './lib/store';
 import type { Settings } from './lib/types';
 import { FullscreenButton } from './components/FullscreenButton';
@@ -70,11 +71,11 @@ interface Ctx {
 export const AppCtx = createContext<Ctx>(null as unknown as Ctx);
 export const useApp = () => useContext(AppCtx);
 
-const TABS: { route: Route; label: string; icon: string }[] = [
-  { route: { name: 'home' }, label: 'Aberturas', icon: '♞' },
-  { route: { name: 'games' }, label: 'Partidas', icon: '♟' },
-  { route: { name: 'stats' }, label: 'Estatísticas', icon: '📊' },
-  { route: { name: 'profile' }, label: 'Perfil', icon: '👤' },
+const TABS: { route: Route; label: Key; icon: string }[] = [
+  { route: { name: 'home' }, label: 'app.tab.home', icon: '♞' },
+  { route: { name: 'games' }, label: 'app.tab.games', icon: '♟' },
+  { route: { name: 'stats' }, label: 'app.tab.stats', icon: '📊' },
+  { route: { name: 'profile' }, label: 'app.tab.profile', icon: '👤' },
 ];
 
 export function App() {
@@ -99,10 +100,10 @@ export function App() {
   // erros das partidas em segundo plano (o Stockfish corre noutro fio); o progresso aparece na nota
   const diagnose = useCallback(async () => {
     try {
-      const r = await analyseGames((n, total) => setSyncNote(`A procurar erros nas partidas… ${n}/${total}`));
+      const r = await analyseGames((n, total) => setSyncNote(t('app.searchingMistakes', { n, total })));
       if (!r?.games) return r;
       bump();
-      flashNote(r.found ? `${r.found} ${r.found === 1 ? 'erro novo' : 'erros novos'} para treinar` : null);
+      flashNote(r.found ? t('app.newMistakes', { n: r.found }) : null);
       return r;
     } catch (e) {
       console.warn('Análise das partidas falhou:', e);
@@ -114,11 +115,12 @@ export function App() {
   useEffect(() => {
     (async () => {
       let s = await getSettings();
+      setLang(resolveLang(s.language));
       // quem já tinha repertórios antes do novo ecrã inicial não repete a configuração
       if (!s.onboarded && (await listRepertoires()).length) s = { ...s, onboarded: true };
       try {
         const login = await finishLichessLogin();
-        if (login) { s = { ...s, lichessToken: login.token, lichessUsername: s.lichessUsername || (login.username ?? '') }; toast('Lichess ligado ✓'); }
+        if (login) { s = { ...s, lichessToken: login.token, lichessUsername: s.lichessUsername || (login.username ?? '') }; toast(t('app.lichessConnected')); }
       } catch (e) {
         toast((e as Error).message);
       }
@@ -141,13 +143,13 @@ export function App() {
     if (!settings?.onboarded) return;
     const run = async () => {
       let started = false;
-      const r = await autoSync(() => { started = true; setSyncNote('A atualizar partidas…'); });
+      const r = await autoSync(() => { started = true; setSyncNote(t('app.updatingGames')); });
       if (started) { // senão: outra já em curso, ou ainda não passaram 15 min
         if (r) {
           setS(await getSettings()); // carimbo da sincronização
           bump();
         }
-        flashNote(r?.fresh ? `${r.fresh} ${r.fresh === 1 ? 'partida nova' : 'partidas novas'}` : null);
+        flashNote(r?.fresh ? t('app.newGames', { n: r.fresh }) : null);
       }
       await diagnose(); // também retoma uma análise interrompida
     };
@@ -158,18 +160,18 @@ export function App() {
   }, [settings?.onboarded]);
 
   const runJob = useCallback(async (label: string, fn: (p: (m: string) => void) => Promise<string | void>) => {
-    if (jobRef.current) { toast('Espera que acabe a montagem em curso.'); return; }
+    if (jobRef.current) { toast(t('app.jobBusy')); return; }
     jobRef.current = true;
-    setJob({ label, msg: 'A começar…' });
+    setJob({ label, msg: t('app.jobStarting') });
     try {
       // no máximo 4 atualizações por segundo: cada uma volta a desenhar o ecrã aberto
       let last = 0;
       const done = await fn((msg) => { const t = Date.now(); if (t - last < 250) return; last = t; setJob({ label, msg }); });
-      toast(done || `${label}: pronto ✓`);
+      toast(done || t('app.jobDone', { label }));
     } catch (e) {
       // token inválido: deixa de aparecer "Ligado" e os ecrãs voltam a pedir para entrar no Lichess
       if (e instanceof UnauthorizedError) await setSettings({ ...(await getSettings()), lichessToken: '' });
-      toast(`Erro: ${(e as Error).message}`);
+      toast(t('app.error', { msg: (e as Error).message }));
     } finally {
       jobRef.current = false;
       setJob(null);
@@ -183,7 +185,10 @@ export function App() {
   // versão nova publicada: recarrega quando não estás a meio de um treino nem de uma montagem
   useEffect(() => { if (updateReady && !training && !job) updateSW(true); }, [updateReady, training, job]);
 
-  if (!settings) return <div class="loading">A carregar…</div>;
+  if (!settings) return <div class="loading">{t('app.loading')}</div>;
+  // trocar de língua volta a montar os ecrãs (os textos que já carregaram também mudam)
+  const lang = resolveLang(settings.language);
+  setLang(lang);
 
   const go = (r: Route) => { setStack((st) => [...st, r]); history.pushState(null, ''); };
   const ctx: Ctx = {
@@ -204,8 +209,8 @@ export function App() {
 
   return (
     <AppCtx.Provider value={ctx}>
-      <div class="app">
-        {!online && <div class="offline">Sem internet — o treino funciona; montar aberturas precisa de rede.</div>}
+      <div class="app" key={lang}>
+        {!online && <div class="offline">{t('app.offline')}</div>}
         {!settings.onboarded ? (
           <OnboardingView />
         ) : (
@@ -225,10 +230,10 @@ export function App() {
             </main>
             {!training && (
               <nav class="tabs">
-                {TABS.map((t) => (
-                  <button key={t.label} class={stack[0].name === t.route.name ? 'active' : ''} onClick={() => ctx.tab(t.route)}>
-                    <span class="ico">{t.icon}</span>
-                    <span>{t.label}</span>
+                {TABS.map((tb) => (
+                  <button key={tb.label} class={stack[0].name === tb.route.name ? 'active' : ''} onClick={() => ctx.tab(tb.route)}>
+                    <span class="ico">{tb.icon}</span>
+                    <span>{t(tb.label)}</span>
                   </button>
                 ))}
                 <FullscreenButton tab />
@@ -248,7 +253,7 @@ export function TopBar({ title, right }: { title: string; right?: preact.Compone
   const { back } = useApp();
   return (
     <header class="topbar">
-      <button class="icon" onClick={back} aria-label="Voltar">‹</button>
+      <button class="icon" onClick={back} aria-label={t('app.back')}>‹</button>
       <h1>{title}</h1>
       <div class="topbar-right">{right}</div>
     </header>

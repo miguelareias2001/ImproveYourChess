@@ -19,10 +19,10 @@ export default defineConfig({
       registerType: 'prompt', // a nova versão entra fora do treino (app.tsx), não a meio de um exercício
       includeAssets: ['icon.svg'],
       manifest: {
-        name: 'Improve Your Chess — Aberturas',
-        short_name: 'Aberturas',
-        description: 'Treino de repertório de aberturas com repetição espaçada',
-        lang: 'pt-PT',
+        name: 'Improve Your Chess',
+        short_name: 'Improve Your Chess',
+        description: 'Learn your openings and fix the mistakes from your own games, with spaced repetition',
+        lang: 'en',
         start_url: '.',
         scope: '.',
         display: 'standalone',
