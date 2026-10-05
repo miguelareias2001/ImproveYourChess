@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useApp, type Duel } from '../app';
-import { Board } from '../components/Board';
+import { Board, type BoardFx } from '../components/Board';
 import { BossHud } from '../components/BossHud';
 import { type BossCategory, type Mood } from '../components/BossArt';
 import { FullscreenButton } from '../components/FullscreenButton';
@@ -11,6 +11,7 @@ import { applyMove, turnOf, type Color } from '../lib/fen';
 import { t } from '../lib/i18n';
 import { bossName } from '../lib/patterns';
 import { currentRating, ending, endingText, humanPolicy, pickMove, type Ending } from '../lib/play';
+import { sfx } from '../lib/sfx';
 import { logReview, recordDuel } from '../lib/store';
 
 const DEFAULT_RATING = 1200;
@@ -54,6 +55,7 @@ export function PlayView({ fen: start, color, ply: startPly, duel }: { fen: stri
   if (duel) best.current ??= evalFor(start, color).then((e) => e?.cp).catch(() => undefined);
   const [shown, setShown] = useState<number>();
   const [fight, setFight] = useState<{ life: number; mood: Mood; say: string; shake: number }>({ life: 0.5, mood: 'taunt', say: t('boss.duelSay'), shake: 0 });
+  const [fx, setFx] = useState<BoardFx>();
   const lastCp = useRef<number>(); // avaliação da última posição (para ti), para o chefe reagir ao teu lance
 
   useEffect(() => {
@@ -81,19 +83,23 @@ export function PlayView({ fen: start, color, ply: startPly, duel }: { fen: stri
     setFen(m.toFen);
     setLastMove(m.uci);
     const e = ending(m.toFen, color);
-    if (duel && !e) live(m.toFen, turnOf(from) === color, id);
+    if (duel && !e) live(m.toFen, turnOf(from) === color ? m.uci : undefined, id);
     const timeUp = !e && !!duel && ply.current - startPly >= DUEL_PLIES;
     if (e) finish(endingText(e), m.toFen, false);
     if (timeUp) finish(t('boss.duelTime', { n: DUEL_PLIES / 2 }), m.toFen, true);
     return e || timeUp ? null : m.toFen;
   }
 
-  /** Barra de vida do chefe: avalia a posição ao vivo; depois de um lance teu, o chefe reage. */
-  async function live(at: string, mine: boolean, id: number) {
+  /** Barra de vida do chefe: avalia a posição ao vivo; depois de um lance teu (`mine`), o chefe reage. */
+  async function live(at: string, mine: string | undefined, id: number) {
     const [start, e] = [await best.current, await evalFor(at, color, LIVE_NODES).catch(() => undefined)];
     if (start === undefined || !e || id !== game.current) return;
     const reaction = mine ? duelReaction(lastCp.current ?? start, e.cp) : 'even';
     lastCp.current = e.cp;
+    if (mine && reaction !== 'even') {
+      sfx(reaction === 'good' ? 'hit' : 'miss', settings.sound);
+      setFx({ uci: mine, kind: reaction === 'good' ? 'hit' : 'miss', id: Date.now() });
+    }
     setFight((f) => ({
       life: duelLife(start, e.cp),
       mood: reaction === 'good' ? 'hit' : reaction === 'bad' ? 'taunt' : f.mood,
@@ -139,6 +145,7 @@ export function PlayView({ fen: start, color, ply: startPly, duel }: { fen: stri
     const won = duelWon(from, to);
     const b = await recordDuel(duel!.key, won, duel!.of);
     bump();
+    sfx(won ? 'win' : 'lose', settings.sound);
     if (b.defeatedAt) return t('boss.defeatedNow');
     if (duelStatus(b.duel, duel!.of) === 'lost') return t('boss.duelLost');
     return t(won ? 'boss.positionWon' : 'boss.positionLost');
@@ -161,7 +168,7 @@ export function PlayView({ fen: start, color, ply: startPly, duel }: { fen: stri
         </BossHud>
       )}
       <div class="train-board">
-        <Board fen={fen} orientation={color} interactive={!end && myTurn && !thinking} onMove={onMove} lastMove={lastMove} blind={settings.blindMode} />
+        <Board fen={fen} orientation={color} interactive={!end && myTurn && !thinking} onMove={onMove} lastMove={lastMove} blind={settings.blindMode} fx={fx} />
       </div>
       <div class="train-info">
         {end ? (

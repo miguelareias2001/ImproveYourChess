@@ -1,14 +1,13 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { useApp } from '../app';
+import { GameStats } from '../components/StatCards';
 import { hasAccount, lichessLookup } from '../lib/autorep';
 import { lockedSync, syncing } from '../lib/autosync';
-import { winRateByOpening } from '../lib/chesscom';
 import { checkLichessToken } from '../lib/oauth';
 import { db } from '../lib/db';
-import { applyMove, turnOf } from '../lib/fen';
+import { applyMove } from '../lib/fen';
 import { ignoreGap } from '../lib/store';
 import { t } from '../lib/i18n';
-import { resultsByColor, score } from '../lib/stats';
 import type { ChessComGameRecord, Gap } from '../lib/types';
 
 export function GamesView() {
@@ -39,23 +38,6 @@ export function GamesView() {
     });
   }
 
-  // só quando as partidas mudam (não a cada atualização do progresso da importação)
-  const { habitList, rates, avg } = useMemo(() => {
-    // erros habituais: a mesma posição onde sais do repertório, agrupada
-    const habits = new Map<string, { fen: string; played: string; expected: string[]; line: string; n: number; last: number }>();
-    for (const g of games) {
-      if (!g.deviation) continue;
-      const k = `${g.deviation.fen}|${g.deviation.played}`;
-      const h = habits.get(k) ?? { ...g.deviation, n: 0, last: 0 };
-      h.n++;
-      h.last = Math.max(h.last, g.endTime);
-      habits.set(k, h);
-    }
-    const byColor = resultsByColor(games);
-    const avg = { white: score(byColor.white), black: score(byColor.black) };
-    return { habitList: [...habits.values()].sort((a, b) => b.n - a.n || b.last - a.last), rates: winRateByOpening(games).filter((r) => r.n >= 3), avg };
-  }, [games]);
-
   return (
     <div class="page">
       <h1 class="page-title">{t('games.title')}</h1>
@@ -70,44 +52,7 @@ export function GamesView() {
         )}
       </div>
 
-      {habitList.length > 0 && (
-        <section>
-          <h2 class="section-title">{t('games.habits')}</h2>
-          <p class="muted small">{t('games.habitsHint')}</p>
-          {habitList.slice(0, 15).map((h) => (
-            <div class="card habit" key={h.fen + h.played}>
-              <div class="san-line">{h.line || t('games.start')}</div>
-              <div>{t('games.youPlay')} <b class="bad">{h.played}</b> · {t('games.better')} <b class="good">{h.expected.join(' / ')}</b> <span class="muted small">({h.n}×)</span></div>
-              <button class="small-btn" onClick={() => go({ name: 'train', plan: { kind: 'review', color: turnOf(h.fen), rootFen: h.fen, label: h.line } })}>{t('games.train')}</button>
-            </div>
-          ))}
-        </section>
-      )}
-
-      {rates.length > 0 && (
-        <section>
-          <h2 class="section-title">{t('games.results')}</h2>
-          <div class="card">
-            <table class="table">
-              <thead><tr><th>{t('games.col.opening')}</th><th>{t('games.col.games')}</th><th>{t('games.col.score')}</th><th>{t('games.col.vsAvg')}</th></tr></thead>
-              <tbody>
-                {rates.slice(0, 20).map((r) => {
-                  const s = score(r);
-                  const diff = Math.round((s - avg[r.color]) * 100);
-                  return (
-                    <tr key={r.color + r.opening}>
-                      <td><span class={`side-dot ${r.color}`} /> {r.opening}</td>
-                      <td>{r.n}</td>
-                      <td>{Math.round(s * 100)}%</td>
-                      <td class={diff > 0 ? 'good' : diff < 0 ? 'bad' : ''}>{diff > 0 ? '+' : ''}{diff}%</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
+      <GameStats />
 
       {gaps.length > 0 && (
         <details class="card">

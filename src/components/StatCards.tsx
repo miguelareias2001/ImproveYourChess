@@ -97,42 +97,57 @@ function errorTrends(mistakes: Mistake[], analysed: { url: string; endTime: numb
     .sort((a, b) => b.trend.after - a.trend.after);
 }
 
-export function StatsView() {
+/** Os números calculados uma vez por separador (e de novo quando os dados mudam). */
+function useStats(): Data | null {
   const { settings, dataVersion } = useApp();
   const [data, setData] = useState<Data | null>(null);
-
   useEffect(() => {
     (async () => setData(await load(settings.newPerDay - (await newIntroducedToday()))))();
   }, [dataVersion, settings.newPerDay]);
+  return data;
+}
 
+const Computing = () => <div class="card job"><div class="spinner" /><span class="muted">{t('stats.computing')}</span></div>;
+
+/** Perfil: o teu treino (dias e minutos). */
+export function TrainingStats() {
+  const data = useStats();
+  if (!data) return <Computing />;
   return (
-    <div class="page">
-      <h1 class="page-title">{t('app.tab.stats')}</h1>
-      {!data && <div class="card job"><div class="spinner" /><span class="muted">{t('stats.computing')}</span></div>}
-      {data && (
-        <>
-          <h2 class="section-title">{t('stats.training')}</h2>
-          <Activity d={data} />
-          <Minutes weeks={data.training} timeClass={data.ratings[0] && seriesLabel(data.ratings[0])} />
-          <Accuracy weeks={data.weeks} />
-          <RepProgress p={data.progress} />
-          <Lines lines={data.lines} />
+    <>
+      <Activity d={data} />
+      <Minutes weeks={data.training} timeClass={data.ratings[0] && seriesLabel(data.ratings[0])} />
+    </>
+  );
+}
 
-          <h2 class="section-title">{t('stats.games')}</h2>
-          {!data.games ? <NoGames /> : (
-            <>
-              <Results d={data} />
-              <ErrorTypes rows={data.errors} />
-              <Leaving d={data} />
-              <Impact impact={data.impact} />
-              <Ratings series={data.ratings} />
-            </>
-          )}
+/** Aberturas: o que sabes de cor e onde falhas. */
+export function OpeningStats() {
+  const data = useStats();
+  if (!data) return <Computing />;
+  return (
+    <>
+      <Accuracy weeks={data.weeks} />
+      <RepProgress p={data.progress} />
+      <Lines lines={data.lines} />
+      <Details d={data} />
+    </>
+  );
+}
 
-          <Details d={data} />
-        </>
-      )}
-    </div>
+/** Partidas: resultados, erros e por onde sais da teoria (nada sem partidas importadas). */
+export function GameStats() {
+  const data = useStats();
+  if (!data) return <Computing />;
+  if (!data.games) return null;
+  return (
+    <>
+      <Results d={data} />
+      <ErrorTypes rows={data.errors} />
+      <Leaving d={data} />
+      <Impact impact={data.impact} />
+      <Ratings series={data.ratings} />
+    </>
   );
 }
 
@@ -330,11 +345,6 @@ function LineRow({ l, plan, bad }: { l: LineStat; plan?: TrainPlan; bad?: boolea
 
 // ---------- Partidas ----------
 
-function NoGames() {
-  const { tab } = useApp();
-  return <div class="card"><Empty text={t('stats.noGames')} label={t('stats.importGames')} onClick={() => tab({ name: 'games' })} /></div>;
-}
-
 function Wdl({ t: x }: { t: Tally }) {
   const w = (n: number) => `${(n / x.n) * 100}%`;
   return <div class="stack wdl" title={t('stats.wdl', { w: x.w, d: x.d, l: x.l })}><i class="good" style={{ width: w(x.w) }} /><i class="draw" style={{ width: w(x.d) }} /><i class="bad" style={{ width: w(x.l) }} /></div>;
@@ -393,6 +403,8 @@ function Leaving({ d }: { d: Data }) {
   const w = (n: number) => `${(n / total) * 100}%`;
   // as saídas da teoria que mais te custam (amostra mínima: 0,2% das partidas, pelo menos 3), mais derrotas primeiro
   const costly = dep.groups.filter((g) => g.n >= Math.max(3, total / 500) && g.l / g.n >= 0.5).sort((a, b) => b.l / b.n - a.l / a.n || b.n - a.n).slice(0, 3);
+  // os teus desvios mais frequentes que não estão já acima: o treino começa por estas posições
+  const habits = dep.groups.filter((g) => g.mine && !costly.includes(g)).slice(0, 5);
   const avg = (x: number) => num(x, { maximumFractionDigits: 0 });
   return (
     <div class="card">
@@ -416,6 +428,10 @@ function Leaving({ d }: { d: Data }) {
               ? <Insight key={g.fen + g.played} text={t('stats.loseMine', p)} sub={sub} plan={{ kind: 'review', color: turnOf(g.fen), rootFen: g.fen, label: g.line || t('stats.startPos') }} />
               : <Insight key={g.fen + g.played} text={t('stats.loseOpp', p)} sub={sub} label={t('stats.prepare')} action={() => go({ name: 'builder', fen: applyMove(g.fen, g.played)?.toFen ?? g.fen })} />;
           })}
+          {habits.length > 0 && <h3 class="mini-title">{t('games.habits')}</h3>}
+          {habits.map((g) => (
+            <Insight key={g.fen + g.played} text={t('games.habit', { move: moveLabel(g.ply, g.played), expected: g.expected?.join(' / ') ?? '', n: g.n })} sub={g.line || t('stats.startPos')} plan={{ kind: 'review', color: turnOf(g.fen), rootFen: g.fen, label: g.line || t('stats.startPos') }} />
+          ))}
         </>
       )}
     </div>

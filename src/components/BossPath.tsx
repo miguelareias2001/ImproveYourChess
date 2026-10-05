@@ -9,8 +9,8 @@ import type { Mistake } from '../lib/types';
 
 const UPCOMING = 3;
 
-/** Chefes: os teus padrões de erro mais caros, vencidos com memória, em jogo e nas partidas reais. */
-export function BossesView() {
+/** O caminho dos chefes: os teus padrões de erro mais caros, vencidos com memória, em jogo e nas partidas reais. */
+export function BossPath() {
   const { tab, dataVersion } = useApp();
   const [board, setBoard] = useState<(ReturnType<typeof bossBoard> & { mistakes: Mistake[] }) | null>(null);
 
@@ -24,15 +24,14 @@ export function BossesView() {
     })();
   }, [dataVersion]);
 
-  if (!board) return <div class="page" />;
+  if (!board) return null;
   const none = !board.active.length && !board.defeated.length;
   return (
-    <div class="page">
-      <h1 class="page-title">{t('app.tab.bosses')}</h1>
+    <section>
+      <h2 class="section-title">{t('boss.title')}</h2>
       {none ? (
         <div class="card hero">
-          <div class="end-emoji">⚔️</div>
-          <h2>{t('boss.emptyTitle')}</h2>
+          <h2>⚔️ {t('boss.emptyTitle')}</h2>
           <p class="muted">{t('boss.emptyText')}</p>
           <button class="primary big" onClick={() => tab({ name: 'games' })}>{t('home.importGames')}</button>
         </div>
@@ -50,7 +49,7 @@ export function BossesView() {
           </section>
         )}
       </div>
-    </div>
+    </section>
   );
 }
 

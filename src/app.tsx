@@ -15,6 +15,7 @@ import { listRepertoires } from './lib/store';
 import type { Settings } from './lib/types';
 import { FullscreenButton } from './components/FullscreenButton';
 import { HomeView } from './views/Home';
+import { OpeningsView } from './views/Openings';
 import { OpeningView } from './views/Opening';
 import { TrainView } from './views/Train';
 import { PlayView } from './views/Play';
@@ -22,10 +23,8 @@ import { AddOpeningView } from './views/AddOpening';
 import { GamesView } from './views/Games';
 import { ProfileView } from './views/Profile';
 import { OnboardingView } from './views/Onboarding';
-import { BossesView } from './views/Bosses';
 import { BuilderView } from './views/Builder';
 import { PgnView } from './views/Pgn';
-import { StatsView } from './views/Stats';
 import { ParamsView } from './views/Params';
 
 /** O que treinar: o treino do dia, uma lição, uma revisão (FSRS) ou praticar linhas já aprendidas. */
@@ -41,16 +40,15 @@ export interface Duel { key: string; at: number; of: number; p: PatternFilter }
 
 export type Route =
   | { name: 'home' }
+  | { name: 'openings' }
   | { name: 'games' }
   | { name: 'profile' }
   | { name: 'opening'; repId: string }
   | { name: 'train'; plan: TrainPlan }
   | { name: 'play'; fen: string; color: Color; ply: number; duel?: Duel } // contra o Maia a partir desta posição
-  | { name: 'bosses' }
   | { name: 'add'; color?: Color }
   | { name: 'builder'; repId?: string; fen?: string }
   | { name: 'pgn' }
-  | { name: 'stats' }
   | { name: 'params' };
 
 export interface Job {
@@ -78,10 +76,9 @@ export const AppCtx = createContext<Ctx>(null as unknown as Ctx);
 export const useApp = () => useContext(AppCtx);
 
 const TABS: { route: Route; label: Key; icon: string }[] = [
-  { route: { name: 'home' }, label: 'app.tab.home', icon: '♞' },
+  { route: { name: 'home' }, label: 'app.tab.home', icon: '⚔️' },
+  { route: { name: 'openings' }, label: 'app.tab.openings', icon: '♞' },
   { route: { name: 'games' }, label: 'app.tab.games', icon: '♟' },
-  { route: { name: 'bosses' }, label: 'app.tab.bosses', icon: '⚔️' },
-  { route: { name: 'stats' }, label: 'app.tab.stats', icon: '📊' },
   { route: { name: 'profile' }, label: 'app.tab.profile', icon: '👤' },
 ];
 
@@ -250,6 +247,7 @@ export function App() {
           <>
             <main class={training ? 'content full' : 'content'}>
               {route.name === 'home' && <HomeView />}
+              {route.name === 'openings' && <OpeningsView />}
               {route.name === 'games' && <GamesView />}
               {route.name === 'profile' && <ProfileView />}
               {route.name === 'opening' && <OpeningView repId={route.repId} />}
@@ -258,8 +256,6 @@ export function App() {
               {route.name === 'add' && <AddOpeningView color={route.color} />}
               {route.name === 'builder' && <BuilderView repId={route.repId} fen={route.fen} />}
               {route.name === 'pgn' && <PgnView />}
-              {route.name === 'stats' && <StatsView />}
-              {route.name === 'bosses' && <BossesView />}
               {route.name === 'params' && <ParamsView />}
             </main>
             {!training && (

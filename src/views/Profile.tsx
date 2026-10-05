@@ -1,4 +1,5 @@
 import { useApp } from '../app';
+import { TrainingStats } from '../components/StatCards';
 import { SyncSection } from '../components/Sync';
 import { exportBackup, importBackup } from '../lib/backup';
 import { dropEngineCaches } from '../lib/engine';
@@ -49,6 +50,9 @@ export function ProfileView() {
     <div class="page">
       <h1 class="page-title">{t('profile.title')}</h1>
 
+      <h2 class="section-title">{t('profile.yourTraining')}</h2>
+      <TrainingStats />
+
       <h2 class="section-title">{t('profile.accounts')}</h2>
       <div class="card list">
         <div class="item">
@@ -83,6 +87,10 @@ export function ProfileView() {
           <div><b>{t('profile.blindMode')}</b><div class="muted small">{t('profile.blindModeHint')}</div></div>
           <input type="checkbox" class="switch" checked={s.blindMode} onChange={(e) => set({ blindMode: (e.target as HTMLInputElement).checked })} />
         </label>
+        <label class="item">
+          <div><b>{t('profile.sound')}</b><div class="muted small">{t('profile.soundHint')}</div></div>
+          <input type="checkbox" class="switch" checked={s.sound} onChange={(e) => set({ sound: (e.target as HTMLInputElement).checked })} />
+        </label>
         <div class="item">
           <div><b>{t('profile.language')}</b></div>
           <select class="compact" value={s.language} onChange={(e) => set({ language: (e.target as HTMLSelectElement).value as Settings['language'] })}>
@@ -100,8 +108,6 @@ export function ProfileView() {
 
       <h2 class="section-title">{t('profile.advanced')}</h2>
       <div class="card list">
-        <div class="item" onClick={() => go({ name: 'builder' })}><div><b>{t('profile.explorer')}</b><div class="muted small">{t('profile.explorerHint')}</div></div><span class="chev">›</span></div>
-        <div class="item" onClick={() => go({ name: 'pgn' })}><div><b>{t('profile.pgn')}</b><div class="muted small">{t('profile.pgnHint')}</div></div><span class="chev">›</span></div>
         <div class="item" onClick={() => go({ name: 'params' })}><div><b>{t('profile.params')}</b><div class="muted small">{t('profile.paramsHint')}</div></div><span class="chev">›</span></div>
         <div class="item">
           <div><b>{t('profile.mistakesPerDay')}</b><div class="muted small">{t('profile.mistakesPerDayHint')}</div></div>

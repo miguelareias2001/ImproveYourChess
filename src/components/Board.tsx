@@ -7,6 +7,13 @@ export interface Arrow {
   brush?: 'green' | 'red' | 'blue' | 'yellow';
 }
 
+/** Efeito de um golpe no chefe: explosão na casa do lance certo, ou a peça do lance errado levada pelo chefe. `id` novo repete o efeito. */
+export interface BoardFx {
+  uci: string;
+  kind: 'hit' | 'miss';
+  id: number;
+}
+
 interface Props {
   fen: string; // normalizada ou completa
   orientation: Color;
@@ -16,6 +23,7 @@ interface Props {
   arrows?: Arrow[];
   blind?: boolean; // RF-17: sem destaque do último lance
   nonce?: number; // muda para forçar a ressincronização (p.ex. lance errado)
+  fx?: BoardFx;
 }
 
 type Pieces = Record<string, string>; // casa -> peça em notação FEN (P, n, ...)
@@ -82,7 +90,7 @@ interface Shape {
 }
 
 /** Tabuleiro: arrastar ou tocar-tocar (RF-10), dimensionado para uma mão (RNF-05). */
-export function Board({ fen, orientation, interactive, onMove, lastMove, arrows, blind, nonce }: Props) {
+export function Board({ fen, orientation, interactive, onMove, lastMove, arrows, blind, nonce, fx }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>(() => ({ pieces: readPieces(fen), slides: new Map(), seq: 0 }));
   const [sel, setSel] = useState<string | null>(null);
@@ -250,6 +258,11 @@ export function Board({ fen, orientation, interactive, onMove, lastMove, arrows,
           const cls = `piece${from ? ' slide' : ''}${drag?.from === sq ? ' ghost' : ''}`;
           return <i key={from ? `${sq}${p}${view.seq}` : sq + p} class={cls} style={style} />;
         })}
+        {fx && (
+          <i key={fx.id} class={`fx ${fx.kind}`} style={pieceStyle(fx.uci.slice(2, 4), orientation, fx.kind === 'miss' ? readPieces(fen)[fx.uci.slice(0, 2)] ?? view.pieces[fx.uci.slice(2, 4)] : undefined)}>
+            {fx.kind === 'hit' && <b>−1</b>}
+          </i>
+        )}
         {drag && <i class="piece dragging" style={{ ...pieceStyle(drag.from, orientation, view.pieces[drag.from]), left: `${(drag.x - 1 / 16) * 100}%`, top: `${(drag.y - 1 / 16) * 100}%` }} />}
         {shapes.length > 0 && (
           <svg class="shapes" viewBox="0 0 8 8">

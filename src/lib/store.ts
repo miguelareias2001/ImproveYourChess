@@ -1,9 +1,9 @@
-import { afterDuel, armour, newBoss, type Armour, type BossState } from './boss';
+import { afterDuel, bossBoard, newBoss, type Armour, type BossState } from './boss';
 import { addTombstone, db } from './db';
 import { DIAGNOSIS_V } from './diagnose';
 import type { Color } from './fen';
 import { t } from './i18n';
-import { inPattern, patternQueue, type PatternFilter } from './patterns';
+import { inPattern, patternQueue, type Pattern, type PatternFilter } from './patterns';
 import { parsePgn } from './pgn';
 import { cardKey, findConflicts, gamesToMoves, moveKey, RepGraph, type Conflict } from './repertoire';
 import { isReady, mistakeQueue, newSrsCard } from './srs';
@@ -255,11 +255,14 @@ export async function patternMistakes(p: PatternFilter, readyOnly = false, now =
   return readyOnly ? q.filter((m) => isReady(m, now)) : q;
 }
 
-/** O que o chefe sabe de ti ao começar o ataque: erros do padrão, partidas em que os fizeste e a armadura de hoje. */
-export async function bossFight(p: PatternFilter, now = new Date()): Promise<{ count: number; games: number; armour: Armour }> {
-  const [mistakes, logs] = await Promise.all([allMistakes(), mistakeLogsToday()]);
-  const own = mistakes.filter((m) => inPattern(m, p));
-  return { count: own.length, games: new Set(own.map((m) => m.gameUrl)).size, armour: armour(mistakes, p, logs, now) };
+/** Os chefes ativos com o que sabem de ti: o padrão (erros), as partidas em que os fizeste e a armadura de hoje. */
+export async function activeBosses(now = new Date()): Promise<{ p: Pattern; games: number; armour: Armour }[]> {
+  const [mistakes, games, states, logs] = await Promise.all([allMistakes(), analysedGames(), bossStates(), mistakeLogsToday()]);
+  return bossBoard(mistakes, games, states, now, logs).active.map((r) => ({
+    p: r.p,
+    games: new Set(mistakes.filter((m) => inPattern(m, r.p)).map((m) => m.gameUrl)).size,
+    armour: r.armour,
+  }));
 }
 
 export async function bossStates(): Promise<Map<string, BossState>> {

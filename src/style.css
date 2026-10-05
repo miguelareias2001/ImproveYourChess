@@ -228,6 +228,14 @@ details summary { cursor: pointer; font-weight: 700; }
 @keyframes slide { from { transform: translate(var(--dx), var(--dy)); } }
 .board .piece.ghost { opacity: 0.3; }
 .board .piece.dragging { z-index: 3; transform: scale(1.15); }
+/* golpe no chefe: explosão e "−1" na casa do lance certo; no erro, o chefe leva a peça */
+.board .fx { position: absolute; width: 12.5%; height: 12.5%; z-index: 4; pointer-events: none; background-size: cover; display: grid; place-items: center; opacity: 0; }
+.board .fx.hit { border-radius: 50%; animation: burst 0.6s ease-out 80ms; }
+.board .fx.hit b { color: #fff; font-weight: 900; font-size: clamp(14px, 4vw, 22px); text-shadow: 0 2px 0 #1b1b1f, 0 0 6px #1b1b1f; animation: rise 0.9s ease-out 80ms; opacity: 0; }
+.board .fx.miss { animation: snatch 0.8s ease-in 80ms; }
+@keyframes burst { 0% { opacity: 1; box-shadow: 0 0 0 0 var(--accent), inset 0 0 0 40px #ffd54a; transform: scale(0.6); } 100% { opacity: 0; box-shadow: 0 0 0 30px transparent, inset 0 0 0 0 #ffd54a; transform: scale(1.6); } }
+@keyframes rise { 0% { opacity: 1; transform: translateY(0) scale(1.4); } 100% { opacity: 0; transform: translateY(-150%) scale(1); } }
+@keyframes snatch { 0% { opacity: 0.9; transform: none; } 30% { opacity: 0.9; transform: translateY(-10%) rotate(-10deg); } 100% { opacity: 0; transform: translateY(-260%) rotate(25deg) scale(0.5); } }
 .board .sq.last { background: rgba(155, 199, 0, 0.41); }
 .board .sq.selected { background: rgba(20, 85, 30, 0.5); }
 .board .sq.check { background: radial-gradient(ellipse at center, #f00 0%, #e70000 25%, rgba(169, 0, 0, 0) 89%); }
@@ -412,7 +420,7 @@ button.link { background: none; border: none; color: var(--blue); padding: 0; mi
 .boss-art:not(.silhouette) { animation: bob 3s ease-in-out infinite; }
 .boss-art.taunt { animation: bob 0.9s ease-in-out infinite; }
 @keyframes bob { 50% { transform: translateY(-3px); } }
-.boss-fig.shake .boss-art { animation: shake 0.5s ease-out; }
+.boss-fig.shake .boss-art { animation: shake 0.5s ease-out 80ms; } /* 80 ms de pausa antes do tremor: o golpe "pesa" */
 @keyframes shake { 15% { transform: translateX(-7px) rotate(-6deg); } 35% { transform: translateX(7px) rotate(6deg); } 55% { transform: translateX(-4px); } 75% { transform: translateX(3px); } }
 
 /* o chefe por cima do tabuleiro */
@@ -442,4 +450,5 @@ button.link { background: none; border: none; color: var(--blue); padding: 0; mi
 
 @media (prefers-reduced-motion: reduce) {
   .boss-art, .boss-art.taunt, .boss-fig.shake .boss-art, .combo, .shield.pop { animation: none; }
+  .board .fx { display: none; }
 }
