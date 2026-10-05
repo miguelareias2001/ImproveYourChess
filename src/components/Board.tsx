@@ -94,7 +94,10 @@ export function Board({ fen, orientation, interactive, onMove, lastMove, arrows,
   const el = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>(() => ({ pieces: readPieces(fen), slides: new Map(), seq: 0 }));
   const [sel, setSel] = useState<string | null>(null);
-  const [drag, setDrag] = useState<{ from: string; x: number; y: number } | null>(null); // x, y em fração do tabuleiro
+  const [drag, setDrag] = useState<string | null>(null); // casa da peça arrastada
+  const dragEl = useRef<HTMLElement>(null);
+  const dragAt = useRef<[number, number]>([0, 0]); // ponteiro em fração do tabuleiro; move a peça sem redesenhar o tabuleiro
+  const rect = useRef<DOMRect>(); // medido ao carregar e ao largar: não se mede o tabuleiro a cada movimento
   const press = useRef<{ from: string; sx: number; sy: number; again: boolean } | null>(null);
   const [promo, setPromo] = useState<{ from: string; to: string } | null>(null);
   const [drawn, setDrawn] = useState<Shape[]>([]);
@@ -121,6 +124,7 @@ export function Board({ fen, orientation, interactive, onMove, lastMove, arrows,
   const turn = turnOf(fen);
   const dests = useMemo(() => (canMove ? legalDests(fen) : new Map<string, string[]>()), [fen, canMove]);
   const isDest = (from: string, to: string) => dests.get(from)?.includes(to) ?? false;
+  const check = useMemo(() => inCheck(fen), [fen]);
 
   const play = (from: string, to: string, dragged: boolean) => {
     setSel(null);
@@ -151,7 +155,7 @@ export function Board({ fen, orientation, interactive, onMove, lastMove, arrows,
 
   /** Casa debaixo do ponteiro (ou null fora do tabuleiro) e posição em fração do tabuleiro. */
   const locate = (e: PointerEvent) => {
-    const r = el.current!.getBoundingClientRect();
+    const r = rect.current!;
     const fx = (e.clientX - r.left) / r.width;
     const fy = (e.clientY - r.top) / r.height;
     const x = Math.floor(fx * 8);
@@ -161,6 +165,7 @@ export function Board({ fen, orientation, interactive, onMove, lastMove, arrows,
   };
 
   const down = (e: PointerEvent) => {
+    rect.current = el.current!.getBoundingClientRect();
     const { sq } = locate(e);
     if (e.button === 2) {
       drawFrom.current = sq;
@@ -181,10 +186,15 @@ export function Board({ fen, orientation, interactive, onMove, lastMove, arrows,
     const p = press.current;
     if (!p || (!drag && Math.hypot(e.clientX - p.sx, e.clientY - p.sy) < 4)) return;
     const { fx, fy } = locate(e);
-    setDrag({ from: p.from, x: fx, y: fy });
+    dragAt.current = [fx, fy];
+    if (!drag) setDrag(p.from);
+    else if (dragEl.current) dragEl.current.style.transform = dragTransform();
   };
 
+  const dragTransform = () => `translate(${(dragAt.current[0] * 8 - 0.5) * 100}%, ${(dragAt.current[1] * 8 - 0.5) * 100}%) scale(1.15)`;
+
   const up = (e: PointerEvent) => {
+    rect.current = el.current!.getBoundingClientRect(); // o toque pode ter começado fora do tabuleiro
     const { sq } = locate(e);
     if (e.button === 2) {
       const from = drawFrom.current;
@@ -213,7 +223,7 @@ export function Board({ fen, orientation, interactive, onMove, lastMove, arrows,
   const marks: [string, string][] = [];
   const last = view.local ?? (lastMove ? [lastMove.slice(0, 2), lastMove.slice(2, 4)] : null);
   if (last && !blind) marks.push([last[0], 'last'], [last[1], 'last']);
-  if (!view.local && inCheck(fen)) {
+  if (!view.local && check) {
     const king = Object.keys(view.pieces).find((s) => view.pieces[s] === (turn === 'white' ? 'K' : 'k'));
     if (king) marks.push([king, 'check']);
   }
@@ -255,7 +265,7 @@ export function Board({ fen, orientation, interactive, onMove, lastMove, arrows,
             const [tx, ty] = xy(sq, orientation);
             Object.assign(style, { '--dx': `${(fx - tx) * 100}%`, '--dy': `${(fy - ty) * 100}%` });
           }
-          const cls = `piece${from ? ' slide' : ''}${drag?.from === sq ? ' ghost' : ''}`;
+          const cls = `piece${from ? ' slide' : ''}${drag === sq ? ' ghost' : ''}`;
           return <i key={from ? `${sq}${p}${view.seq}` : sq + p} class={cls} style={style} />;
         })}
         {fx && (
@@ -263,7 +273,7 @@ export function Board({ fen, orientation, interactive, onMove, lastMove, arrows,
             {fx.kind === 'hit' && <b>−1</b>}
           </i>
         )}
-        {drag && <i class="piece dragging" style={{ ...pieceStyle(drag.from, orientation, view.pieces[drag.from]), left: `${(drag.x - 1 / 16) * 100}%`, top: `${(drag.y - 1 / 16) * 100}%` }} />}
+        {drag && <i ref={dragEl} class="piece dragging" style={{ ...pieceStyle(drag, orientation, view.pieces[drag]), left: 0, top: 0, transform: dragTransform() }} />}
         {shapes.length > 0 && (
           <svg class="shapes" viewBox="0 0 8 8">
             <defs>

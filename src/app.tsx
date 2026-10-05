@@ -1,6 +1,6 @@
 import { createContext } from 'preact';
 import { registerSW } from 'virtual:pwa-register';
-import { useCallback, useContext, useEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { getSettings, saveSettings } from './lib/db';
 import type { Color } from './lib/fen';
 import { autoSync } from './lib/autosync';
@@ -218,19 +218,15 @@ export function App() {
   // versão nova publicada: recarrega quando não estás a meio de um treino nem de uma montagem
   useEffect(() => { if (updateReady && !training && !job) updateSW(true); }, [updateReady, training, job]);
 
-  if (!settings) return <div class="loading">{t('app.loading')}</div>;
-  // trocar de língua volta a montar os ecrãs (os textos que já carregaram também mudam)
-  const lang = resolveLang(settings.language);
-  setLang(lang);
-
-  const go = (r: Route) => { setStack((st) => [...st, r]); history.pushState(null, ''); };
-  const ctx: Ctx = {
+  // o mesmo objeto enquanto nada do que tem muda: uma nota ou um aviso não voltam a desenhar os ecrãs
+  const depth = stack.length;
+  const ctx = useMemo<Ctx | null>(() => settings && {
     settings,
     setSettings,
     route,
-    go,
+    go: (r) => { setStack((st) => [...st, r]); history.pushState(null, ''); },
     replace: (r) => setStack((st) => [...st.slice(0, -1), r]),
-    back: () => (stack.length > 1 ? history.back() : setStack([{ name: 'home' }])),
+    back: () => (depth > 1 ? history.back() : setStack([{ name: 'home' }])),
     tab: (r) => setStack([r]),
     dataVersion,
     bump,
@@ -238,7 +234,27 @@ export function App() {
     job,
     runJob,
     diagnose,
-  };
+  }, [settings, route, depth, dataVersion, job]);
+  const screen = useMemo(() => (
+    <main class={training ? 'content full' : 'content'}>
+      {route.name === 'home' && <HomeView />}
+      {route.name === 'openings' && <OpeningsView />}
+      {route.name === 'games' && <GamesView />}
+      {route.name === 'profile' && <ProfileView />}
+      {route.name === 'opening' && <OpeningView repId={route.repId} />}
+      {route.name === 'train' && <TrainView key={route} plan={route.plan} />}
+      {route.name === 'play' && <PlayView key={route} fen={route.fen} color={route.color} ply={route.ply} duel={route.duel} />}
+      {route.name === 'add' && <AddOpeningView color={route.color} />}
+      {route.name === 'builder' && <BuilderView repId={route.repId} fen={route.fen} />}
+      {route.name === 'pgn' && <PgnView />}
+      {route.name === 'params' && <ParamsView />}
+    </main>
+  ), [route]);
+
+  if (!settings || !ctx) return <div class="loading">{t('app.loading')}</div>;
+  // trocar de língua volta a montar os ecrãs (os textos que já carregaram também mudam)
+  const lang = resolveLang(settings.language);
+  setLang(lang);
 
   return (
     <AppCtx.Provider value={ctx}>
@@ -248,19 +264,7 @@ export function App() {
           <OnboardingView />
         ) : (
           <>
-            <main class={training ? 'content full' : 'content'}>
-              {route.name === 'home' && <HomeView />}
-              {route.name === 'openings' && <OpeningsView />}
-              {route.name === 'games' && <GamesView />}
-              {route.name === 'profile' && <ProfileView />}
-              {route.name === 'opening' && <OpeningView repId={route.repId} />}
-              {route.name === 'train' && <TrainView key={route} plan={route.plan} />}
-              {route.name === 'play' && <PlayView key={route} fen={route.fen} color={route.color} ply={route.ply} duel={route.duel} />}
-              {route.name === 'add' && <AddOpeningView color={route.color} />}
-              {route.name === 'builder' && <BuilderView repId={route.repId} fen={route.fen} />}
-              {route.name === 'pgn' && <PgnView />}
-              {route.name === 'params' && <ParamsView />}
-            </main>
+            {screen}
             {!training && (
               <nav class="tabs">
                 {TABS.map((tb) => (
