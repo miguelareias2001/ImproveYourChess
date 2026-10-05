@@ -161,9 +161,9 @@ export function GameStats() {
 }
 
 /** Uma linha de interpretação e, quando aponta para um problema, o botão para o treinar. */
-function Insight({ text, sub, plan, action, label = t('stats.train') }: { text: string; sub?: string; plan?: TrainPlan; action?: () => void; label?: string }) {
-  const { go } = useApp();
-  const onClick = plan ? () => go({ name: 'train', plan }) : action;
+function Insight({ text, sub, plan, action, label = t('stats.train') }: { text: string; sub?: string; plan?: TrainPlan | 'today'; action?: () => void; label?: string }) {
+  const { go, tab } = useApp();
+  const onClick = plan === 'today' ? () => tab({ name: 'home' }) : plan ? () => go({ name: 'train', plan }) : action;
   return (
     <div class="insight">
       <div class="grow"><p>{text}</p>{sub && <div class="san-line muted">{sub}</div>}</div>
@@ -184,7 +184,7 @@ function Empty({ text, label, onClick }: { text: string; label?: string; onClick
 // ---------- Treino ----------
 
 function Activity({ d }: { d: Data }) {
-  const { go } = useApp();
+  const { tab } = useApp();
   const max = Math.max(1, ...d.days.map((x) => x.n));
   const pad = (new Date(d.days[0].day).getDay() + 6) % 7; // a primeira coluna começa à segunda
   const last30 = d.days.slice(-30).filter((x) => x.n).length;
@@ -192,7 +192,7 @@ function Activity({ d }: { d: Data }) {
   return (
     <div class="card">
       <div class="stat-head"><h2>{t('stats.activity')}</h2><span class="muted small">{t('stats.last90')}</span></div>
-      {!total ? <Empty text={t('stats.activityEmpty')} label={t('stats.start')} onClick={() => go({ name: 'train', plan: { kind: 'daily' } })} /> : (
+      {!total ? <Empty text={t('stats.activityEmpty')} label={t('stats.start')} onClick={() => tab({ name: 'home' })} /> : (
         <>
           <div class="heat" role="img" aria-label={t('stats.answersIn90', { n: total })}>
             {Array.from({ length: pad }, (_, i) => <i key={`p${i}`} class="pad" />)}
@@ -204,7 +204,7 @@ function Activity({ d }: { d: Data }) {
             <div><b>{last30}/30</b><span>{t('stats.daysTrained')}</span></div>
           </div>
           {!d.trainedToday && d.current > 0
-            ? <Insight text={t('stats.keepStreak', { n: d.current })} plan={{ kind: 'daily' }} />
+            ? <Insight text={t('stats.keepStreak', { n: d.current })} plan="today" />
             : <Insight text={d.current && d.current >= d.best ? t('stats.atRecord') : t('stats.trainedOf30', { n: last30 })} />}
         </>
       )}
@@ -216,11 +216,12 @@ const KINDS: { kind: TrainingKind; cls: string }[] = [
   { kind: 'opening', cls: 'blue' },
   { kind: 'mistake', cls: 'bad' },
   { kind: 'play', cls: 'good' },
+  { kind: 'puzzle', cls: 'mid' },
 ];
 
 /** Minutos de treino por semana e tipo, com a linha do rating por cima (no mesmo eixo das semanas). */
 function Minutes({ weeks, timeClass: tc }: { weeks: TrainingWeek[]; timeClass?: string }) {
-  const total = (w: TrainingWeek) => w.opening + w.mistake + w.play;
+  const total = (w: TrainingWeek) => w.opening + w.mistake + w.play + w.puzzle;
   const max = Math.max(1, ...weeks.map(total));
   const minutes = Math.round(weeks.reduce((a, w) => a + total(w), 0));
   const rated = weeks.flatMap((w, i) => (w.rating === undefined ? [] : [{ i, r: w.rating }]));
@@ -281,7 +282,7 @@ function Accuracy({ weeks }: { weeks: WeekAccuracy[] }) {
             })}
           </div>
           <div class="axis small muted"><span>{t('stats.weeksAgo')}</span><span>{t('stats.thisWeek')}</span></div>
-          {recent === null ? <Insight text={t('stats.noReviews4')} plan={{ kind: 'daily' }} /> : (
+          {recent === null ? <Insight text={t('stats.noReviews4')} plan="today" /> : (
             <Insight
               text={`${t(diff === null ? 'stats.acc' : diff === 0 ? 'stats.accSame' : 'stats.accDiff', { p: pct(recent), diff: `${diff! > 0 ? '+' : ''}${diff}` })}${recent < 0.8 ? ` ${t('stats.accTip')}` : ''}`}
               plan={recent < 0.8 ? { kind: 'review' } : undefined}
@@ -311,7 +312,7 @@ function RepProgress({ p }: { p: Progress }) {
       {!p.fresh
         ? <Insight text={t('stats.allSeen')} />
         : p.daysLeft === null
-          ? <Insight text={t('stats.noPace', { n: p.fresh })} plan={{ kind: 'daily' }} label={t('stats.learn')} />
+          ? <Insight text={t('stats.noPace', { n: p.fresh })} plan="today" label={t('stats.learn')} />
           : <Insight text={t('stats.pace', { pace, n: p.daysLeft })} />}
     </div>
   );
@@ -485,7 +486,7 @@ function Impact({ impact: { trained, untrained } }: { impact: { trained: Tally; 
         </div>
       ))}
       {trained.n < 3
-        ? <Insight text={trained.n ? t('stats.impactFew', { n: trained.n }) : t('stats.impactNone')} plan={{ kind: 'daily' }} />
+        ? <Insight text={trained.n ? t('stats.impactFew', { n: trained.n }) : t('stats.impactNone')} plan="today" />
         : <Insight
             text={diff > 0 ? t('stats.impactMore', { n: diff }) : diff < 0 ? t('stats.impactLess', { n: -diff }) : t('stats.impactSame')}
             plan={diff < 0 ? { kind: 'review' } : undefined}

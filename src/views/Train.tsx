@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useApp, type TrainPlan } from '../app';
 import { Board, type Arrow, type BoardFx } from '../components/Board';
-import { Shields, type BossCategory, type Mood } from '../components/BossArt';
-import { BossHud } from '../components/BossHud';
+import { fightFor, FightHud, hitBoss, loadFights, missBoss, type Fight } from '../components/BossHud';
 import { lichessLookup } from '../lib/autorep';
 import { pvScore } from '../lib/candidates';
 import { adoptMove } from '../lib/catalog';
@@ -14,25 +13,22 @@ import { date, t } from '../lib/i18n';
 import { buildLessons, nextLesson, recapLessons, type Lesson } from '../lib/lessons';
 import { cloudEval, explorer } from '../lib/lichess';
 import { explainMistake } from '../lib/mistakeExplain';
-import { focusRep, loadOverview } from '../lib/overview';
-import { bossName, inPattern, patternKey, patternTitle, type PatternFilter } from '../lib/patterns';
+import { loadOverview } from '../lib/overview';
+import { patternTitle, type PatternFilter } from '../lib/patterns';
 import { ending } from '../lib/play';
 import type { Edge } from '../lib/repertoire';
 import { DrillSession, LineSession, MistakeSession, type Trainer } from '../lib/session';
 import { sfx } from '../lib/sfx';
 import { isNew } from '../lib/srs';
 import { streak } from '../lib/stats';
-import { activeBosses, allCards, gameMistakes, loadGraph, logReview, mistakesToday, newIntroducedToday, patternMistakes, putCard, streakLogs } from '../lib/store';
+import { allCards, loadGraph, logReview, newIntroducedToday, patternMistakes, putCard, streakLogs } from '../lib/store';
 import type { Mistake, Settings } from '../lib/types';
 import { FullscreenButton } from '../components/FullscreenButton';
-
-/** Um chefe ativo durante os exercícios do seu padrão: os escudos que lhe restam e como reage. */
-interface Fight { key: string; p: PatternFilter; category: BossCategory; name: string; total: number; left: number; combo: number; mood: Mood; say: string; shake: number }
 
 type Stage =
   | { kind: 'review'; colors: Color[]; repId?: string; rootFen?: string; intro?: Intro }
   | { kind: 'guided' | 'recall'; repId: string; lesson: Lesson; intro?: Intro }
-  | { kind: 'mistakes'; pattern?: PatternFilter; boss?: boolean; gameUrl?: string; intro?: Intro };
+  | { kind: 'mistakes'; pattern: PatternFilter; boss?: boolean; intro?: Intro };
 
 interface Intro { title: string; text: string }
 
@@ -106,7 +102,7 @@ async function planStages(plan: TrainPlan, settings: Settings): Promise<Stage[]>
     }
     if (found.length) return found.slice(0, 3).map((s, i, a) => ({ ...s, intro: { ...s.intro!, title: `${plan.label || s.intro!.title} · ${i + 1}/${a.length}` } }));
   }
-  if (plan.kind === 'mistakes') return [{ kind: 'mistakes', pattern: plan.pattern, boss: plan.boss, gameUrl: plan.gameUrl }];
+  if (plan.kind === 'mistakes') return [{ kind: 'mistakes', pattern: plan.pattern, boss: plan.boss }];
   if (plan.kind === 'review') return [{ kind: 'review', colors: plan.color ? [plan.color] : COLORS, repId: plan.repId, rootFen: plan.rootFen }];
   if (plan.kind === 'practice') {
     const rep = await (await db()).get('repertoires', plan.repId);
@@ -120,22 +116,7 @@ async function planStages(plan: TrainPlan, settings: Settings): Promise<Stage[]>
     const { l, lessons } = found;
     return [...lessonStages(plan.repId, l, isLearned(l), recapLessons(lessons, l, cards, settings.desiredRetention)), { kind: 'review', colors: COLORS, repId: plan.repId, intro: { title: t('train.wellDone'), text: t('train.wellDoneText') } }];
   }
-  // treino do dia: revisões + exercícios das tuas partidas + uma linha nova da abertura em foco
-  const o = await loadOverview();
-  const out: Stage[] = [
-    { kind: 'review', colors: COLORS },
-    { kind: 'mistakes', intro: { title: t('train.mistakesTitle'), text: t('train.mistakesText') } },
-  ];
-  const f = focusRep(o, settings.focusRepId);
-  if (f?.next && settings.newPerDay - o.newToday > 0) out.push(...lessonStages(f.rep.id, f.next, false, recapLessons(f.lessons, f.next, cards, settings.desiredRetention)));
-  return out;
-}
-
-/** Um acerto à primeira parte um escudo e sobe o combo. */
-function hitBoss(f: Fight): Fight {
-  const left = Math.max(0, f.left - 1);
-  const combo = f.combo + 1;
-  return { ...f, left, combo, mood: 'hit', shake: f.shake + 1, say: !left && f.left ? t('boss.armourBroken') : combo > 1 ? t('boss.combo', { n: combo }) : t('boss.hit') };
+  return [];
 }
 
 export function TrainView({ plan }: { plan: TrainPlan }) {
@@ -179,16 +160,9 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
 
   async function makeTrainer(s: Stage): Promise<Trainer | null> {
     if (s.kind === 'mistakes') {
-      // no ataque a um chefe só ele; no treino do dia, cada exercício mostra o chefe do seu padrão (a fila não muda)
-      const bosses = (await activeBosses()).filter((b) => !s.boss || !s.pattern || patternKey(b.p) === patternKey(s.pattern));
-      fights.current = new Map(bosses.map((b) => {
-        const category = b.p.category as BossCategory;
-        return [patternKey(b.p), {
-          key: patternKey(b.p), p: b.p, category, name: bossName(b.p), total: b.armour.total, left: b.armour.left, combo: 0, mood: 'taunt', shake: 0,
-          say: t(`boss.say.${category}`, { n: b.p.count, where: t('boss.inGames', { n: b.games }), name: b.p.opening || t('patterns.unnamed') }),
-        }];
-      }));
-      const list = s.gameUrl ? await gameMistakes(s.gameUrl) : s.pattern ? await patternMistakes(s.pattern, s.boss) : await mistakesToday(settings.mistakesPerDay);
+      // no ataque a um chefe só ele; noutro padrão, cada exercício mostra o chefe do seu padrão (a fila não muda)
+      fights.current = await loadFights(s.boss ? s.pattern : undefined);
+      const list = await patternMistakes(s.pattern, s.boss);
       return list.length ? new MistakeSession({ retention: settings.desiredRetention, save: saveMistake }, list) : null;
     }
     const cards = await allCards();
@@ -203,7 +177,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
 
   function stageTitle(s: Stage) {
     if (s.kind === 'review') return t('train.review');
-    if (s.kind === 'mistakes') return s.gameUrl ? t('lastGame.title') : s.pattern ? patternTitle(s.pattern) : t('train.mistakesTitle');
+    if (s.kind === 'mistakes') return patternTitle(s.pattern);
     return t(s.kind === 'guided' ? 'train.newLine' : 'train.fromMemory', { name: s.lesson.name });
   }
 
@@ -236,9 +210,8 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
     trainer.current = null;
     const logs = await streakLogs();
     let next: { repId: string; name: string } | undefined;
-    if (plan.kind === 'lesson' || plan.kind === 'daily') {
-      const o = await loadOverview(plan.kind === 'lesson' ? plan.repId : undefined);
-      const f = plan.kind === 'lesson' ? o.reps.find((r) => r.rep.id === plan.repId) : focusRep(o, settings.focusRepId);
+    if (plan.kind === 'lesson') {
+      const f = (await loadOverview(plan.repId)).reps.find((r) => r.rep.id === plan.repId);
       if (f?.next) next = { repId: f.rep.id, name: f.next.name };
     }
     if (!started.current) { patch({ phase: 'empty' }); return; }
@@ -305,7 +278,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
         firstTry.current = true;
         if (tr instanceof MistakeSession) {
           const m = tr.mistake!;
-          setFight([...fights.current.values()].find((f) => inPattern(m, f.p)) ?? null);
+          setFight(fightFor(fights.current, m));
           patch({ interactive: true, arrows: [], line: origin(tr.mistake!), msg: { kind: 'info', text: t('train.findBest') } });
           return;
         }
@@ -390,7 +363,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
       if (firstTry.current) { tally.current.total++; mark(false); }
       if (miss) {
         sfx('miss', settings.sound);
-        strike((f) => ({ ...f, combo: 0, mood: 'taunt', say: t(`boss.miss.${f.category}`) }));
+        strike(missBoss);
       }
       firstTry.current = false;
       patch({
@@ -483,15 +456,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
         <div class="score">{tally.current.ok}/{tally.current.total}</div>
         <FullscreenButton />
       </div>
-      {fight && (
-        <BossHud category={fight.category} name={fight.name} mood={fight.mood} say={fight.say} shake={fight.shake}>
-          <div class="boss-meta">
-            <Shields total={fight.total} left={fight.left} popped={fight.shake} />
-            <span class="small muted">{fight.left}/{fight.total}</span>
-            {fight.combo > 1 && <span class="combo" key={fight.combo}>×{fight.combo}</span>}
-          </div>
-        </BossHud>
-      )}
+      {fight && <FightHud f={fight} />}
       <div class="train-board">
         <Board fen={ui.fen || START} orientation={ui.orientation} interactive={ui.phase === 'play' && ui.interactive} onMove={onUserMove} lastMove={ui.lastMove} arrows={ui.arrows} blind={settings.blindMode} nonce={ui.nonce} fx={ui.fx} />
         {intro && (

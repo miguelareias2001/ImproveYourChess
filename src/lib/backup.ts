@@ -72,7 +72,7 @@ export async function importBackup(json: string): Promise<void> {
       continue;
     }
     for (const row of (data[s] ?? []) as unknown[]) {
-      const r = s === 'cards' || s === 'mistake' ? reviveDates(row) : row;
+      const r = s === 'cards' || s === 'mistake' || s === 'puzzle' ? reviveDates(row) : row;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       ops.push(tx.objectStore(s as Exclude<StoreName, 'kv'>).put(r as any));
     }

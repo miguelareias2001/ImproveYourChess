@@ -111,7 +111,7 @@ describe('sincronização entre aparelhos', () => {
   });
 
   it('definições: fica a mudança mais recente, o resto é de cada aparelho', () => {
-    const base = { v: 1, stores: { repertoires: [], repMoves: [], cards: [], reviews: [], gaps: [], games: [], mistake: [], boss: [] } };
+    const base = { v: 1, stores: { repertoires: [], repMoves: [], cards: [], reviews: [], gaps: [], games: [], mistake: [], boss: [], puzzle: [] } };
     const local: Snapshot = { ...base, kv: [['settings', { newPerDay: 10, onboarded: true, updatedAt: 200 }], ['gameStats', 'L']] };
     const remote: Snapshot = { ...base, kv: [['settings', { newPerDay: 20, onboarded: false, updatedAt: 100 }], ['gameStats', 'R'], ['other', 1]] };
     const kv = new Map(merge(local, remote).merged.kv);
@@ -123,12 +123,22 @@ describe('sincronização entre aparelhos', () => {
   });
 
   it('chefes: fica o estado mais recente de cada um', () => {
-    const empty = { repertoires: [], repMoves: [], cards: [], reviews: [], gaps: [], games: [], mistake: [] };
+    const empty = { repertoires: [], repMoves: [], cards: [], reviews: [], gaps: [], games: [], mistake: [], puzzle: [] };
     const local: Snapshot = { v: 1, kv: [], stores: { ...empty, boss: [{ key: 'tactic|', duel: [true], updatedAt: 200 }, { key: 'hanging|', duel: [], updatedAt: 50 }] } };
     const remote: Snapshot = { v: 1, kv: [], stores: { ...empty, boss: [{ key: 'tactic|', duel: [], updatedAt: 100 }, { key: 'hanging|', duel: [false], updatedAt: 90 }] } };
     const boss = new Map(merge(local, remote).merged.stores.boss.map((b) => [b.key, b]));
     expect(boss.get('tactic|')!.duel).toEqual([true]);
     expect(boss.get('hanging|')!.duel).toEqual([false]);
+  });
+
+  it('problemas: a primeira tentativa não muda; fica a revisão mais recente', () => {
+    const empty = { repertoires: [], repMoves: [], cards: [], reviews: [], gaps: [], games: [], mistake: [], boss: [] };
+    const card = (reps: number) => ({ last_review: new Date(reps * 1000), reps });
+    const local: Snapshot = { v: 1, kv: [], stores: { ...empty, puzzle: [{ id: 'a', ok: true, ts: 1 }, { id: 'b', ok: false, ts: 1, card: card(2) }] } };
+    const remote: Snapshot = { v: 1, kv: [], stores: { ...empty, puzzle: [{ id: 'a', ok: true, ts: 1 }, { id: 'b', ok: false, ts: 1, card: card(3) }] } };
+    const p = new Map(merge(local, remote).merged.stores.puzzle.map((r) => [r.id, r]));
+    expect(p.get('a')!.ok).toBe(true);
+    expect(p.get('b')!.card.reps).toBe(3);
   });
 
   it('servidor: guarda e devolve o bloco, recusa ids inválidos e sem KV', async () => {

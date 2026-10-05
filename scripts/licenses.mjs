@@ -26,6 +26,7 @@ const sections = [
     file('node_modules/stockfish/Copying.txt')],
   ['Maia-2 (rapid model weights, converted to ONNX) — MIT', `https://github.com/CSSLab/maia2\n\n${MIT('2024 CSSLab')}`],
   ['Opening book (public/opening-book.txt) — CC0-1.0', 'Built from the Lichess open database (https://database.lichess.org/), released under CC0.'],
+  ['Puzzles (public/puzzles.txt) — CC0-1.0', 'Selected from the Lichess puzzle database (https://database.lichess.org/#puzzles), released under CC0.'],
   ['Chess pieces ("cburnett" set) — BSD-3-Clause', file('src/assets/pieces/LICENSE')],
   ['chess.js — BSD-2-Clause', pkg('chess.js')],
   ['onnxruntime-web — MIT', MIT('Microsoft Corporation')],

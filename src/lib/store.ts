@@ -7,8 +7,10 @@ import { lastGame, type LastGame } from './lastGame';
 import { inPattern, patternQueue, type Pattern, type PatternFilter } from './patterns';
 import { parsePgn } from './pgn';
 import { cardKey, findConflicts, gamesToMoves, moveKey, RepGraph, type Conflict } from './repertoire';
-import { isReady, mistakeQueue, newSrsCard } from './srs';
-import type { Mistake, RepMove, Repertoire, ReviewLogEntry, SrsCard } from './types';
+import type { Puzzle, Skill } from './puzzles';
+import { isReady, mistakeQueue, newSrsCard, scheduler } from './srs';
+import type { Mistake, PuzzleRecord, RepMove, Repertoire, ReviewLogEntry, SrsCard } from './types';
+import { createEmptyCard, Rating } from 'ts-fsrs';
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 
@@ -260,11 +262,6 @@ export async function loadLastGame(now = Date.now()): Promise<LastGame | null> {
   return lastGame(games, mistakes, now);
 }
 
-/** Erros de uma partida ainda por refazer, pela ordem em que os fizeste. */
-export async function gameMistakes(gameUrl: string): Promise<Mistake[]> {
-  return (await allMistakes()).filter((m) => m.gameUrl === gameUrl && m.card.reps === 0).sort((a, b) => a.ply - b.ply);
-}
-
 /** Exercícios de um padrão (botão Treinar de "O que mais te custa pontos"); `readyOnly`: só os novos e vencidos (ataque a um chefe). */
 export async function patternMistakes(p: PatternFilter, readyOnly = false, now = new Date()): Promise<Mistake[]> {
   const q = patternQueue(await allMistakes(), p, now);
@@ -294,4 +291,43 @@ export async function recordDuel(key: string, won: boolean, positions: number): 
   const b = afterDuel((await (await db()).get('boss', key)) ?? newBoss(key), won, positions);
   await putBoss(b);
   return b;
+}
+
+export async function allPuzzles(): Promise<PuzzleRecord[]> {
+  return (await db()).getAll('puzzle');
+}
+
+/**
+ * Grava uma resposta a um problema. Primeira tentativa: fica o resultado (a ficha sai daqui) e, se falhaste, um cartão
+ * para o rever. Revisão: só o cartão muda.
+ */
+export async function recordPuzzle(p: Puzzle, skill: Skill, ok: boolean, retention: number, placement = false): Promise<PuzzleRecord> {
+  const d = await db();
+  const prev = await d.get('puzzle', p.id);
+  const now = new Date();
+  const next = (card = createEmptyCard(now)) => scheduler(retention).next(card, now, ok ? Rating.Good : Rating.Again).card;
+  const r: PuzzleRecord = prev
+    ? { ...prev, card: prev.card && next(prev.card) }
+    : { id: p.id, skill, rating: p.rating, ts: now.getTime(), ok, ...(placement && { placement }), ...(!ok && { card: next() }) };
+  await d.put('puzzle', r);
+  await logReview(`puzzle:${p.id}`, ok, !prev, 'puzzle');
+  return r;
+}
+
+/** O resultado do teste de nível (a ficha começa aqui); undefined antes de o fazeres ou saltares. */
+export async function getPlacement(): Promise<number | undefined> {
+  return ((await (await db()).get('kv', 'placement')) as { rating: number } | undefined)?.rating;
+}
+
+export async function setPlacement(rating: number) {
+  await (await db()).put('kv', { rating, ts: Date.now() }, 'placement');
+}
+
+/** Partidas que já vingaste (url). */
+export async function avengedGames(): Promise<Set<string>> {
+  return new Set(((await (await db()).get('kv', 'avenged')) ?? []) as string[]);
+}
+
+export async function markAvenged(url: string) {
+  await (await db()).put('kv', [...(await avengedGames()), url], 'avenged');
 }

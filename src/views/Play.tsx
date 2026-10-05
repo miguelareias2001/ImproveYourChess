@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { useApp, type Duel } from '../app';
+import { useApp, type Duel, type Vs } from '../app';
 import { Board, type BoardFx } from '../components/Board';
 import { BossHud } from '../components/BossHud';
 import { type BossCategory, type Mood } from '../components/BossArt';
@@ -13,7 +13,7 @@ import { bossName } from '../lib/patterns';
 import { setMaiaProgress, warmMaia } from '../lib/maiaClient';
 import { currentRating, ending, endingText, humanPolicy, pickMove, type Ending } from '../lib/play';
 import { sfx } from '../lib/sfx';
-import { logReview, recordDuel } from '../lib/store';
+import { logReview, markAvenged, recordDuel } from '../lib/store';
 
 const DEFAULT_RATING = 1200;
 /** Nós do motor nas avaliações ao vivo do duelo (a final usa mais). */
@@ -34,20 +34,24 @@ function evalText(e: { cp: number; mate?: number }): string {
   return t('play.finalEval', { eval: `${e.cp >= 0 ? '+' : ''}${(e.cp / 100).toFixed(1)}` });
 }
 
+/** Num desafio, terminar com pelo menos 3 peões de vantagem conta como vitória. */
+const VS_WIN_CP = 300;
+
 /** Avaliação de uma partida acabada, para ti. */
 const ENDING_CP: Record<Ending, number> = { win: 10000, loss: -10000, stalemate: 0, material: 0 };
 
 /**
  * Joga contra o Maia (um humano do teu rating) a partir de uma posição: fim de uma lição ou de um exercício.
  * Num duelo com um chefe, a partida pára aos 20 meios-lances e o Stockfish decide se a posição foi ganha.
+ * Num desafio (`vs`), o Maia joga ao rating do desafio: o adversário que te ganhou ou tu de há uns meses.
  */
-export function PlayView({ fen: start, color, ply: startPly, duel }: { fen: string; color: Color; ply: number; duel?: Duel }) {
+export function PlayView({ fen: start, color, ply: startPly, duel, vs }: { fen: string; color: Color; ply: number; duel?: Duel; vs?: Vs }) {
   const { settings, back, bump } = useApp();
   const [fen, setFen] = useState(start);
   const [lastMove, setLastMove] = useState<string>();
   const [thinking, setThinking] = useState(false);
   const [error, setError] = useState('');
-  const [end, setEnd] = useState<{ text: string; eval: string; duel?: string } | null>(null);
+  const [end, setEnd] = useState<{ text: string; eval: string; verdict?: string } | null>(null);
   const rating = useRef<Promise<number>>();
   const ply = useRef(startPly);
   const game = useRef(0); // muda ao recomeçar ou sair: respostas atrasadas do Maia são ignoradas
@@ -61,7 +65,7 @@ export function PlayView({ fen: start, color, ply: startPly, duel }: { fen: stri
   const lastCp = useRef<number>(); // avaliação da última posição (para ti), para o chefe reagir ao teu lance
 
   useEffect(() => {
-    rating.current!.then(setShown);
+    rating.current!.then((r) => setShown(vs?.rating ?? r));
     restart();
     return () => { game.current++; };
   }, []);
@@ -126,7 +130,7 @@ export function PlayView({ fen: start, color, ply: startPly, duel }: { fen: stri
     setThinking(true);
     try {
       const r = await rating.current!;
-      const [policy] = await Promise.all([humanPolicy(from, ply.current, r, r, settings), sleep(400)]);
+      const [policy] = await Promise.all([humanPolicy(from, ply.current, vs?.rating ?? r, r, settings), sleep(400)]);
       show(pickMove(policy, Math.random()), from, id);
     } catch {
       if (id === game.current) setError(t('play.maiaFailed'));
@@ -145,10 +149,20 @@ export function PlayView({ fen: start, color, ply: startPly, duel }: { fen: stri
     const id = game.current;
     setEnd({ text, eval: '' });
     bump();
-    if (!withEval && !duel) return;
+    if (!withEval && !duel && !vs) return;
     const e = withEval ? await evalFor(at, color).catch(() => undefined) : undefined;
     if (id !== game.current) return;
-    setEnd({ text, eval: e ? evalText(e) : '', duel: duel && (await duelVerdict(at, e?.cp)) });
+    setEnd({ text, eval: e ? evalText(e) : '', verdict: duel ? await duelVerdict(at, e?.cp) : vs && (await vsVerdict(at, e?.cp)) });
+  }
+
+  /** Ganhaste o desafio? Uma vingança ganha fica registada (essa derrota deixa de aparecer). */
+  async function vsVerdict(at: string, cp: number | undefined): Promise<string> {
+    const v = vs!;
+    if (ending(at, color) !== 'win' && (cp ?? -Infinity) < VS_WIN_CP) return t(v.kind === 'revenge' ? 'hooks.revengeLost' : 'hooks.pastLost');
+    if (v.kind === 'revenge') await markAvenged(v.url);
+    sfx('win', settings.sound);
+    bump();
+    return v.kind === 'revenge' ? t('hooks.avenged') : t('hooks.pastWon', { n: v.months });
   }
 
   /** Regista a posição do duelo como ganha ou perdida; devolve a frase do resultado. */
@@ -170,7 +184,7 @@ export function PlayView({ fen: start, color, ply: startPly, duel }: { fen: stri
     <div class="train">
       <div class="train-top">
         <button class="icon" onClick={back} aria-label={t('train.exit')}>✕</button>
-        <div class="stage-title">{duel ? t('boss.duelTitle', { at: duel.at + 1, of: duel.of }) : t('play.title')}{shown ? ` · ${shown}` : ''}</div>
+        <div class="stage-title">{duel ? t('boss.duelTitle', { at: duel.at + 1, of: duel.of }) : vs?.kind === 'revenge' ? t('hooks.revenge') : vs ? t('hooks.past', { n: vs.months }) : t('play.title')}{shown ? ` · ${shown}` : ''}</div>
         <FullscreenButton />
       </div>
       {duel && (
@@ -189,14 +203,14 @@ export function PlayView({ fen: start, color, ply: startPly, duel }: { fen: stri
           <>
             <div class="msg info">{end.text}</div>
             {end.eval && <div class="note">{end.eval}</div>}
-            {end.duel && <div class="msg new">{end.duel}</div>}
+            {end.verdict && <div class="msg new">{end.verdict}</div>}
             {!duel && <button class="cta big" onClick={restart}>{t('play.again')}</button>}
             <button class={duel ? 'cta big' : 'ghost big'} onClick={back}>{t('train.finish')}</button>
           </>
         ) : (
           <>
             {error ? <div class="msg bad">{error}</div> : <p class="muted center">{thinking ? waiting : myTurn ? t('train.yourTurn') : ''}</p>}
-            <p class="muted small center">{duel ? t('boss.duelHint', { n: DUEL_PLIES / 2 }) : t('play.hint')}</p>
+            <p class="muted small center">{duel ? t('boss.duelHint', { n: DUEL_PLIES / 2 }) : vs ? t('hooks.hint') : t('play.hint')}</p>
             {/* no duelo não se acaba antes dos 20 meios-lances (seria uma vitória sem jogar); sair pelo ✕ não conta */}
             {!duel && <button class="text-btn" onClick={() => finish(t('play.over'), fen, true)}>{t('play.end')}</button>}
           </>

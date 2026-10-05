@@ -1,12 +1,10 @@
 import { useEffect, useState } from 'preact/hooks';
 import { useApp } from '../app';
-import { BossPath } from '../components/BossPath';
-import { LastGameCard } from '../components/LastGameCard';
+import { Feed } from '../components/Feed';
 import { lichessLookup } from '../lib/autorep';
 import { canDeepen, deepenRepertoire } from '../lib/deepen';
 import { t } from '../lib/i18n';
-import { focusRep, loadOverview, type Overview, type RepOverview } from '../lib/overview';
-import { anyMistakes, mistakesToday } from '../lib/store';
+import { loadOverview, type Overview, type RepOverview } from '../lib/overview';
 
 export const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 
@@ -34,29 +32,17 @@ export function Streak({ days, today }: { days: number; today: boolean }) {
 }
 
 export function HomeView() {
-  const { settings, go, dataVersion, job } = useApp();
+  const { dataVersion, job } = useApp();
   const [o, setO] = useState<Overview | null>(null);
-  const [drills, setDrills] = useState(0);
-  const [hasMistakes, setHasMistakes] = useState(false);
 
-  useEffect(() => {
-    loadOverview().then(setO);
-    mistakesToday(settings.mistakesPerDay).then((l) => setDrills(l.length));
-    anyMistakes().then(setHasMistakes);
-  }, [dataVersion, settings.mistakesPerDay]);
+  useEffect(() => { loadOverview().then(setO); }, [dataVersion]);
   useDeepen(o);
-
-  if (!o) return <div class="page" />;
-  const focus = focusRep(o, settings.focusRepId);
-  const newLeft = settings.newPerDay - o.newToday;
-  const lessonToday = focus?.next && newLeft > 0;
-  const nothing = !o.dueTotal && !lessonToday && !drills;
 
   return (
     <div class="page">
       <header class="home-head">
         <div class="brand">Improve<b>Your</b>Chess</div>
-        <Streak days={o.streak.days} today={o.streak.today} />
+        {o && <Streak days={o.streak.days} today={o.streak.today} />}
       </header>
 
       {job && (
@@ -66,44 +52,7 @@ export function HomeView() {
         </div>
       )}
 
-      <LastGameCard />
-
-      {!o.reps.length && !job && (
-        <div class="card hero">
-          <h2>{t('home.noOpenings')}</h2>
-          <p class="muted">{t('home.noOpeningsHint')}</p>
-          <button class="primary big" onClick={() => go({ name: 'games' })}>{t('home.importGames')}</button>
-          <button class="ghost big" onClick={() => go({ name: 'add' })}>{t('home.pickOpenings')}</button>
-        </div>
-      )}
-
-      {(o.reps.length > 0 || hasMistakes) && (
-        <div class="card workout">
-          <div class="workout-title">{t('home.today')}</div>
-          <ul class="tasks">
-            {o.reps.length > 0 && <li class={o.dueTotal ? '' : 'done'}><span class="check" />{o.dueTotal ? t('home.review', { n: o.dueTotal }) : t('home.reviewsDone')}</li>}
-            {hasMistakes && (
-              <li class={drills ? '' : 'done'}><span class="check" />{drills ? t('home.drills', { n: drills }) : t('home.drillsDone')}</li>
-            )}
-            {focus?.next && (
-              <li class={lessonToday ? '' : 'done'}>
-                <span class="check" />
-                <span>{t('home.newLine')} <b>{focus.next.name}</b> <span class="muted">· {focus.rep.name}</span></span>
-              </li>
-            )}
-          </ul>
-          {nothing ? (
-            <>
-              <p class="workout-done">{t('home.allDone')}</p>
-              {focus?.next && <button class="ghost big" onClick={() => go({ name: 'train', plan: { kind: 'lesson', repId: focus.rep.id } })}>{t('home.learnOneMore')}</button>}
-            </>
-          ) : (
-            <button class="cta big" onClick={() => go({ name: 'train', plan: { kind: 'daily' } })}>{t('home.start')}</button>
-          )}
-        </div>
-      )}
-
-      {(o.reps.length > 0 || hasMistakes) && <BossPath />}
+      <Feed />
     </div>
   );
 }

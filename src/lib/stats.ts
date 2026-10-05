@@ -121,7 +121,7 @@ export function weeklyAccuracy(logs: ReviewLogEntry[], weeks = 12, now = new Dat
   return out;
 }
 
-export type TrainingKind = 'opening' | 'mistake' | 'play';
+export type TrainingKind = 'opening' | 'mistake' | 'play' | 'puzzle';
 export interface TrainingWeek extends Record<TrainingKind, number> { start: number; rating?: number }
 
 const GAP_CAP = 2 * 60_000; // uma pausa maior não conta como treino
@@ -131,7 +131,7 @@ const GAP_CAP = 2 * 60_000; // uma pausa maior não conta como treino
  * de cada semana (`points` por ordem de data), das últimas `weeks` semanas.
  */
 export function trainingWeeks(logs: ReviewLogEntry[], points: { t: number; r: number }[], weeks = 12, now = new Date()): TrainingWeek[] {
-  const out: TrainingWeek[] = lastWeeks(weeks, now).map((start) => ({ start, opening: 0, mistake: 0, play: 0 }));
+  const out: TrainingWeek[] = lastWeeks(weeks, now).map((start) => ({ start, opening: 0, mistake: 0, play: 0, puzzle: 0 }));
   const byStart = new Map(out.map((w) => [w.start, w]));
   const sorted = [...logs].sort((a, b) => a.ts - b.ts);
   for (let i = 1; i < sorted.length; i++) {

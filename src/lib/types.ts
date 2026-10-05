@@ -1,5 +1,6 @@
 import type { Card } from 'ts-fsrs';
 import type { Color } from './fen';
+import type { Skill } from './puzzles';
 
 export interface Repertoire {
   id: string;
@@ -56,7 +57,7 @@ export interface ReviewLogEntry {
   ts: number;
   correct: boolean;
   wasNew: boolean;
-  kind?: 'mistake' | 'play'; // sem kind: aberturas
+  kind?: 'mistake' | 'play' | 'puzzle'; // sem kind: aberturas
 }
 
 export interface Gap {
@@ -145,6 +146,17 @@ export interface Mistake {
   color: Color;
   card: Card;
   errors: number;
+}
+
+/** Um problema do Lichess que já resolveste (ou falhaste): a ficha de competências sai das primeiras tentativas. */
+export interface PuzzleRecord {
+  id: string; // do Lichess
+  skill: Skill; // a competência medida ('time': um de tática com relógio)
+  rating: number; // do problema
+  ts: number; // primeira tentativa
+  ok: boolean; // resolvido à primeira (e a tempo)
+  placement?: boolean; // do teste de nível: não conta para a ficha
+  card?: Card; // só os falhados voltam para revisão
 }
 
 export interface Settings {

@@ -1,4 +1,7 @@
 import { useApp } from '../app';
+import { BossPath } from '../components/BossPath';
+import { Hooks } from '../components/Hooks';
+import { SkillSheet } from '../components/SkillSheet';
 import { TrainingStats } from '../components/StatCards';
 import { SyncSection } from '../components/Sync';
 import { exportBackup, importBackup } from '../lib/backup';
@@ -49,6 +52,13 @@ export function ProfileView() {
   return (
     <div class="page">
       <h1 class="page-title">{t('profile.title')}</h1>
+      <SkillSheet />
+
+      <h2 class="section-title">{t('hooks.title')}</h2>
+      <Hooks />
+      <p class="muted small">{t('hooks.hintSection')}</p>
+
+      <BossPath />
 
       <h2 class="section-title">{t('profile.yourTraining')}</h2>
       <TrainingStats />

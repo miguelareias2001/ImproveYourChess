@@ -291,7 +291,7 @@ export interface MistakeDeps {
 }
 
 /** Aresta "solta" (fora de um repertório) para o ecrã de treino. */
-function looseEdge(fen: string, uci: string, ply: number): Edge {
+export function looseEdge(fen: string, uci: string, ply: number): Edge {
   const m = applyMove(fen, uci)!;
   return { fen, uci: m.uci, san: m.san, toFen: m.toFen, comment: '', nags: [], weight: 1, mine: true, repIds: [], ply, line: '', level: 0 };
 }

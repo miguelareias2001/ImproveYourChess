@@ -27,16 +27,18 @@ import { BuilderView } from './views/Builder';
 import { PgnView } from './views/Pgn';
 import { ParamsView } from './views/Params';
 
-/** O que treinar: o treino do dia, uma lição, uma revisão (FSRS) ou praticar linhas já aprendidas. */
+/** O que treinar: uma lição, uma revisão (FSRS), praticar linhas já aprendidas ou os erros de um padrão (o treino do dia é o feed do Hoje). */
 export type TrainPlan =
-  | { kind: 'daily' }
   | { kind: 'lesson'; repId: string; lessonId?: string } // sem lessonId: a próxima
   | { kind: 'review'; color?: Color; repId?: string; rootFen?: string; label?: string }
   | { kind: 'practice'; repId: string; lessonIds: string[]; label: string }
-  | { kind: 'mistakes'; pattern?: PatternFilter; boss?: boolean; gameUrl?: string }; // exercícios dos erros das tuas partidas (sem padrão: os de hoje; boss: só os novos e vencidos; gameUrl: refazer essa partida)
+  | { kind: 'mistakes'; pattern: PatternFilter; boss?: boolean }; // exercícios dos erros de um padrão das tuas partidas (boss: só os novos e vencidos)
 
 /** Uma posição do duelo com um chefe: `at` de `of`. */
 export interface Duel { key: string; at: number; of: number; p: PatternFilter }
+
+/** Desafio contra o Maia: vingar uma derrota (ao rating do adversário) ou tu de há uns meses (ao teu rating de então). */
+export type Vs = { kind: 'revenge'; rating: number; url: string } | { kind: 'past'; rating: number; months: number };
 
 export type Route =
   | { name: 'home' }
@@ -45,7 +47,7 @@ export type Route =
   | { name: 'profile' }
   | { name: 'opening'; repId: string }
   | { name: 'train'; plan: TrainPlan }
-  | { name: 'play'; fen: string; color: Color; ply: number; duel?: Duel } // contra o Maia a partir desta posição
+  | { name: 'play'; fen: string; color: Color; ply: number; duel?: Duel; vs?: Vs } // contra o Maia a partir desta posição
   | { name: 'add'; color?: Color }
   | { name: 'builder'; repId?: string; fen?: string }
   | { name: 'pgn' }
@@ -70,6 +72,7 @@ interface Ctx {
   job: Job | null; // montagem de repertório em curso (continua enquanto navegas)
   runJob: (label: string, fn: (progress: (msg: string) => void) => Promise<string | void>) => Promise<void>;
   diagnose: () => Promise<{ games: number; found: number } | null>; // procura erros nas partidas por analisar
+  setBusy: (b: boolean) => void; // a meio de uma ronda do feed: como num treino, a análise e as atualizações esperam
 }
 
 export const AppCtx = createContext<Ctx>(null as unknown as Ctx);
@@ -79,7 +82,7 @@ const TABS: { route: Route; label: Key; icon: string }[] = [
   { route: { name: 'home' }, label: 'app.tab.home', icon: '⚔️' },
   { route: { name: 'openings' }, label: 'app.tab.openings', icon: '♞' },
   { route: { name: 'games' }, label: 'app.tab.games', icon: '♟' },
-  { route: { name: 'profile' }, label: 'app.tab.profile', icon: '👤' },
+  { route: { name: 'profile' }, label: 'app.tab.profile', icon: '📈' },
 ];
 
 export function App() {
@@ -89,6 +92,7 @@ export function App() {
   const [toastMsg, setToast] = useState<string | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
   const [job, setJob] = useState<Job | null>(null);
+  const [busy, setBusy] = useState(false); // ronda do feed a meio
   const [syncNote, setSyncNote] = useState<(() => string) | null>(null); // função: o texto segue a língua ativa
   const jobRef = useRef(false);
   const trainingRef = useRef(false); // a análise das partidas espera enquanto treinas ou jogas
@@ -217,9 +221,9 @@ export function App() {
 
   const route = stack[stack.length - 1];
   const training = route.name === 'train' || route.name === 'play';
-  trainingRef.current = training;
+  trainingRef.current = training || busy;
   // versão nova publicada: recarrega quando não estás a meio de um treino nem de uma montagem
-  useEffect(() => { if (updateReady && !training && !job) updateSW(true); }, [updateReady, training, job]);
+  useEffect(() => { if (updateReady && !training && !busy && !job) updateSW(true); }, [updateReady, training, busy, job]);
 
   // o mesmo objeto enquanto nada do que tem muda: uma nota ou um aviso não voltam a desenhar os ecrãs
   const depth = stack.length;
@@ -237,6 +241,7 @@ export function App() {
     job,
     runJob,
     diagnose,
+    setBusy,
   }, [settings, route, depth, dataVersion, job]);
   const screen = useMemo(() => (
     <main class={training ? 'content full' : 'content'}>
@@ -246,7 +251,7 @@ export function App() {
       {route.name === 'profile' && <ProfileView />}
       {route.name === 'opening' && <OpeningView repId={route.repId} />}
       {route.name === 'train' && <TrainView key={route} plan={route.plan} />}
-      {route.name === 'play' && <PlayView key={route} fen={route.fen} color={route.color} ply={route.ply} duel={route.duel} />}
+      {route.name === 'play' && <PlayView key={route} fen={route.fen} color={route.color} ply={route.ply} duel={route.duel} vs={route.vs} />}
       {route.name === 'add' && <AddOpeningView color={route.color} />}
       {route.name === 'builder' && <BuilderView repId={route.repId} fen={route.fen} />}
       {route.name === 'pgn' && <PgnView />}

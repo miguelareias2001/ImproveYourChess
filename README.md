@@ -131,12 +131,26 @@ Bibliotecas: `chess.js` (regras, BSD-2), `ts-fsrs`, `idb`, `preact`, `uqr`, `vit
 
 - **Primeira utilização:** Entrar com Lichess → username do Chess.com e/ou do Lichess (monta o repertório
   das tuas partidas) ou escolher aberturas do catálogo. Sem contas, o PGN continua em Perfil → Avançado.
-- **Início:** sequência de dias 🔥, cartão **Treino de hoje** (revisões em atraso + exercícios dos erros das tuas partidas + uma
-  linha nova da abertura em foco, até ao limite de lances novos por dia) com um só botão; **O que mais te custa pontos**: os 3
-  padrões de erro que mais probabilidade de ganhar te custaram (tipo de erro; na abertura, cada abertura à parte; um erro cujo
-  lance certo é raro para o teu nível pesa 0,3), cada um com a tendência — erros desse padrão por 10 partidas nas últimas
-  ≤ 50 partidas analisadas contra as ≤ 50 anteriores ("A melhorar: 9,8 → 8,2") — e **Treinar** (até 10 exercícios desse
-  padrão, vencidos e novos primeiro); e as aberturas em cartões com % dominado.
+- **Hoje (feed):** sequência de dias 🔥 e uma ronda de 10 posições, uma por ecrã. Ordem: até 3 erros da tua última
+  partida; depois, alternados por tipo, até 4 exercícios das partidas da fila FSRS, até 2 problemas falhados que venceram e
+  até 3 linhas das aberturas que venceram; o resto (pelo menos 3) são problemas novos das competências mais fracas da ficha,
+  100 pontos abaixo do teu rating nessa competência. Um erro à primeira (ou "Não sei", ou o relógio a zero) conta como falhado
+  e mostra a solução; depois "Seguinte" ou deslizar para cima. Exercícios de um padrão com chefe ativo mostram o chefe: acertar
+  à primeira parte um escudo. No fim: sequência, acertos à primeira, escudos partidos, o que mudou na ficha, os desafios e
+  **Mais 10** (sem repetir posições do dia).
+- **Problemas:** ~5 000 problemas da base do Lichess (CC0) em `public/puzzles.txt`, gerados por `scripts/puzzles.mjs`
+  (populares, muito jogados e com rating estável; 50 por competência e escalão de 100 pontos). Descarregam-se uma vez e
+  ficam offline. Cada problema resolvido ou falhado grava-se no store `puzzle`; os falhados viram cartões FSRS e voltam.
+- **Ficha** (separador 📈): seis competências — tática, cálculo, finais, aberturas, segurança das peças e gestão do tempo
+  (problemas de tática com relógio de 15 s + 5 s por lance). Cada uma tem um rating tipo Elo que só mexe com a **primeira
+  tentativa a um problema nunca visto** (revisões e teste de nível não contam); muito no início, depois estabiliza.
+  Com menos de 5 problemas a barra é uma estimativa (às riscas). O número ao lado é a mudança em 30 dias. O chefe que ataca
+  essa competência aparece por baixo da barra. **Teste de nível** (na primeira vez): 10 problemas alternando competências, cada
+  resposta mexe o alvo cada vez menos (400, 300, … 30); começa 300 acima do teu rating de partidas (ou em 1000).
+- **Desafios** (no fim da ronda e na Ficha), contra o Maia: **Vingança** — a derrota mais recente dos últimos 14 dias,
+  recomeçada no teu pior erro (que não seja de relógio), contra o rating do adversário; **Tu de há 3 meses** — uma partida
+  nova contra o teu rating da partida mais perto de há 90 dias (pelo menos 60). Ganhas se der mate ou se acabares com ≥ 3
+  peões de vantagem; uma vingança ganha não volta a aparecer.
 - **Abertura:** caminho de lições por frequência (a primeira por aprender está a laranja; as seguintes bloqueadas)
   e **Linhas que sei**, agrupadas por variante, com **Praticar** (jogar de memória as já aprendidas).
 - **Teoria que cresce:** quando falta ≤ 1 lição numa abertura automática ou do catálogo (e o Lichess está ligado), a app
@@ -154,7 +168,7 @@ Bibliotecas: `chess.js` (regras, BSD-2), `ts-fsrs`, `idb`, `preact`, `uqr`, `vit
   fracas/fortes; das partidas, resultados por abertura e cor, **erros por tipo** (a mesma tendência por 10 partidas, com
   uma frase "estás a errar menos/mais"), onde sais da teoria (tu ou o adversário), treino × resultados e
   rating por ritmo. Cada métrica tem uma frase de leitura e, quando aponta um problema, um botão para treinar essa linha.
-- **Sincronização automática:** com username do Chess.com ou do Lichess, ao abrir a app ou voltar a ela (no máximo de 15 em 15 min) importa as
+- **Sincronização automática:** com username do Chess.com ou do Lichess, ao abrir a app ou voltar a ela (no máximo de 2 em 2 min) importa as
   partidas novas em segundo plano e recalcula desvios/lacunas contra o repertório atual — não o remonta (isso é o botão Atualizar).
   Sem rede ou com erro, falha em silêncio e tenta na próxima vez.
 - **Erros nas tuas partidas:** depois de cada sincronização (e em Perfil → Avançado → **Analisar partidas agora**), o Stockfish
@@ -169,7 +183,7 @@ Bibliotecas: `chess.js` (regras, BSD-2), `ts-fsrs`, `idb`, `preact`, `uqr`, `vit
 - **Exercícios "encontra o lance":** cada erro vira um cartão FSRS. O exercício mostra a posição
   depois do lance do adversário (sem ajuda) e pede o melhor lance; contam os lances a ≤ 0,1 do melhor. Depois de responder, uma
   frase explica o que o teu lance da partida deixava (mate, material perdido ou hipóteses de ganhar) e o que o melhor lance fazia.
-  Também entram no **Treino de hoje**, depois das revisões das aberturas.
+  Também entram no feed do **Hoje**.
   Errar → *Again* e o exercício volta no fim da sessão. Por dia: os vencidos + até 5 novos (os mais caros primeiro; Perfil →
   Avançado → **Exercícios novos por dia**), com os tipos de erro alternados. Não entram nas estatísticas das aberturas.
 - **Jogar contra o Maia:** no fim de uma lição ("Jogar contra o Maia desta posição") ou depois de responderes a um exercício
@@ -177,7 +191,7 @@ Bibliotecas: `chess.js` (regras, BSD-2), `ts-fsrs`, `idb`, `preact`, `uqr`, `vit
   o rating do Lichess desce 250 para a escala do Chess.com):
   Explorer do Lichess até ao meio-lance 20 (sem ele, o livro de aberturas até ao meio-lance 9), depois o Maia, com o lance sorteado pela probabilidade. No fim (mate, afogamento ou
   "Acabar a partida", que não existe nos duelos dos Chefes), a avaliação do Stockfish na posição final.
-- **Chefes** (separador ⚔️): os 3 padrões de erro mais caros (sem os de tempo) são chefes. **Vida** = parte dos exercícios do
+- **Chefes** (na Ficha): os 3 padrões de erro mais caros (sem os de tempo) são chefes. **Vida** = parte dos exercícios do
   padrão que ainda não sabes de cor (FSRS prevê que o lembras durante ≥ 21 dias); sobe se esqueceres. 1) **Ferir:** "Atacar"
   treina só os exercícios desse padrão novos ou vencidos hoje (sem eles: "Volta amanhã"); acertar à primeira é um golpe.
   2) **Golpe final** (vida < 20%): 3 posições reais do padrão (as que mais te custaram) contra o Maia ao teu rating; cada uma

@@ -36,7 +36,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2,txt}'], // txt: o livro de aberturas (src/lib/book.ts)
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2,txt}'], // txt: o livro de aberturas (src/lib/book.ts) e os problemas (src/lib/puzzles.ts)
         globIgnores: ['engine/**'],
         navigateFallback: 'index.html',
         // Motores (Stockfish, Maia e o WebAssembly do onnxruntime): descarregados só quando são precisos, depois sempre da cache.
