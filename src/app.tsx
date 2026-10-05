@@ -91,6 +91,7 @@ export function App() {
   const [job, setJob] = useState<Job | null>(null);
   const [syncNote, setSyncNote] = useState<(() => string) | null>(null); // função: o texto segue a língua ativa
   const jobRef = useRef(false);
+  const trainingRef = useRef(false); // a análise das partidas espera enquanto treinas ou jogas
   const [updateReady, setUpdateReady] = useState(false);
   const [updateSW] = useState(() => registerSW({ immediate: true, onNeedRefresh: () => setUpdateReady(true) }));
 
@@ -104,7 +105,7 @@ export function App() {
   // erros das partidas em segundo plano (o Stockfish corre noutro fio); o progresso aparece na nota
   const diagnose = useCallback(async () => {
     try {
-      const r = await analyseGames((n, total) => setSyncNote(() => () => t('app.searchingMistakes', { n, total })));
+      const r = await analyseGames((n, total) => setSyncNote(() => () => t('app.searchingMistakes', { n, total })), undefined, () => trainingRef.current);
       if (!r?.games) return r;
       bump();
       flashNote(r.found ? () => t('app.newMistakes', { n: r.found }) : null);
@@ -179,7 +180,8 @@ export function App() {
   // sincronização entre aparelhos ao abrir a app, ao voltar a ela e ao sair (para levar o treino feito)
   useEffect(() => {
     const run = async () => {
-      if (await autoCloudSync(document.visibilityState === 'hidden' ? 0 : 30_000)) {
+      const hidden = document.visibilityState === 'hidden';
+      if (await autoCloudSync(hidden ? 0 : 30_000, hidden)) {
         setS(await getSettings());
         bump();
       }
@@ -212,6 +214,7 @@ export function App() {
 
   const route = stack[stack.length - 1];
   const training = route.name === 'train' || route.name === 'play';
+  trainingRef.current = training;
   // versão nova publicada: recarrega quando não estás a meio de um treino nem de uma montagem
   useEffect(() => { if (updateReady && !training && !job) updateSW(true); }, [updateReady, training, job]);
 

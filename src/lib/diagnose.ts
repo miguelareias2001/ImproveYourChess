@@ -101,6 +101,7 @@ export async function analyseGame(rec: ChessComGameRecord, evaluate: Evaluate, i
     return wc.get(i)!;
   };
   const out: Found[] = [];
+  const hard: Promise<boolean | undefined>[] = []; // Explorer/Maia ao mesmo tempo que o Stockfish segue
   for (let i = SKIP_PLIES; i < fens.length - 1; i++) {
     if (turnOf(fens[i]) !== rec.color) continue;
     const before = await shallow(i);
@@ -128,13 +129,15 @@ export async function analyseGame(rec: ChessComGameRecord, evaluate: Evaluate, i
       reply: next.pv,
       category: classify({ fen: fens[i], ply: i, color: rec.color, played, best: lines[0], reply: next.pv, clock, baseTime: rec.baseTime }),
       loss: bestWc - afterWc,
-      hard: await isHard(fens[i], accepted, i),
+      hard: undefined,
       gameUrl: rec.url,
       ply: i,
       endTime: rec.endTime,
       opening: rec.opening,
       color: rec.color,
     });
+    hard.push(isHard(fens[i], accepted, i));
   }
-  return out;
+  const h = await Promise.all(hard);
+  return out.map((f, j) => ({ ...f, hard: h[j] }));
 }

@@ -24,14 +24,14 @@ export function explorerPolicy(ex: ExplorerData): Policy {
 /**
  * O que um humano de `rating` (Chess.com) jogaria contra `oppRating`. Até ao meio-lance 20 o Explorer do Lichess
  * (se houver rede e Lichess ligado); sem ele, nos meios-lances 0..9 o livro offline (o Maia-2 não foi treinado aí);
- * depois, ou com a posição fora do livro, o Maia.
+ * depois, ou com a posição fora do livro, o Maia (`ifCached`: só se o modelo já estiver descarregado).
  */
-export async function humanPolicy(fen: string, ply: number, rating: number, oppRating: number, s: Settings): Promise<Policy> {
+export async function humanPolicy(fen: string, ply: number, rating: number, oppRating: number, s: Settings, ifCached = false): Promise<Policy> {
   const ex = ply <= EXPLORER_PLIES ? await explorer(fen, { ...s, ratings: bucketsForChessCom(rating) }, { timeoutMs: 8000 }).catch(() => null) : null;
   const fromExplorer = ex ? explorerPolicy(ex) : [];
   if (fromExplorer.length) return fromExplorer;
   const fromBook = ply < BOOK_PLIES ? bookPolicy(await openingBook(), fen, rating + LICHESS_OFFSET) : [];
-  return fromBook.length ? fromBook : (await maia(fen, rating + LICHESS_OFFSET, oppRating + LICHESS_OFFSET)).policy;
+  return fromBook.length ? fromBook : (await maia(fen, rating + LICHESS_OFFSET, oppRating + LICHESS_OFFSET, ifCached)).policy;
 }
 
 /** Sorteia um lance pela probabilidade (temperatura 1): joga como um humano, não sempre o lance mais provável. */

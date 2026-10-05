@@ -114,7 +114,7 @@ export async function fetchLichessGames(username: string, s: Settings): Promise<
   const hit = (await d.get('cache', key))?.data as { v: number; games: ApiGame[] } | undefined;
   const old = hit?.v === GAMES_V ? hit.games : [];
   if (!isOnline()) return old;
-  const since = old.length ? Math.max(...old.map((g) => g.end_time)) * 1000 - 7 * DAY : 0;
+  const since = old.length ? old.reduce((m, g) => Math.max(m, g.end_time), 0) * 1000 - 7 * DAY : 0;
   // O Lichess envia ~20 partidas/s (60 com login): só as 1000 mais recentes, para a 1.ª importação não levar minutos.
   const params = new URLSearchParams({ since: String(since), max: '1000', pgnInJson: 'true', clocks: 'true', evals: 'false', literate: 'false' });
   const init = { headers: { Accept: 'application/x-ndjson', ...(authHeaders(s).headers as Record<string, string> | undefined) } };

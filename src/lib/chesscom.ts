@@ -73,12 +73,9 @@ export async function fetchAllGames(username: string): Promise<ApiGame[]> {
   const u = encodeURIComponent(username.trim().toLowerCase());
   const list = await cachedFetch(`cc|archives|${u}`, HOUR, () => getJson<{ archives: string[] }>(`https://api.chess.com/pub/player/${u}/games/archives`));
   const out: ApiGame[] = [];
-  const d = await db();
   for (const a of list?.archives.filter((x) => x.startsWith(ARCHIVES)) ?? []) {
-    const key = `cc|${a}`;
     // meses guardados num formato antigo voltam a pedir-se uma vez (sem rede, serve o que está em cache)
-    const old = ((await d.get('cache', key))?.data as { v?: number } | null | undefined)?.v !== MONTH_V;
-    const month = await cachedFetch(key, old ? 0 : archiveTtl(a), async () => ({ v: MONTH_V, games: (await getJson<{ games: ApiGame[] }>(a)).games.map(slim) }));
+    const month = await cachedFetch(`cc|${a}`, archiveTtl(a), async () => ({ v: MONTH_V, games: (await getJson<{ games: ApiGame[] }>(a)).games.map(slim) }), { valid: (m) => m?.v === MONTH_V });
     out.push(...(month?.games ?? []));
   }
   return out.filter((g) => g.rules === 'chess' && g.pgn);
@@ -184,6 +181,18 @@ export function gameStats(games: ChessComGameRecord[]): GameStats {
   return { opp: opponentMoveCounts(games), habits };
 }
 
+/** Junta as partidas novas a um resumo já feito (os hábitos delas são os mais recentes). */
+function addStats(s: GameStats, games: ChessComGameRecord[]): GameStats {
+  const more = gameStats(games);
+  for (const [fen, m] of more.opp) {
+    const o = s.opp.get(fen);
+    if (!o) s.opp.set(fen, m);
+    else for (const [uci, n] of m) o.set(uci, (o.get(uci) ?? 0) + n);
+  }
+  for (const [fen, san] of more.habits) s.habits.set(fen, san);
+  return s;
+}
+
 const storedStats = (s: GameStats): StoredStats => ({ opp: [...s.opp].map(([f, m]) => [f, [...m]]), habits: [...s.habits] });
 
 export async function loadGameStats(): Promise<GameStats> {
@@ -211,6 +220,31 @@ export function winRateByOpening(games: ChessComGameRecord[]) {
   return [...map.values()].sort((a, b) => b.n - a.n);
 }
 
+/** Partidas já importadas com um repertório (em `kv`, só neste aparelho): com o mesmo, só se leem as novas. */
+export interface Imported { sig: string; urls: string[] }
+
+/** Assinatura do que decide a importação (contas, formato dos meses, lances do repertório): se mudar, relê-se tudo. */
+export function importSig(graphs: Record<Color, RepGraph>, users: string[]): string {
+  const parts = [`v${MONTH_V}`, ...users.map((u) => `@${u.toLowerCase()}`)];
+  for (const g of Object.values(graphs)) for (const arr of g.byFen.values()) for (const e of arr) parts.push(`${g.color}|${e.fen}|${e.uci}|${e.san}`);
+  // cyrb53: 53 bits chegam para dar por uma mudança
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  const str = parts.sort().join('\n');
+  for (let i = 0; i < str.length; i++) {
+    const x = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ x, 2654435761);
+    h2 = Math.imul(h2 ^ x, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+
+export async function getImported(): Promise<Imported | undefined> {
+  return (await db()).get('kv', 'imported') as Promise<Imported | undefined>;
+}
+
 export interface ChessComImportSummary {
   fetched: number;
   fresh: number;
@@ -222,10 +256,14 @@ export interface ChessComImportSummary {
  * Analisa partidas (RF-20..23) e grava o resultado numa só transação:
  * desvios recentes → prioridade nos cartões da posição (RF-22); lacunas → lista a preencher (RF-23).
  * Um desvio ou lacuna já contado numa importação anterior não volta a contar.
+ * `append`: `read` são só as partidas novas e juntam-se ao resumo já gravado (em vez de o refazer).
  */
-export async function importChessComGames(read: ReadGame[], graphs: Record<Color, RepGraph>, now = Date.now()): Promise<ChessComImportSummary> {
+export async function importChessComGames(read: ReadGame[], graphs: Record<Color, RepGraph>, now = Date.now(), imported?: Imported, append = false): Promise<ChessComImportSummary> {
   const d = await db();
-  const prevGames = new Map((await d.getAll('games')).map((g) => [g.url, g]));
+  // partidas novas podem já cá estar, vindas de outro aparelho
+  const prevList = append ? (await Promise.all(read.map((r) => d.get('games', r.rec.url)))).filter((g) => !!g) : await d.getAll('games');
+  const prevGames = new Map(prevList.map((g) => [g.url, g]));
+  const base = append ? await loadGameStats() : null;
   const gaps = new Map((await d.getAll('gaps')).map((g) => [g.key, g]));
   const sum: ChessComImportSummary = { fetched: read.length, fresh: 0, deviations: 0, gaps: 0 };
   const records: ChessComGameRecord[] = [];
@@ -264,8 +302,9 @@ export async function importChessComGames(read: ReadGame[], graphs: Record<Color
     // o diagnóstico pode ter acabado entretanto: fica o `analysed` que está gravado agora
     ...changed.map(async (g) => tx.objectStore('games').put({ ...g, analysed: (await tx.objectStore('games').get(g.url))?.analysed })),
     ...[...changedGaps].map((k) => tx.objectStore('gaps').put(gaps.get(k)!)),
-    tx.objectStore('kv').put(storedStats(gameStats(records)), 'gameStats'),
+    tx.objectStore('kv').put(storedStats(base ? addStats(base, records) : gameStats(records)), 'gameStats'),
   ];
+  if (imported) ops.push(tx.objectStore('kv').put(imported, 'imported'));
   for (const [k, n] of bumps) {
     const c = await tx.objectStore('cards').get(k);
     if (c) ops.push(tx.objectStore('cards').put({ ...c, priority: c.priority + n }));

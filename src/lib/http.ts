@@ -90,10 +90,10 @@ export async function queuedJson<T>(q: RequestQueue, url: string, init: RequestI
  * Cache local em IndexedDB (RNF-08). `ttlMs = Infinity` para respostas imutáveis.
  * Sem rede, ou se o pedido falhar, devolve a última resposta guardada (mesmo expirada).
  */
-export async function cachedFetch<T>(key: string, ttlMs: number, fetcher: () => Promise<T | null>, opts: { offlineOnly?: boolean } = {}): Promise<T | null | undefined> {
+export async function cachedFetch<T>(key: string, ttlMs: number, fetcher: () => Promise<T | null>, opts: { offlineOnly?: boolean; valid?: (data: T | null) => boolean } = {}): Promise<T | null | undefined> {
   const d = await db();
   const hit = (await d.get('cache', key)) as CacheEntry<T> | undefined;
-  const fresh = hit && Date.now() - hit.ts < ttlMs;
+  const fresh = hit && Date.now() - hit.ts < ttlMs && (opts.valid?.(hit.data) ?? true);
   if (fresh || opts.offlineOnly || !isOnline()) return hit?.data;
   try {
     const data = await fetcher();

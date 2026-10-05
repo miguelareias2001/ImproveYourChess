@@ -12,6 +12,7 @@ import { fetchAllGames, importChessComGames, loadGameStats, readGames } from '..
 import { analyzePosition } from '../src/lib/analysis';
 import { DEFAULT_SETTINGS } from '../src/lib/types';
 import { db } from '../src/lib/db';
+import { syncGames } from '../src/lib/autorep';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -163,6 +164,29 @@ describe('Chess.com → fila de treino', () => {
     expect(await importChessComGames(await readGames(await fetchAllGames('eu2'), 'eu2'), graphs, 5000)).toMatchObject({ fresh: 0, deviations: 1 });
     const afterD5 = applyMove(applyMove(START, 'd4')!.toFen, 'd5')!.toFen;
     expect((await allCards()).find((c) => c.key === cardKey(afterD5, 'c2c4'))!.priority).toBe(1);
+  });
+
+  it('sincronização automática lê só as partidas novas; repertório mudado relê tudo', async () => {
+    const game = (url: string, pgn: string, end: number) => ({ url, pgn, end_time: end, rules: 'chess', white: { username: 'Eu3', result: 'win' }, black: { username: 'o', result: 'resigned' } });
+    const archive = 'https://api.chess.com/pub/player/eu3/games/2021/01';
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith('/archives')
+      ? { archives: [archive] }
+      : { games: [game('i1', '1. c4 e5 *', 1)] }), { status: 200 })));
+    const s = { ...DEFAULT_SETTINGS, chesscomUsername: 'eu3' };
+    const c4 = applyMove(START, 'c4')!.toFen;
+    const opp = async () => Object.fromEntries((await loadGameStats()).opp.get(c4) ?? []);
+    expect(await syncGames(s, null, () => undefined)).toMatchObject({ fetched: 1, fresh: 1 });
+    expect(await syncGames(s, null, () => undefined)).toMatchObject({ fetched: 0 });
+    expect(await opp()).toEqual({ e7e5: 1 });
+    // um mês já em cache com uma partida nova: só essa é lida e soma ao resumo
+    const d = await db();
+    const month = (await d.get('cache', `cc|${archive}`))!;
+    await d.put('cache', { ...month, data: { ...(month.data as object), games: [game('i1', '1. c4 e5 *', 1), game('i2', '1. c4 c5 *', 2)] } });
+    expect(await syncGames(s, null, () => undefined)).toMatchObject({ fetched: 1, fresh: 1 });
+    expect(await opp()).toEqual({ e7e5: 1, c7c5: 1 });
+    await importPgn({ text: '1. c4 e5 2. Nc3 *', name: 'English', color: 'white' });
+    expect(await syncGames(s, null, () => undefined)).toMatchObject({ fetched: 2, fresh: 0 });
+    expect(await opp()).toEqual({ e7e5: 1, c7c5: 1 });
   });
 });
 

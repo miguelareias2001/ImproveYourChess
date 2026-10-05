@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { onRequest } from '../functions/api/sync/[id]';
-import { cloudSync, getSyncState, joinSync, merge, newSyncCode, parseSyncCode, type Snapshot } from '../src/lib/cloudsync';
+import { autoCloudSync, cloudSync, getSyncState, joinSync, merge, newSyncCode, parseSyncCode, type Snapshot } from '../src/lib/cloudsync';
 import { db, getSettings, resetDbHandle, saveSettings } from '../src/lib/db';
 import { START } from '../src/lib/fen';
 import { gradeCard } from '../src/lib/srs';
@@ -96,6 +96,18 @@ describe('sincronização entre aparelhos', () => {
     await cloudSync();
     expect(await listRepertoires()).toEqual([]);
     expect(await (await db()).count('repMoves')).toBe(0);
+  });
+
+  it('ao sair só sincroniza se este aparelho gravou alguma coisa', async () => {
+    device('tablet');
+    vi.stubGlobal('navigator', { onLine: true });
+    await importPgn({ text: '1. d4 d5 *', name: 'QG', color: 'white' });
+    await joinSync(newSyncCode());
+    expect(await autoCloudSync(0, true)).toBeNull();
+    await train(START);
+    expect(await autoCloudSync(0, true)).not.toBeNull();
+    expect(await autoCloudSync(0, true)).toBeNull();
+    expect(await autoCloudSync(0)).not.toBeNull(); // ao abrir e ao voltar: sempre (traz o dos outros aparelhos)
   });
 
   it('definições: fica a mudança mais recente, o resto é de cada aparelho', () => {

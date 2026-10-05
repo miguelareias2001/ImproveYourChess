@@ -1,5 +1,5 @@
 import { pvScore } from './candidates';
-import { fetchAllGames, importChessComGames, opponentMoveCounts, readGames, type ChessComImportSummary } from './chesscom';
+import { fetchAllGames, getImported, importChessComGames, importSig, opponentMoveCounts, readGames, type ApiGame, type ChessComImportSummary, type ReadGame } from './chesscom';
 import { applyMove, START, turnOf, type Color } from './fen';
 import { lichessQueue, RateLimitedError } from './http';
 import { t } from './i18n';
@@ -236,19 +236,32 @@ export const hasAccount = (s: Settings) => !!(s.chesscomUsername.trim() || s.lic
  * Sem `lookup` (sincronização automática) não remonta os repertórios: só analisa as partidas contra os atuais.
  */
 export async function syncGames(s: Settings, lookup: Lookup | null, onProgress: (msg: string) => void): Promise<SyncSummary> {
-  const read = [];
+  const accounts: [string, ApiGame[]][] = [];
   for (const [user, get] of [
     [s.chesscomUsername.trim(), fetchAllGames],
     [s.lichessUsername.trim(), (u: string) => fetchLichessGames(u, s)],
   ] as const) {
     if (!user) continue;
     onProgress(t('autorep.downloading'));
-    const api = await get(user);
-    read.push(...(await readGames(api, user, (n) => onProgress(t('autorep.reading', { done: n, total: api.length })))));
+    accounts.push([user, await get(user)]);
   }
+  const users = accounts.map(([u]) => u);
+  const loadGraphs = async () => ({ white: await loadGraph('white'), black: await loadGraph('black') });
+  let graphs = await loadGraphs();
+  // sincronização automática com o mesmo repertório: ler milhares de partidas a cada 15 minutos era o mais lento
+  const prev = lookup ? undefined : await getImported();
+  const known = prev?.sig === importSig(graphs, users) ? new Set(prev.urls) : null;
+  const read: ReadGame[] = [];
+  const urls = known ? [...known] : [];
+  for (const [user, api] of accounts) {
+    const todo = known ? api.filter((g) => !known.has(g.url)) : api;
+    urls.push(...todo.map((g) => g.url));
+    read.push(...(await readGames(todo, user, (n) => onProgress(t('autorep.reading', { done: n, total: todo.length })))));
+  }
+  if (known && urls.length === known.size) return { fetched: 0, fresh: 0, deviations: 0, gaps: 0, repertoires: 0 };
   const records = read.map((r) => r.rec);
   onProgress(t('autorep.analysing', { games: records.length }));
   const repertoires = lookup ? await buildAutoRepertoires(records, lookup, (n) => onProgress(t('autorep.analysingN', { games: records.length, nodes: n }))) : 0;
-  const graphs = { white: await loadGraph('white'), black: await loadGraph('black') };
-  return { ...(await importChessComGames(read, graphs)), repertoires };
+  if (lookup) graphs = await loadGraphs();
+  return { ...(await importChessComGames(read, graphs, Date.now(), { sig: importSig(graphs, users), urls }, !!known)), repertoires };
 }

@@ -10,6 +10,7 @@ import { stockfish } from '../lib/engine';
 import { applyMove, turnOf, type Color } from '../lib/fen';
 import { t } from '../lib/i18n';
 import { bossName } from '../lib/patterns';
+import { setMaiaProgress, warmMaia } from '../lib/maiaClient';
 import { currentRating, ending, endingText, humanPolicy, pickMove, type Ending } from '../lib/play';
 import { sfx } from '../lib/sfx';
 import { logReview, recordDuel } from '../lib/store';
@@ -18,6 +19,7 @@ const DEFAULT_RATING = 1200;
 /** Nós do motor nas avaliações ao vivo do duelo (a final usa mais). */
 const LIVE_NODES = 30000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const MB = 1 << 20;
 
 /** Avaliação do Stockfish para ti (centipeões; mate = ±10000); sem lances (fim da partida): undefined. */
 async function evalFor(fen: string, me: Color, nodes = 200000): Promise<{ cp: number; mate?: number } | undefined> {
@@ -63,6 +65,18 @@ export function PlayView({ fen: start, color, ply: startPly, duel }: { fen: stri
     restart();
     return () => { game.current++; };
   }, []);
+
+  // o modelo do Maia (24 MB, só da primeira vez) começa a descarregar logo, com o progresso à vista
+  const [download, setDownload] = useState<[number, number]>();
+  useEffect(() => {
+    let open = true;
+    setMaiaProgress((done, total) => open && setDownload([done, total]));
+    warmMaia().then(() => open && setDownload(undefined));
+    return () => { open = false; setMaiaProgress(); };
+  }, []);
+  const waiting = !download ? t('play.thinking')
+    : download[1] ? t('play.downloading', { done: Math.round(download[0] / MB), total: Math.round(download[1] / MB) })
+    : t('play.downloadingMb', { done: Math.round(download[0] / MB) });
 
   function restart() {
     const id = ++game.current;
@@ -181,7 +195,7 @@ export function PlayView({ fen: start, color, ply: startPly, duel }: { fen: stri
           </>
         ) : (
           <>
-            {error ? <div class="msg bad">{error}</div> : <p class="muted center">{thinking ? t('play.thinking') : myTurn ? t('train.yourTurn') : ''}</p>}
+            {error ? <div class="msg bad">{error}</div> : <p class="muted center">{thinking ? waiting : myTurn ? t('train.yourTurn') : ''}</p>}
             <p class="muted small center">{duel ? t('boss.duelHint', { n: DUEL_PLIES / 2 }) : t('play.hint')}</p>
             {/* no duelo não se acaba antes dos 20 meios-lances (seria uma vitória sem jogar); sair pelo ✕ não conta */}
             {!duel && <button class="text-btn" onClick={() => finish(t('play.over'), fen, true)}>{t('play.end')}</button>}

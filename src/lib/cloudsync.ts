@@ -1,5 +1,5 @@
 import { cleanSettings, reviveDates } from './backup';
-import { db } from './db';
+import { db, quiet, writeCount } from './db';
 import { t } from './i18n';
 import type { Settings } from './types';
 
@@ -110,6 +110,7 @@ export function merge(local: Snapshot, remote: Snapshot): Merge {
 async function mergeIntoDb(remote: Snapshot): Promise<{ merged: Snapshot; changed: number }> {
   const d = await db();
   const tx = d.transaction([...STORES, 'kv'] as const, 'readwrite');
+  quiet(tx);
   const local: Snapshot = { v: VERSION, stores: { ...EMPTY.stores }, kv: [] };
   for (const s of STORES) {
     const rows = (await tx.objectStore(s).getAll()) as Row[];
@@ -118,7 +119,8 @@ async function mergeIntoDb(remote: Snapshot): Promise<{ merged: Snapshot; change
   const keys = (await tx.objectStore('kv').getAllKeys()) as string[];
   const vals = await tx.objectStore('kv').getAll();
   const settings = vals[keys.indexOf('settings')] as Settings | undefined;
-  local.kv = keys.map((k, i): [string, unknown] => [k, k === 'settings' ? shared(vals[i] as Settings) : vals[i]]).filter(([k]) => k !== 'sync');
+  // `imported` diz que partidas já entraram no resumo deste aparelho (`gameStats`)
+  local.kv = keys.map((k, i): [string, unknown] => [k, k === 'settings' ? shared(vals[i] as Settings) : vals[i]]).filter(([k]) => k !== 'sync' && k !== 'imported');
 
   const { merged, put, del, kvPut } = merge(local, remote);
   const ops: Promise<unknown>[] = [];
@@ -147,9 +149,10 @@ export async function getSyncState(): Promise<SyncState | null> {
 }
 
 async function setSyncState(s: SyncState | null) {
-  const d = await db();
-  if (s) await d.put('kv', s, 'sync');
-  else await d.delete('kv', 'sync');
+  const tx = (await db()).transaction('kv', 'readwrite');
+  quiet(tx);
+  await (s ? tx.store.put(s, 'sync') : tx.store.delete('sync'));
+  await tx.done;
 }
 
 const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -212,6 +215,8 @@ const endpoint = (id: string) => `api/sync/${id}`;
 
 let busy = false;
 let lastRun = 0;
+/** `writeCount()` quando os dados deste aparelho ficaram todos no servidor (-1: ainda não sincronizou). */
+let cleanAt = -1;
 
 /**
  * Junta os dados deste aparelho com os do servidor e envia o resultado (só se mudou alguma coisa).
@@ -222,6 +227,7 @@ export async function cloudSync(now = Date.now): Promise<number | null> {
   if (!st || busy) return null;
   busy = true;
   lastRun = now();
+  const writes = writeCount();
   try {
     const { id, key } = await secrets(st.code);
     const res = await fetch(endpoint(id), { cache: 'no-store' });
@@ -236,15 +242,19 @@ export async function cloudSync(now = Date.now): Promise<number | null> {
       if (!up.ok) throw new Error(t('sync.server', { status: up.status }));
     }
     await setSyncState({ ...st, at: now() });
+    cleanAt = writes;
     return changed;
   } finally {
     busy = false;
   }
 }
 
-/** Sincronização automática (abrir, voltar e sair da app): espera `minGap` ms desde a anterior, falha em silêncio. */
-export async function autoCloudSync(minGap: number, now = Date.now): Promise<number | null> {
-  if (now() - lastRun < minGap || !navigator.onLine) return null;
+/**
+ * Sincronização automática (abrir, voltar e sair da app): espera `minGap` ms desde a anterior, falha em silêncio.
+ * `ifChanged` (ao sair): só se este aparelho gravou alguma coisa desde a última.
+ */
+export async function autoCloudSync(minGap: number, ifChanged = false, now = Date.now): Promise<number | null> {
+  if (now() - lastRun < minGap || !navigator.onLine || (ifChanged && writeCount() === cleanAt)) return null;
   try {
     return await cloudSync(now);
   } catch (e) {

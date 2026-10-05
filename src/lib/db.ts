@@ -1,4 +1,4 @@
-import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from 'idb';
+import { openDB, unwrap, type DBSchema, type IDBPDatabase, type IDBPTransaction } from 'idb';
 import type { BossState } from './boss';
 import type { CacheEntry, ChessComGameRecord, Gap, Mistake, RepMove, Repertoire, ReviewLogEntry, Settings, SrsCard } from './types';
 import { DEFAULT_SETTINGS } from './types';
@@ -49,9 +49,28 @@ export function db(): Promise<IDBPDatabase<ChessDB>> {
         if (oldVersion < 3) d.createObjectStore('mistake', { keyPath: 'key' });
         if (oldVersion < 4) d.createObjectStore('boss', { keyPath: 'key' });
       },
-    });
+    }).then((d) => { countWrites(d); return d; });
   }
   return dbp;
+}
+
+let writes = 0;
+const quietTx = new WeakSet<IDBTransaction>();
+/** Gravações desta sessão (fora a cache e as `quiet`): a sincronização ao sair da app só corre se houver novas. */
+export const writeCount = () => writes;
+/** A transação não conta como gravação (a sincronização a gravar o que veio do servidor). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const quiet = (tx: IDBPTransaction<any, any, any>) => quietTx.add(unwrap(tx));
+
+/** Conta cada transação de escrita que acaba: os atalhos do idb (`d.put`…) também passam por `transaction`. */
+function countWrites(d: IDBPDatabase<ChessDB>) {
+  const raw = unwrap(d);
+  const open = raw.transaction.bind(raw);
+  raw.transaction = (names, mode, opts) => {
+    const tx = open(names, mode, opts);
+    if (mode === 'readwrite') tx.addEventListener('complete', () => { if (!quietTx.has(tx) && [...tx.objectStoreNames].some((n) => n !== 'cache')) writes++; });
+    return tx;
+  };
 }
 
 /** Só para testes. */
