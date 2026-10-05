@@ -22,7 +22,7 @@ import { DrillSession, LineSession, MistakeSession, type Trainer } from '../lib/
 import { sfx } from '../lib/sfx';
 import { isNew } from '../lib/srs';
 import { streak } from '../lib/stats';
-import { activeBosses, allCards, loadGraph, logReview, mistakesToday, newIntroducedToday, patternMistakes, putCard, streakLogs } from '../lib/store';
+import { activeBosses, allCards, gameMistakes, loadGraph, logReview, mistakesToday, newIntroducedToday, patternMistakes, putCard, streakLogs } from '../lib/store';
 import type { Mistake, Settings } from '../lib/types';
 import { FullscreenButton } from '../components/FullscreenButton';
 
@@ -32,7 +32,7 @@ interface Fight { key: string; p: PatternFilter; category: BossCategory; name: s
 type Stage =
   | { kind: 'review'; colors: Color[]; repId?: string; rootFen?: string; intro?: Intro }
   | { kind: 'guided' | 'recall'; repId: string; lesson: Lesson; intro?: Intro }
-  | { kind: 'mistakes'; pattern?: PatternFilter; boss?: boolean; intro?: Intro };
+  | { kind: 'mistakes'; pattern?: PatternFilter; boss?: boolean; gameUrl?: string; intro?: Intro };
 
 interface Intro { title: string; text: string }
 
@@ -106,7 +106,7 @@ async function planStages(plan: TrainPlan, settings: Settings): Promise<Stage[]>
     }
     if (found.length) return found.slice(0, 3).map((s, i, a) => ({ ...s, intro: { ...s.intro!, title: `${plan.label || s.intro!.title} · ${i + 1}/${a.length}` } }));
   }
-  if (plan.kind === 'mistakes') return [{ kind: 'mistakes', pattern: plan.pattern, boss: plan.boss }];
+  if (plan.kind === 'mistakes') return [{ kind: 'mistakes', pattern: plan.pattern, boss: plan.boss, gameUrl: plan.gameUrl }];
   if (plan.kind === 'review') return [{ kind: 'review', colors: plan.color ? [plan.color] : COLORS, repId: plan.repId, rootFen: plan.rootFen }];
   if (plan.kind === 'practice') {
     const rep = await (await db()).get('repertoires', plan.repId);
@@ -188,7 +188,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
           say: t(`boss.say.${category}`, { n: b.p.count, where: t('boss.inGames', { n: b.games }), name: b.p.opening || t('patterns.unnamed') }),
         }];
       }));
-      const list = s.pattern ? await patternMistakes(s.pattern, s.boss) : await mistakesToday(settings.mistakesPerDay);
+      const list = s.gameUrl ? await gameMistakes(s.gameUrl) : s.pattern ? await patternMistakes(s.pattern, s.boss) : await mistakesToday(settings.mistakesPerDay);
       return list.length ? new MistakeSession({ retention: settings.desiredRetention, save: saveMistake }, list) : null;
     }
     const cards = await allCards();
@@ -203,7 +203,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
 
   function stageTitle(s: Stage) {
     if (s.kind === 'review') return t('train.review');
-    if (s.kind === 'mistakes') return s.pattern ? patternTitle(s.pattern) : t('train.mistakesTitle');
+    if (s.kind === 'mistakes') return s.gameUrl ? t('lastGame.title') : s.pattern ? patternTitle(s.pattern) : t('train.mistakesTitle');
     return t(s.kind === 'guided' ? 'train.newLine' : 'train.fromMemory', { name: s.lesson.name });
   }
 

@@ -1,5 +1,5 @@
 import { winChances } from './diagnose';
-import { inPattern, patternKey, patternTrend, topPatterns, trendDir, type Pattern, type PatternFilter, type Trend } from './patterns';
+import { inPattern, patternKey, patternOf, patternTrend, topPatterns, trendDir, type Pattern, type PatternFilter, type Trend } from './patterns';
 import { isReady } from './srs';
 import type { Mistake, ReviewLogEntry } from './types';
 
@@ -132,7 +132,7 @@ export interface BossRow { p: Pattern; s: BossState; life: number; hits: number;
 export function bossBoard(mistakes: Mistake[], analysed: { url: string; endTime: number }[], states: Map<string, BossState>, now = new Date(), todayLogs: ReviewLogEntry[] = []) {
   const groups = new Map<string, Mistake[]>(); // os erros de cada padrão, separados uma vez
   for (const m of mistakes) {
-    const k = patternKey({ category: m.category, opening: m.category === 'opening' ? m.opening ?? '' : undefined });
+    const k = patternKey(patternOf(m));
     const g = groups.get(k);
     if (g) g.push(m);
     else groups.set(k, [m]);

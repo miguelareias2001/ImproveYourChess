@@ -3,6 +3,7 @@ import { addTombstone, db } from './db';
 import { DIAGNOSIS_V } from './diagnose';
 import type { Color } from './fen';
 import { t } from './i18n';
+import { lastGame, type LastGame } from './lastGame';
 import { inPattern, patternQueue, type Pattern, type PatternFilter } from './patterns';
 import { parsePgn } from './pgn';
 import { cardKey, findConflicts, gamesToMoves, moveKey, RepGraph, type Conflict } from './repertoire';
@@ -250,6 +251,18 @@ export async function anyMistakes(): Promise<boolean> {
 /** Partidas em que o diagnóstico já correu (para a tendência dos erros). */
 export async function analysedGames(): Promise<{ url: string; endTime: number }[]> {
   return (await (await db()).getAll('games')).filter((g) => (g.analysed ?? 0) >= DIAGNOSIS_V).map(({ url, endTime }) => ({ url, endTime }));
+}
+
+/** A tua última partida para o Hoje (ver `lastGame`). */
+export async function loadLastGame(now = Date.now()): Promise<LastGame | null> {
+  const d = await db();
+  const [games, mistakes] = await Promise.all([d.getAll('games'), allMistakes()]);
+  return lastGame(games, mistakes, now);
+}
+
+/** Erros de uma partida ainda por refazer, pela ordem em que os fizeste. */
+export async function gameMistakes(gameUrl: string): Promise<Mistake[]> {
+  return (await allMistakes()).filter((m) => m.gameUrl === gameUrl && m.card.reps === 0).sort((a, b) => a.ply - b.ply);
 }
 
 /** Exercícios de um padrão (botão Treinar de "O que mais te custa pontos"); `readyOnly`: só os novos e vencidos (ataque a um chefe). */

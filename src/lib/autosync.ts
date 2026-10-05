@@ -4,7 +4,7 @@ import { isOnline } from './http';
 import type { Settings } from './types';
 
 /** Intervalo mínimo entre sincronizações automáticas das partidas. */
-export const SYNC_EVERY = 15 * 60_000;
+export const SYNC_EVERY = 2 * 60_000;
 
 let busy = false;
 /** Há uma sincronização das partidas em curso (automática ou o botão). */

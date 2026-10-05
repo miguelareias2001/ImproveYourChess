@@ -12,6 +12,9 @@ const openingOf = (m: Mistake) => m.opening ?? '';
 /** Identifica o padrão (chave dos chefes). */
 export const patternKey = (p: PatternFilter) => `${p.category}|${p.opening ?? ''}`;
 
+/** O padrão de um erro. */
+export const patternOf = (m: Mistake): PatternFilter => (m.category === 'opening' ? { category: m.category, opening: openingOf(m) } : { category: m.category });
+
 export const inPattern = (m: Mistake, p: PatternFilter) =>
   m.category === p.category && (p.opening === undefined || openingOf(m) === p.opening);
 
@@ -19,9 +22,9 @@ export const inPattern = (m: Mistake, p: PatternFilter) =>
 export function topPatterns(mistakes: Mistake[], n = 3): Pattern[] {
   const groups = new Map<string, Pattern>();
   for (const m of mistakes) {
-    const opening = m.category === 'opening' ? openingOf(m) : undefined;
-    const k = patternKey({ category: m.category, opening });
-    const g = groups.get(k) ?? { category: m.category, ...(opening !== undefined && { opening }), count: 0, cost: 0 };
+    const p = patternOf(m);
+    const k = patternKey(p);
+    const g = groups.get(k) ?? { ...p, count: 0, cost: 0 };
     g.count++;
     g.cost += worth(m);
     groups.set(k, g);

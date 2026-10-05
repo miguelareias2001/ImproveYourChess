@@ -33,7 +33,7 @@ export type TrainPlan =
   | { kind: 'lesson'; repId: string; lessonId?: string } // sem lessonId: a próxima
   | { kind: 'review'; color?: Color; repId?: string; rootFen?: string; label?: string }
   | { kind: 'practice'; repId: string; lessonIds: string[]; label: string }
-  | { kind: 'mistakes'; pattern?: PatternFilter; boss?: boolean }; // exercícios dos erros das tuas partidas (sem padrão: os de hoje; boss: só os novos e vencidos)
+  | { kind: 'mistakes'; pattern?: PatternFilter; boss?: boolean; gameUrl?: string }; // exercícios dos erros das tuas partidas (sem padrão: os de hoje; boss: só os novos e vencidos; gameUrl: refazer essa partida)
 
 /** Uma posição do duelo com um chefe: `at` de `of`. */
 export interface Duel { key: string; at: number; of: number; p: PatternFilter }
@@ -105,7 +105,10 @@ export function App() {
   // erros das partidas em segundo plano (o Stockfish corre noutro fio); o progresso aparece na nota
   const diagnose = useCallback(async () => {
     try {
-      const r = await analyseGames((n, total) => setSyncNote(() => () => t('app.searchingMistakes', { n, total })), undefined, () => trainingRef.current);
+      const r = await analyseGames((n, total) => {
+        if (n === 1) bump(); // a mais recente já está analisada: o cartão da última partida mostra-a logo
+        setSyncNote(() => () => t('app.searchingMistakes', { n, total }));
+      }, undefined, () => trainingRef.current);
       if (!r?.games) return r;
       bump();
       flashNote(r.found ? () => t('app.newMistakes', { n: r.found }) : null);

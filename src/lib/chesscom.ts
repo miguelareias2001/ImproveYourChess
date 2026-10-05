@@ -29,12 +29,12 @@ const PRIORITY_WINDOW = 30 * 24 * HOUR;
 const OPP_PLIES = 40;
 const ARCHIVES = 'https://api.chess.com/pub/player/';
 
-/** Arquivos de meses passados não mudam: cache permanente. O mês corrente: 10 minutos. */
+/** Arquivos de meses passados não mudam: cache permanente. O mês corrente: 1 minuto (a partida que acabaste de jogar aparece logo). */
 export function archiveTtl(archiveUrl: string, now = new Date()): number {
   const m = archiveUrl.match(/\/(\d{4})\/(\d{2})$/);
   if (!m) return HOUR;
   const current = Number(m[1]) === now.getUTCFullYear() && Number(m[2]) === now.getUTCMonth() + 1;
-  return current ? 10 * 60_000 : Infinity;
+  return current ? 60_000 : Infinity;
 }
 
 async function getJson<T>(url: string): Promise<T> {

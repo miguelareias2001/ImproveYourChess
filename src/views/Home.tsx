@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { useApp } from '../app';
 import { BossPath } from '../components/BossPath';
+import { LastGameCard } from '../components/LastGameCard';
 import { lichessLookup } from '../lib/autorep';
 import { canDeepen, deepenRepertoire } from '../lib/deepen';
 import { t } from '../lib/i18n';
@@ -64,6 +65,8 @@ export function HomeView() {
           <div><b>{job.label}</b><div class="muted small">{job.msg}</div></div>
         </div>
       )}
+
+      <LastGameCard />
 
       {!o.reps.length && !job && (
         <div class="card hero">

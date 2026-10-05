@@ -74,7 +74,7 @@ describe('cache local (RNF-08)', () => {
   it('arquivos do Chess.com: meses passados em cache permanente, mês atual 10 min', () => {
     const now = new Date('2026-09-27T12:00:00Z');
     expect(archiveTtl('https://api.chess.com/pub/player/x/games/2026/08', now)).toBe(Infinity);
-    expect(archiveTtl('https://api.chess.com/pub/player/x/games/2026/09', now)).toBe(600_000);
+    expect(archiveTtl('https://api.chess.com/pub/player/x/games/2026/09', now)).toBe(60_000);
   });
 
   it('não volta a pedir arquivos antigos', async () => {

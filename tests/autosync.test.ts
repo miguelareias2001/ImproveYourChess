@@ -16,7 +16,7 @@ describe('sincronização automática das partidas', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it('só quando há username (Chess.com ou Lichess) e passaram 15 min desde a última', () => {
+  it('só quando há username (Chess.com ou Lichess) e passaram 2 min desde a última', () => {
     const s = ME;
     expect(autoSyncDue(s, T0)).toBe(true);
     expect(autoSyncDue({ ...s, chesscomUsername: ' ' }, T0)).toBe(false);
@@ -39,7 +39,7 @@ describe('sincronização automática das partidas', () => {
     expect((await getSettings()).chesscomSyncedAt).toBe(T0);
   });
 
-  it('ao abrir: sincroniza só partidas (sem Lichess); reabrir antes de 15 min não faz nada', async () => {
+  it('ao abrir: sincroniza só partidas (sem Lichess); reabrir antes de 2 min não faz nada', async () => {
     const sync = vi.fn(async () => summary);
     const onStart = vi.fn();
     expect(await autoSync(onStart, sync, () => T0)).toEqual(summary);
