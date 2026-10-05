@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { useApp } from '../app';
+import { TopBar, useApp } from '../app';
 import { Board, type Arrow } from '../components/Board';
 import { analyzePosition, isBlunderNag, isDubiousNag } from '../lib/analysis';
 import { fmtEval, type Candidate } from '../lib/candidates';
+import { num, t } from '../lib/i18n';
 import { applyMove, START, turnOf } from '../lib/fen';
 import { moveKey, type RepGraph } from '../lib/repertoire';
 import { addMove, getRepMoves, listRepertoires, loadGraph, removeMoveSubtree, setMoveComment } from '../lib/store';
@@ -24,11 +25,11 @@ function formatLine(rootFen: string, sans: string[]): string {
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
-export function BuilderView() {
-  const { settings, nav, go, bump, dataVersion, toast } = useApp();
+export function BuilderView(props: { repId?: string; fen?: string }) {
+  const { settings, go, bump, dataVersion, toast } = useApp();
   const [reps, setReps] = useState<Repertoire[]>([]);
-  const [repId, setRepId] = useState<string | undefined>(nav.builder?.repId);
-  const [root, setRoot] = useState(nav.builder?.fen ?? START);
+  const [repId, setRepId] = useState<string | undefined>(props.repId);
+  const [root, setRoot] = useState(props.fen ?? START);
   const [hist, setHist] = useState<Hist[]>([]);
   const [graph, setGraph] = useState<RepGraph | null>(null);
   const [cands, setCands] = useState<Candidate[] | null>(null);
@@ -55,7 +56,7 @@ export function BuilderView() {
 
   // navegação vinda de outros ecrãs: reconstrói o caminho a partir do repertório
   useEffect(() => {
-    const target = nav.builder?.fen;
+    const target = props.fen;
     if (!target || !graph) return;
     const path = graph.pathTo(target);
     if (path) {
@@ -65,7 +66,7 @@ export function BuilderView() {
       setRoot(target);
       setHist([]);
     }
-  }, [nav.builder?.fen, graph === null]);
+  }, [props.fen, graph === null]);
 
   // candidatos online (RF-40, RF-41, RF-43)
   useEffect(() => {
@@ -73,7 +74,7 @@ export function BuilderView() {
     setErr(null);
     if (!navigator.onLine) return;
     let alive = true;
-    const t = setTimeout(async () => {
+    const timer = setTimeout(async () => {
       setLoading(true);
       try {
         const r = await analyzePosition(fen, settings, myTurn, { onPartial: (c) => alive && setCands(c), cancelled: () => !alive });
@@ -84,7 +85,7 @@ export function BuilderView() {
         if (alive) setLoading(false);
       }
     }, 350);
-    return () => { alive = false; clearTimeout(t); };
+    return () => { alive = false; clearTimeout(timer); };
   }, [fen, myTurn, settings]);
 
   const inRep = useMemo(() => (graph ? graph.edges(fen) : []), [graph, fen]);
@@ -103,14 +104,14 @@ export function BuilderView() {
   }
 
   async function add(uci: string, navigate = true) {
-    if (!rep) { toast('Escolhe ou cria um repertório primeiro.'); return; }
+    if (!rep) { toast(t('builder.pickRep')); return; }
     const m = applyMove(fen, uci);
     if (!m) return;
     const already = inRep.some((e) => e.uci === uci && e.repIds.includes(rep.id));
     if (!already) {
       const main = !inRep.some((e) => e.repIds.includes(rep.id));
       const { conflict } = await addMove(rep, { fen, uci: m.uci, san: m.san, toFen: m.toFen, comment: '', nags: [], main, ply: hist.length + 1, line: formatLine(root, [...hist.map((h) => h.san), m.san]) });
-      toast(conflict ? `⚠ ${m.san} adicionado, mas já tinhas outra resposta nesta posição.` : `${m.san} adicionado a ${rep.name}`);
+      toast(conflict ? t('builder.addedConflict', { san: m.san }) : t('builder.added', { san: m.san, rep: rep.name }));
       bump();
     }
     if (navigate) play(uci);
@@ -119,9 +120,9 @@ export function BuilderView() {
   async function remove(uci: string) {
     if (!rep) return;
     const e = inRep.find((x) => x.uci === uci);
-    if (!e || !confirm(`Remover ${e.san} e o que só é alcançável por ele em "${rep.name}"?`)) return;
+    if (!e || !confirm(t('builder.removeConfirm', { san: e.san, rep: rep.name }))) return;
     const n = await removeMoveSubtree(rep.id, fen, uci);
-    toast(`${n} lance(s) removidos`);
+    toast(t('builder.removed', { n }));
     bump();
   }
 
@@ -129,7 +130,7 @@ export function BuilderView() {
     if (!rep) return;
     const mv = (await getRepMoves(rep.id)).find((m) => m.key === moveKey(rep.id, fen, uci));
     if (!mv) return;
-    const c = prompt(`Comentário para ${mv.san}:`, mv.comment);
+    const c = prompt(t('builder.commentPrompt', { san: mv.san }), mv.comment);
     if (c === null) return;
     await setMoveComment(rep.id, fen, uci, c.trim());
     bump();
@@ -139,9 +140,10 @@ export function BuilderView() {
 
   return (
     <div class="page">
+      <TopBar title={t('builder.title')} />
       <div class="builder-top">
         <select value={repId ?? ''} onChange={(e) => setRepId((e.target as HTMLSelectElement).value || undefined)}>
-          {!reps.length && <option value="">— sem repertórios —</option>}
+          {!reps.length && <option value="">{t('builder.noReps')}</option>}
           {reps.map((r) => <option key={r.id} value={r.id}>{r.color === 'white' ? '⚪' : '⚫'} {r.name}</option>)}
         </select>
       </div>
@@ -149,22 +151,22 @@ export function BuilderView() {
       <div class="nav-btns">
         <button onClick={() => setHist([])} disabled={!hist.length}>⏮</button>
         <button onClick={() => setHist(hist.slice(0, -1))} disabled={!hist.length}>◀</button>
-        <button onClick={() => go({ tab: 'drill', drill: { repId: rep?.id, color, rootFen: fen, label: line || 'início' } })} disabled={!rep}>🎯 Treinar ramo</button>
+        <button onClick={() => go({ name: 'train', plan: { kind: 'review', repId: rep?.id, color, rootFen: fen, label: line || t('builder.start') } })} disabled={!rep}>{t('builder.reviewBranch')}</button>
       </div>
-      <div class="line">{line || '(posição inicial)'} {myTurn ? '— a tua vez' : '— vez do adversário'}</div>
+      <div class="line">{line || t('builder.startPos')} {myTurn ? t('builder.yourTurn') : t('builder.oppTurn')}</div>
       {lastEdge?.comment && <div class="comment">💡 {lastEdge.comment}</div>}
 
       <div class="card">
-        <h2>No repertório</h2>
-        {!inRep.length && <p class="muted">Nenhum lance nesta posição.</p>}
+        <h2>{t('builder.inRep')}</h2>
+        {!inRep.length && <p class="muted">{t('builder.noMoves')}</p>}
         <ul class="moves">
           {inRep.map((e) => (
             <li key={e.uci}>
               <button class="san" onClick={() => play(e.uci)}>{e.san}</button>
-              {!e.repIds.includes(repId ?? '') && <span class="tag">outro rep.</span>}
-              {myTurn && inRep.length > 1 && <span class="tag warn">conflito</span>}
-              {!e.mine && isBlunderNag(e.nags) && <span class="tag bad">erro — punir</span>}
-              {!e.mine && isDubiousNag(e.nags) && <span class="tag">duvidoso</span>}
+              {!e.repIds.includes(repId ?? '') && <span class="tag">{t('builder.otherRep')}</span>}
+              {myTurn && inRep.length > 1 && <span class="tag warn">{t('builder.conflict')}</span>}
+              {!e.mine && isBlunderNag(e.nags) && <span class="tag bad">{t('builder.punish')}</span>}
+              {!e.mine && isDubiousNag(e.nags) && <span class="tag">{t('builder.dubious')}</span>}
               <span class="muted small">{e.comment}</span>
               {e.repIds.includes(repId ?? '') && (
                 <span class="acts">
@@ -178,21 +180,21 @@ export function BuilderView() {
       </div>
 
       <div class="card">
-        <h2>{myTurn ? 'Candidatos' : 'Respostas do adversário'} <span class="muted small">Lichess {settings.ratings.join('/')}</span></h2>
-        {!navigator.onLine && <p class="muted">Sem internet.</p>}
-        {loading && <p class="muted">A consultar Lichess…</p>}
+        <h2>{myTurn ? t('builder.candidates') : t('builder.replies')} <span class="muted small">Lichess {settings.ratings.join('/')}</span></h2>
+        {!navigator.onLine && <p class="muted">{t('builder.offline')}</p>}
+        {loading && <p class="muted">{t('builder.loading')}</p>}
         {err && <p class="error">{err}</p>}
-        {cands && cands.length === 0 && <p class="muted">Sem dados para esta posição.</p>}
+        {cands && cands.length === 0 && <p class="muted">{t('builder.noData')}</p>}
         {cands && cands.length > 0 && (
           <table class="cands">
-            <thead><tr><th>Lance</th><th>Partidas</th><th>Pont.</th><th>Aval.</th><th></th></tr></thead>
+            <thead><tr><th>{t('builder.colMove')}</th><th>{t('builder.colGames')}</th><th>{t('builder.colScore')}</th><th>{t('builder.colEval')}</th><th></th></tr></thead>
             <tbody>
               {cands.slice(0, 12).map((c) => (
                 <tr key={c.uci} class={c.practical ? 'practical' : c.punish ? 'punish' : ''}>
                   <td><button class="san" onClick={() => play(c.uci)}>{c.san}</button>{c.practical && ' ★'}{c.punish && ' ⚠'}</td>
-                  <td>{c.games.toLocaleString('pt-PT')}<span class="muted small"> {pct(c.share)}</span></td>
+                  <td>{num(c.games)}<span class="muted small"> {pct(c.share)}</span></td>
                   <td>{c.games ? pct(c.winRate) : '—'}</td>
-                  <td title={c.lossCp !== undefined ? `-${c.lossCp}cp vs melhor` : ''}>{fmtEval(c)}</td>
+                  <td title={c.lossCp !== undefined ? t('builder.lossVsBest', { cp: c.lossCp }) : ''}>{fmtEval(c)}</td>
                   <td><button class="add" onClick={() => add(c.uci)} disabled={!rep}>+</button></td>
                 </tr>
               ))}
@@ -200,8 +202,8 @@ export function BuilderView() {
           </table>
         )}
         <p class="muted small">
-          Pont. = pontuação de quem joga. Aval. = cloud eval (cp) do ponto de vista de quem joga.
-          {myTurn ? ` ★ prático: ≤${settings.practicalMaxLossCp}cp do melhor, ≥${settings.practicalMinGames} partidas, melhor pontuação.` : ` ⚠ erro comum: perde ≥${settings.punishMinLossCp}cp e é jogado em ≥${Math.round(settings.punishMinShare * 100)}% das partidas — prepara a punição.`}
+          {t('builder.legend')}
+          {myTurn ? t('builder.legendPractical', { cp: settings.practicalMaxLossCp, games: settings.practicalMinGames }) : t('builder.legendPunish', { cp: settings.punishMinLossCp, pct: Math.round(settings.punishMinShare * 100) })}
         </p>
       </div>
     </div>

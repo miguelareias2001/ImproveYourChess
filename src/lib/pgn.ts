@@ -1,4 +1,5 @@
-import { epd, parseMove, playMove, posFromFen, START_FEN, type Position } from './fen';
+import { epd, playMove, posFromFen, START_FEN, stripCounters, type Position } from './fen';
+import { t } from './i18n';
 
 export interface ParsedMove {
   fen: string; // posição normalizada antes do lance
@@ -104,7 +105,7 @@ function cleanComment(raw: string): { text: string; weight?: number } {
   return { text, weight: wm ? Number(wm[1]) : undefined };
 }
 
-function lineLabel(prev: string, ply0: number, ply: number, san: string): string {
+export function lineLabel(prev: string, ply0: number, ply: number, san: string): string {
   // ply0: meio-lance da raiz (0 se começa nas brancas); ply: índice deste lance
   const abs = ply0 + ply; // 1-based absoluto
   const moveNo = Math.ceil(abs / 2);
@@ -115,7 +116,7 @@ function lineLabel(prev: string, ply0: number, ply: number, san: string): string
 
 interface State {
   pos: Position;
-  posBefore: Position | null; // posição antes do último lance
+  posBefore: string | null; // FEN completa antes do último lance
   fen: string | null; // FEN normalizada de `pos` (cache)
   fenBefore: string | null;
   last: ParsedMove | null;
@@ -127,8 +128,8 @@ interface State {
   firstInVariation: boolean;
 }
 
-/** Faz parse de um ou mais jogos PGN, com variantes (RAV), comentários e NAGs (RF-01). */
-export function parsePgn(text: string): ParsedGame[] {
+/** Faz parse de um ou mais jogos PGN, com variantes (RAV), comentários e NAGs (RF-01). Lances depois de `maxPly` são ignorados. */
+export function parsePgn(text: string, maxPly = Infinity): ParsedGame[] {
   const toks = tokenize(text);
   const games: ParsedGame[] = [];
   let game: ParsedGame | null = null;
@@ -151,11 +152,11 @@ export function parsePgn(text: string): ParsedGame[] {
         try {
           pos = posFromFen(g.headers.FEN);
         } catch {
-          g.errors.push(`FEN inválida no cabeçalho: ${g.headers.FEN}`);
+          g.errors.push(t('pgnLib.badHeaderFen', { fen: g.headers.FEN }));
         }
       }
       g.rootFen = epd(pos);
-      rootPly0 = pos.turn === 'black' ? 1 : 0;
+      rootPly0 = pos.turn() === 'b' ? 1 : 0;
       st = { pos, posBefore: null, fen: null, fenBefore: null, last: null, ply: 0, line: '', lineBefore: '', dead: false, pendingComment: '', firstInVariation: true };
     }
   };
@@ -190,11 +191,11 @@ export function parsePgn(text: string): ParsedGame[] {
       case 'open': {
         stack.push(st);
         if (st.posBefore === null) {
-          g.errors.push('Variante antes de qualquer lance — ignorada.');
-          st = { ...st, dead: true, pos: st.pos.clone() };
+          g.errors.push(t('pgnLib.variationFirst'));
+          st = { ...st, dead: true };
         } else {
           st = {
-            pos: st.posBefore.clone(),
+            pos: posFromFen(st.posBefore),
             posBefore: null,
             fen: st.fenBefore,
             fenBefore: null,
@@ -214,17 +215,16 @@ export function parsePgn(text: string): ParsedGame[] {
         break;
       case 'move': {
         if (st.dead) break;
-        if (tok.v === '--' || tok.v === 'Z0') { st.dead = true; break; }
-        const mv = parseMove(st.pos, tok.v);
+        if (tok.v === '--' || tok.v === 'Z0' || st.ply >= maxPly) { st.dead = true; break; }
+        const mv = playMove(st.pos, tok.v);
         if (!mv) {
-          g.errors.push(`Lance ilegal "${tok.v}" após: ${st.line || '(início)'} — resto da variante ignorado.`);
+          g.errors.push(t('pgnLib.illegalMove', { move: tok.v, line: st.line || t('pgnLib.start') }));
           st.dead = true;
           break;
         }
-        const before = st.pos.clone();
-        const fen = st.fen ?? epd(st.pos);
-        const { san, uci } = playMove(st.pos, mv);
-        const toFen = epd(st.pos);
+        const { san, lan: uci, before } = mv;
+        const fen = st.fen ?? stripCounters(before);
+        const toFen = stripCounters(mv.after);
         const ply = st.ply + 1;
         const line = lineLabel(st.line, rootPly0, ply, san);
         const pm: ParsedMove = {

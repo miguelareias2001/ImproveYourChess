@@ -1,5 +1,6 @@
 import type { Color } from './fen';
 import { START, turnOf } from './fen';
+import { t } from './i18n';
 import type { ParsedGame } from './pgn';
 import type { RepMove } from './types';
 
@@ -91,12 +92,14 @@ export interface Edge {
   repIds: string[];
   ply: number;
   line: string;
+  level: number; // nível de teoria mais baixo dos lances juntados
 }
 
 /** Grafo de um lado (cor), indexado por FEN normalizada. */
 export class RepGraph {
   readonly byFen = new Map<string, Edge[]>();
   readonly roots = new Set<string>();
+  private rev?: Map<string, string[]>;
 
   constructor(readonly color: Color, moves: RepMove[], roots: string[] = [START]) {
     for (const r of roots) this.roots.add(r);
@@ -111,8 +114,9 @@ export class RepGraph {
         e.weight = Math.max(e.weight, w);
         for (const n of m.nags) if (!e.nags.includes(n)) e.nags.push(n);
         if (m.ply < e.ply) { e.ply = m.ply; e.line = m.line; }
+        e.level = Math.min(e.level, m.level ?? 0);
       } else {
-        arr.push({ fen: m.fen, uci: m.uci, san: m.san, toFen: m.toFen, comment: m.comment, nags: [...m.nags], weight: w, mine: m.mine, repIds: [m.repId], ply: m.ply, line: m.line });
+        arr.push({ fen: m.fen, uci: m.uci, san: m.san, toFen: m.toFen, comment: m.comment, nags: [...m.nags], weight: w, mine: m.mine, repIds: [m.repId], ply: m.ply, line: m.line, level: m.level ?? 0 });
       }
     }
   }
@@ -127,6 +131,19 @@ export class RepGraph {
 
   opponentEdges(fen: string): Edge[] {
     return this.edges(fen).filter((e) => !e.mine);
+  }
+
+  /** Posições com um lance que leva a `fen` (índice inverso, feito uma só vez). */
+  parents(fen: string): string[] {
+    if (!this.rev) {
+      this.rev = new Map();
+      for (const [from, edges] of this.byFen) for (const e of edges) {
+        const a = this.rev.get(e.toFen);
+        if (a) a.push(from);
+        else this.rev.set(e.toFen, [from]);
+      }
+    }
+    return this.rev.get(fen) ?? [];
   }
 
   /** Número de posições distintas (nós) no grafo. */
@@ -218,7 +235,7 @@ export function exportPgn(moves: RepMove[], headers: Record<string, string>, roo
     return parts.join(' ');
   };
 
-  const hdr = { Event: 'Repertório', Site: 'ImproveYourChess', Result: '*', ...headers } as Record<string, string>;
+  const hdr = { Event: t('repertoire.event'), Site: 'ImproveYourChess', Result: '*', ...headers } as Record<string, string>;
   if (rootFen !== START) { hdr.SetUp = '1'; hdr.FEN = `${rootFen} 0 1`; }
   const head = Object.entries(hdr).map(([k, v]) => `[${k} "${v.replace(/"/g, '\\"')}"]`).join('\n');
   const body = writeLine(rootFen, 0, false);

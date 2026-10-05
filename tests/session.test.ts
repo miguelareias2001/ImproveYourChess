@@ -8,10 +8,11 @@ import { summarize, worstPositions } from '../src/lib/stats';
 import { START, applyMove } from '../src/lib/fen';
 import type { SrsCard } from '../src/lib/types';
 import { importPgn, allCards, loadGraph } from '../src/lib/store';
-import { importChessComGames } from '../src/lib/chesscom';
+import { fetchAllGames, importChessComGames, loadGameStats, readGames } from '../src/lib/chesscom';
 import { analyzePosition } from '../src/lib/analysis';
 import { DEFAULT_SETTINGS } from '../src/lib/types';
 import { db } from '../src/lib/db';
+import { syncGames } from '../src/lib/autorep';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -136,14 +137,56 @@ describe('Chess.com → fila de treino', () => {
         { url: 'g2', pgn: pgnGap, end_time: 2, rules: 'chess', white: { username: 'Eu', result: 'win' }, black: { username: 'o', result: 'resigned' } },
       ] }), { status: 200 })));
     const graphs = { white: await loadGraph('white'), black: await loadGraph('black') };
-    const r = await importChessComGames('eu', 1, graphs);
+    const r = await importChessComGames(await readGames(await fetchAllGames('eu'), 'eu'), graphs, 5000);
     expect(r).toMatchObject({ fetched: 2, fresh: 2, deviations: 1, gaps: 1 });
     const afterE5 = applyMove(applyMove(START, 'e4')!.toFen, 'e5')!.toFen;
     const nf3 = (await allCards()).find((c) => c.key === cardKey(afterE5, 'g1f3'))!;
     expect(nf3.priority).toBe(1);
     expect((await (await db()).getAll('gaps')).map((g) => g.san)).toEqual(['d5']);
-    const again = await importChessComGames('eu', 1, graphs);
-    expect(again.fresh).toBe(0);
+    const stats = await loadGameStats(); // resumo para o treino: lances do adversário e erros habituais
+    expect(Object.fromEntries(stats.opp.get(applyMove(START, 'e4')!.toFen)!)).toEqual({ e7e5: 1, d7d5: 1 });
+    expect(stats.habits.get(afterE5)).toBe('Bc4');
+    expect((await (await db()).getAll('games')).every((g) => !g.oppMoves)).toBe(true);
+    const again = await importChessComGames(await readGames(await fetchAllGames('eu'), 'eu'), graphs, 5000);
+    expect(again).toMatchObject({ fresh: 0, deviations: 0, gaps: 0 });
+    expect((await allCards()).find((c) => c.key === nf3.key)!.priority).toBe(1);
+  });
+
+  it('partidas importadas antes do repertório contam quando se reimporta', async () => {
+    const pgn = '1. d4 d5 2. Bf4 *';
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith('/archives')
+      ? { archives: ['https://api.chess.com/pub/player/eu2/games/2021/01'] }
+      : { games: [{ url: 'h1', pgn, end_time: 1, rules: 'chess', white: { username: 'Eu2', result: 'win' }, black: { username: 'o', result: 'resigned' } }] }), { status: 200 })));
+    const empty = { white: await loadGraph('white', 'none'), black: await loadGraph('black', 'none') };
+    expect(await importChessComGames(await readGames(await fetchAllGames('eu2'), 'eu2'), empty, 5000)).toMatchObject({ fresh: 1, deviations: 0 });
+    await importPgn({ text: '1. d4 d5 2. c4 *', name: 'QG2', color: 'white' });
+    const graphs = { white: await loadGraph('white'), black: await loadGraph('black') };
+    expect(await importChessComGames(await readGames(await fetchAllGames('eu2'), 'eu2'), graphs, 5000)).toMatchObject({ fresh: 0, deviations: 1 });
+    const afterD5 = applyMove(applyMove(START, 'd4')!.toFen, 'd5')!.toFen;
+    expect((await allCards()).find((c) => c.key === cardKey(afterD5, 'c2c4'))!.priority).toBe(1);
+  });
+
+  it('sincronização automática lê só as partidas novas; repertório mudado relê tudo', async () => {
+    const game = (url: string, pgn: string, end: number) => ({ url, pgn, end_time: end, rules: 'chess', white: { username: 'Eu3', result: 'win' }, black: { username: 'o', result: 'resigned' } });
+    const archive = 'https://api.chess.com/pub/player/eu3/games/2021/01';
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith('/archives')
+      ? { archives: [archive] }
+      : { games: [game('i1', '1. c4 e5 *', 1)] }), { status: 200 })));
+    const s = { ...DEFAULT_SETTINGS, chesscomUsername: 'eu3' };
+    const c4 = applyMove(START, 'c4')!.toFen;
+    const opp = async () => Object.fromEntries((await loadGameStats()).opp.get(c4) ?? []);
+    expect(await syncGames(s, null, () => undefined)).toMatchObject({ fetched: 1, fresh: 1 });
+    expect(await syncGames(s, null, () => undefined)).toMatchObject({ fetched: 0 });
+    expect(await opp()).toEqual({ e7e5: 1 });
+    // um mês já em cache com uma partida nova: só essa é lida e soma ao resumo
+    const d = await db();
+    const month = (await d.get('cache', `cc|${archive}`))!;
+    await d.put('cache', { ...month, data: { ...(month.data as object), games: [game('i1', '1. c4 e5 *', 1), game('i2', '1. c4 c5 *', 2)] } });
+    expect(await syncGames(s, null, () => undefined)).toMatchObject({ fetched: 1, fresh: 1 });
+    expect(await opp()).toEqual({ e7e5: 1, c7c5: 1 });
+    await importPgn({ text: '1. c4 e5 2. Nc3 *', name: 'English', color: 'white' });
+    expect(await syncGames(s, null, () => undefined)).toMatchObject({ fetched: 2, fresh: 0 });
+    expect(await opp()).toEqual({ e7e5: 1, c7c5: 1 });
   });
 });
 

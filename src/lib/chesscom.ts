@@ -2,7 +2,8 @@ import type { Color } from './fen';
 import { applyMove, START, turnOf } from './fen';
 import { db } from './db';
 import { cachedFetch, chessComQueue, queuedJson } from './http';
-import { parsePgn } from './pgn';
+import { t } from './i18n';
+import { parsePgn, type ParsedMove } from './pgn';
 import { cardKey, lineBefore, type RepGraph } from './repertoire';
 import type { ChessComGameRecord } from './types';
 
@@ -16,79 +17,192 @@ export interface ApiGame {
   black: ApiPlayer;
   eco?: string;
   time_class?: string;
+  site?: 'lichess';
 }
 
 const DRAWS = new Set(['agreed', 'repetition', 'stalemate', 'insufficient', '50move', 'timevsinsufficient']);
 
 const HOUR = 3600_000;
+/** Só desvios recentes dão prioridade no treino: o histórico todo passaria tudo à frente do limite diário. */
+const PRIORITY_WINDOW = 30 * 24 * HOUR;
+/** Meios-lances lidos de cada partida (a abertura): lances do adversário e desvios do repertório. */
+const OPP_PLIES = 40;
+const ARCHIVES = 'https://api.chess.com/pub/player/';
 
-/** Arquivos de meses passados não mudam: cache permanente. O mês corrente: 10 minutos. */
+/** Arquivos de meses passados não mudam: cache permanente. O mês corrente: 1 minuto (a partida que acabaste de jogar aparece logo). */
 export function archiveTtl(archiveUrl: string, now = new Date()): number {
   const m = archiveUrl.match(/\/(\d{4})\/(\d{2})$/);
   if (!m) return HOUR;
   const current = Number(m[1]) === now.getUTCFullYear() && Number(m[2]) === now.getUTCMonth() + 1;
-  return current ? 10 * 60_000 : Infinity;
+  return current ? 60_000 : Infinity;
 }
 
 async function getJson<T>(url: string): Promise<T> {
   const j = await queuedJson<T>(chessComQueue, url);
-  if (j === null) throw new Error('Chess.com: utilizador não encontrado.');
+  if (j === null) throw new Error(t('chesscom.userNotFound'));
   return j;
 }
 
-const slim = (g: ApiGame): ApiGame => ({ url: g.url, pgn: g.pgn, end_time: g.end_time, rules: g.rules, eco: g.eco, time_class: g.time_class, white: { username: g.white.username, result: g.white.result }, black: { username: g.black.username, result: g.black.result } });
+/** Só os relógios (apuros de tempo) e os cabeçalhos que se usam: menos de metade do tamanho na cache. */
+const slimPgn = (pgn: string) =>
+  pgn
+    .replace(/\{[^}]*\}/g, (c) => {
+      const clk = /\[%clk [^\]]+\]/.exec(c);
+      return clk ? `{${clk[0]}}` : '';
+    })
+    .split('\n')
+    .filter((l) => !l.startsWith('[') || /^\[(ECO|ECOUrl|Opening|SetUp|FEN|TimeControl) /.test(l))
+    .join('\n');
 
-/** Partidas dos últimos `months` arquivos mensais (RF-20). API pública; pedidos em série e em cache (RNF-08). */
-export async function fetchRecentGames(username: string, months: number): Promise<ApiGame[]> {
+/** Segundos no relógio depois de cada meio-lance, pela ordem dos lances (a linha principal não tem variantes). */
+export function clocksOf(pgn: string): number[] {
+  return [...pgn.matchAll(/\[%clk (\d+):(\d+):(\d+(?:\.\d+)?)\]/g)].map((m) => Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]));
+}
+
+/** "180+2" → 180; partidas por correspondência ("1/86400") não têm tempo inicial. */
+const baseTimeOf = (tc?: string) => (tc && /^\d+(\+\d+)?$/.test(tc) ? Number(tc.split('+')[0]) : undefined);
+
+const slimPlayer = (p: ApiPlayer): ApiPlayer => ({ username: p.username, result: p.result, rating: p.rating });
+export const slim = (g: ApiGame): ApiGame => ({ url: g.url, pgn: g.pgn && slimPgn(g.pgn), end_time: g.end_time, rules: g.rules, eco: g.eco, time_class: g.time_class, white: slimPlayer(g.white), black: slimPlayer(g.black), site: g.site });
+
+/** Formato dos meses em cache: v2 trouxe o rating, v3 os relógios (o diagnóstico precisa deles). */
+const MONTH_V = 3;
+
+/** Todas as partidas (arquivos mensais) — RF-20. API pública; pedidos em série e em cache (RNF-08). */
+export async function fetchAllGames(username: string): Promise<ApiGame[]> {
   const u = encodeURIComponent(username.trim().toLowerCase());
   const list = await cachedFetch(`cc|archives|${u}`, HOUR, () => getJson<{ archives: string[] }>(`https://api.chess.com/pub/player/${u}/games/archives`));
-  const recent = (list?.archives ?? []).slice(-Math.max(1, months));
   const out: ApiGame[] = [];
-  for (const a of recent) {
-    const month = await cachedFetch(`cc|${a}`, archiveTtl(a), async () => ({ games: (await getJson<{ games: ApiGame[] }>(a)).games.map(slim) }));
+  for (const a of list?.archives.filter((x) => x.startsWith(ARCHIVES)) ?? []) {
+    // meses guardados num formato antigo voltam a pedir-se uma vez (sem rede, serve o que está em cache)
+    const month = await cachedFetch(`cc|${a}`, archiveTtl(a), async () => ({ v: MONTH_V, games: (await getJson<{ games: ApiGame[] }>(a)).games.map(slim) }), { valid: (m) => m?.v === MONTH_V });
     out.push(...(month?.games ?? []));
   }
   return out.filter((g) => g.rules === 'chess' && g.pgn);
 }
 
 function openingName(g: ApiGame, headers: Record<string, string>): string {
+  // Lichess: "Queen's Gambit Declined: Exchange Variation" → como o Chess.com, "Queens Gambit Declined Exchange Variation"
+  if (headers.Opening && headers.Opening !== '?') return headers.Opening.replace(/[:,']/g, '');
   const eco = headers.ECOUrl ?? g.eco ?? '';
   const slug = eco.split('/openings/')[1];
   if (slug) {
-    // "Italian-Game-Two-Knights-Defense-4.Ng5" -> "Italian Game Two Knights Defense"
-    return decodeURIComponent(slug).replace(/-\d.*$/, '').replace(/-/g, ' ');
+    // "Italian-Game-Two-Knights-Defense-4.Ng5" -> "Italian Game Two Knights Defense"; "Modern-Defense-with-1-d4...3.Bf4" -> "Modern Defense with 1 d4"
+    return decodeURIComponent(slug).replace(/(-\d+\.|\.\.\.).*$/, '').replace(/-/g, ' ');
   }
   return headers.ECO ?? '?';
+}
+
+export interface ReadGame {
+  rec: ChessComGameRecord; // sem desvio/lacuna: dependem do repertório
+  main: ParsedMove[]; // linha principal da abertura
+}
+
+/** Lê uma partida tua (lances do adversário e desvios só nos primeiros `OPP_PLIES` meios-lances). null se não for tua ou começar noutra posição. */
+export function readGame(g: ApiGame, username: string): ReadGame | null {
+  const me = username.trim().toLowerCase();
+  const color: Color | null = g.white.username.toLowerCase() === me ? 'white' : g.black.username.toLowerCase() === me ? 'black' : null;
+  if (!color || !g.pgn) return null;
+  const [pg] = parsePgn(g.pgn);
+  if (!pg || pg.rootFen !== START) return null;
+  const [mine, opp] = color === 'white' ? [g.white, g.black] : [g.black, g.white];
+  const result: ChessComGameRecord['result'] = mine.result === 'win' ? 'win' : DRAWS.has(mine.result) ? 'draw' : 'loss';
+  const all = pg.moves.filter((m) => m.main);
+  const main = all.slice(0, OPP_PLIES);
+  const oppMoves = main.filter((m) => turnOf(m.fen) !== color).map((m) => `${m.fen}|${m.uci}`);
+  const clocks = clocksOf(g.pgn);
+  return {
+    rec: {
+      url: g.url, endTime: g.end_time * 1000, color, result, opening: openingName(g, pg.headers), lastBookLine: '', oppMoves, rating: mine.rating, timeClass: g.time_class,
+      oppRating: opp.rating, moves: all.map((m) => m.uci), clocks: clocks.length === all.length ? clocks : undefined, baseTime: baseTimeOf(pg.headers.TimeControl), site: g.site,
+    },
+    main,
+  };
+}
+
+/** Lê todas as partidas, cedendo a vez ao ecrã de 200 em 200 (milhares de partidas congelavam a app). */
+export async function readGames(api: ApiGame[], username: string, onProgress?: (n: number) => void): Promise<ReadGame[]> {
+  const out: ReadGame[] = [];
+  for (let i = 0; i < api.length; i++) {
+    if (i % 200 === 199) { onProgress?.(i + 1); await new Promise((r) => setTimeout(r)); }
+    const r = readGame(api[i], username);
+    if (r) out.push(r);
+  }
+  return out;
 }
 
 /**
  * Compara uma partida com o repertório (RF-21, RF-23): primeiro lance próprio fora do repertório
  * (desvio) ou primeiro lance do adversário que o repertório não cobre (lacuna).
  */
-export function analyzeGame(g: ApiGame, username: string, graphs: Record<Color, RepGraph>): ChessComGameRecord | null {
-  const me = username.trim().toLowerCase();
-  const color: Color | null = g.white.username.toLowerCase() === me ? 'white' : g.black.username.toLowerCase() === me ? 'black' : null;
-  if (!color || !g.pgn) return null;
-  const [pg] = parsePgn(g.pgn);
-  if (!pg || pg.rootFen !== START) return null;
-  const mine = color === 'white' ? g.white : g.black;
-  const result: ChessComGameRecord['result'] = mine.result === 'win' ? 'win' : DRAWS.has(mine.result) ? 'draw' : 'loss';
-  const rec: ChessComGameRecord = { url: g.url, endTime: g.end_time * 1000, color, result, opening: openingName(g, pg.headers), lastBookLine: '' };
-  const graph = graphs[color];
-  for (const m of pg.moves) {
-    if (!m.main) continue;
+export function compareGame({ rec, main }: ReadGame, graphs: Record<Color, RepGraph>): ChessComGameRecord {
+  const out: ChessComGameRecord = { ...rec };
+  const graph = graphs[rec.color];
+  for (const m of main) {
     const edges = graph.edges(m.fen);
     if (!edges.length) break; // fim do repertório: nada a apontar
     const hit = edges.find((e) => e.uci === m.uci);
-    if (hit) { rec.lastBookLine = m.line; continue; }
-    if (turnOf(m.fen) === color) {
-      rec.deviation = { fen: m.fen, played: m.san, expected: edges.map((e) => e.san), line: lineBefore(m.line) };
+    if (hit) { out.lastBookLine = m.line; continue; }
+    if (turnOf(m.fen) === rec.color) {
+      out.deviation = { fen: m.fen, played: m.san, expected: edges.map((e) => e.san), line: lineBefore(m.line) };
     } else {
-      rec.gap = { fen: m.fen, played: m.san, line: m.line };
+      out.gap = { fen: m.fen, played: m.san, line: m.line };
     }
     break;
   }
-  return rec;
+  return out;
+}
+
+/** Quantas vezes os teus adversários jogaram cada lance, por posição: FEN → (UCI → n). */
+export function opponentMoveCounts(games: ChessComGameRecord[]): Map<string, Map<string, number>> {
+  const out = new Map<string, Map<string, number>>();
+  for (const g of games) for (const k of g.oppMoves ?? []) {
+    const i = k.lastIndexOf('|');
+    const fen = k.slice(0, i);
+    const uci = k.slice(i + 1);
+    let m = out.get(fen);
+    if (!m) out.set(fen, (m = new Map()));
+    m.set(uci, (m.get(uci) ?? 0) + 1);
+  }
+  return out;
+}
+
+/** Resumo das partidas para o treino, gravado na importação (ler todas as partidas a cada treino era lento). */
+export interface GameStats {
+  opp: Map<string, Map<string, number>>; // lances dos teus adversários: FEN → (UCI → n)
+  habits: Map<string, string>; // FEN → lance (SAN) que costumas jogar no lugar do do repertório (o mais recente)
+}
+/** Em listas (JSON), para ir também no backup. */
+interface StoredStats { opp: [string, [string, number][]][]; habits: [string, string][] }
+
+export function gameStats(games: ChessComGameRecord[]): GameStats {
+  const habits = new Map<string, string>();
+  for (const g of [...games].sort((a, b) => a.endTime - b.endTime)) if (g.deviation) habits.set(g.deviation.fen, g.deviation.played);
+  return { opp: opponentMoveCounts(games), habits };
+}
+
+/** Junta as partidas novas a um resumo já feito (os hábitos delas são os mais recentes). */
+function addStats(s: GameStats, games: ChessComGameRecord[]): GameStats {
+  const more = gameStats(games);
+  for (const [fen, m] of more.opp) {
+    const o = s.opp.get(fen);
+    if (!o) s.opp.set(fen, m);
+    else for (const [uci, n] of m) o.set(uci, (o.get(uci) ?? 0) + n);
+  }
+  for (const [fen, san] of more.habits) s.habits.set(fen, san);
+  return s;
+}
+
+const storedStats = (s: GameStats): StoredStats => ({ opp: [...s.opp].map(([f, m]) => [f, [...m]]), habits: [...s.habits] });
+
+export async function loadGameStats(): Promise<GameStats> {
+  const d = await db();
+  const s = (await d.get('kv', 'gameStats')) as StoredStats | undefined;
+  if (s?.opp && s.habits) return { opp: new Map(s.opp.map(([f, m]) => [f, new Map(m)])), habits: new Map(s.habits) };
+  // partidas importadas antes de haver este resumo (ainda trazem os lances do adversário)
+  const stats = gameStats(await d.getAll('games'));
+  await d.put('kv', storedStats(stats), 'gameStats');
+  return stats;
 }
 
 /** Taxa de vitória por abertura (RF-24). */
@@ -106,6 +220,31 @@ export function winRateByOpening(games: ChessComGameRecord[]) {
   return [...map.values()].sort((a, b) => b.n - a.n);
 }
 
+/** Partidas já importadas com um repertório (em `kv`, só neste aparelho): com o mesmo, só se leem as novas. */
+export interface Imported { sig: string; urls: string[] }
+
+/** Assinatura do que decide a importação (contas, formato dos meses, lances do repertório): se mudar, relê-se tudo. */
+export function importSig(graphs: Record<Color, RepGraph>, users: string[]): string {
+  const parts = [`v${MONTH_V}`, ...users.map((u) => `@${u.toLowerCase()}`)];
+  for (const g of Object.values(graphs)) for (const arr of g.byFen.values()) for (const e of arr) parts.push(`${g.color}|${e.fen}|${e.uci}|${e.san}`);
+  // cyrb53: 53 bits chegam para dar por uma mudança
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  const str = parts.sort().join('\n');
+  for (let i = 0; i < str.length; i++) {
+    const x = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ x, 2654435761);
+    h2 = Math.imul(h2 ^ x, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+
+export async function getImported(): Promise<Imported | undefined> {
+  return (await db()).get('kv', 'imported') as Promise<Imported | undefined>;
+}
+
 export interface ChessComImportSummary {
   fetched: number;
   fresh: number;
@@ -114,36 +253,63 @@ export interface ChessComImportSummary {
 }
 
 /**
- * Importa e analisa partidas (RF-20..23) e grava o resultado:
- * desvios → prioridade nos cartões da posição (RF-22); lacunas → lista a preencher (RF-23).
- * Partidas já vistas não voltam a contar.
+ * Analisa partidas (RF-20..23) e grava o resultado numa só transação:
+ * desvios recentes → prioridade nos cartões da posição (RF-22); lacunas → lista a preencher (RF-23).
+ * Um desvio ou lacuna já contado numa importação anterior não volta a contar.
+ * `append`: `read` são só as partidas novas e juntam-se ao resumo já gravado (em vez de o refazer).
  */
-export async function importChessComGames(username: string, months: number, graphs: Record<Color, RepGraph>): Promise<ChessComImportSummary> {
-  const api = await fetchRecentGames(username, months);
+export async function importChessComGames(read: ReadGame[], graphs: Record<Color, RepGraph>, now = Date.now(), imported?: Imported, append = false): Promise<ChessComImportSummary> {
   const d = await db();
-  const sum: ChessComImportSummary = { fetched: api.length, fresh: 0, deviations: 0, gaps: 0 };
-  for (const g of api) {
-    const rec = analyzeGame(g, username, graphs);
-    if (!rec) continue;
-    const seen = await d.getKey('games', rec.url);
-    await d.put('games', rec);
-    if (seen !== undefined) continue;
-    sum.fresh++;
-    if (rec.deviation) {
+  // partidas novas podem já cá estar, vindas de outro aparelho
+  const prevList = append ? (await Promise.all(read.map((r) => d.get('games', r.rec.url)))).filter((g) => !!g) : await d.getAll('games');
+  const prevGames = new Map(prevList.map((g) => [g.url, g]));
+  const base = append ? await loadGameStats() : null;
+  const gaps = new Map((await d.getAll('gaps')).map((g) => [g.key, g]));
+  const sum: ChessComImportSummary = { fetched: read.length, fresh: 0, deviations: 0, gaps: 0 };
+  const records: ChessComGameRecord[] = [];
+  const changed: ChessComGameRecord[] = [];
+  const changedGaps = new Set<string>();
+  const bumps = new Map<string, number>(); // cartão → prioridade a somar
+  // Só conta o que esta análise encontra de novo: partidas importadas antes do repertório
+  // (ou antes de o repertório mudar) passam a contar quando se reimporta.
+  const same = (a?: { fen: string; played: string }, b?: { fen: string; played: string }) => a?.fen === b?.fen && a?.played === b?.played;
+  for (const r of read) {
+    const rec = compareGame(r, graphs);
+    records.push(rec);
+    const prev = prevGames.get(rec.url);
+    const { oppMoves: _, ...rest } = rec; // os lances do adversário ficam só no resumo
+    const stored = { ...rest, analysed: prev?.analysed }; // o diagnóstico já feito não se perde
+    if (!prev) sum.fresh++;
+    if (JSON.stringify(prev) !== JSON.stringify(stored)) changed.push(stored);
+    if (rec.deviation && !same(rec.deviation, prev?.deviation)) {
       sum.deviations++;
-      for (const e of graphs[rec.color].myEdges(rec.deviation.fen)) {
-        const c = await d.get('cards', cardKey(e.fen, e.uci));
-        if (c) await d.put('cards', { ...c, priority: c.priority + 1 });
+      if (now - rec.endTime < PRIORITY_WINDOW) for (const e of graphs[rec.color].myEdges(rec.deviation.fen)) {
+        const k = cardKey(e.fen, e.uci);
+        bumps.set(k, (bumps.get(k) ?? 0) + 1);
       }
     }
-    if (rec.gap) {
+    if (rec.gap && !same(rec.gap, prev?.gap)) {
       const m = applyMove(rec.gap.fen, rec.gap.played);
       if (!m) continue;
       sum.gaps++;
       const k = cardKey(rec.gap.fen, m.uci);
-      const prev = await d.get('gaps', k);
-      await d.put('gaps', { key: k, fen: rec.gap.fen, uci: m.uci, san: m.san, color: rec.color, line: rec.gap.line, count: (prev?.count ?? 0) + 1, lastSeen: rec.endTime, gameUrl: rec.url });
+      gaps.set(k, { key: k, fen: rec.gap.fen, uci: m.uci, san: m.san, color: rec.color, line: rec.gap.line, count: (gaps.get(k)?.count ?? 0) + 1, lastSeen: rec.endTime, gameUrl: rec.url });
+      changedGaps.add(k);
     }
   }
+  const tx = d.transaction(['games', 'gaps', 'cards', 'kv'], 'readwrite');
+  const ops: Promise<unknown>[] = [
+    // o diagnóstico pode ter acabado entretanto: fica o `analysed` que está gravado agora
+    ...changed.map(async (g) => tx.objectStore('games').put({ ...g, analysed: (await tx.objectStore('games').get(g.url))?.analysed })),
+    ...[...changedGaps].map((k) => tx.objectStore('gaps').put(gaps.get(k)!)),
+    tx.objectStore('kv').put(storedStats(base ? addStats(base, records) : gameStats(records)), 'gameStats'),
+  ];
+  if (imported) ops.push(tx.objectStore('kv').put(imported, 'imported'));
+  for (const [k, n] of bumps) {
+    const c = await tx.objectStore('cards').get(k);
+    if (c) ops.push(tx.objectStore('cards').put({ ...c, priority: c.priority + n }));
+  }
+  await Promise.all(ops);
+  await tx.done;
   return sum;
 }

@@ -3,7 +3,7 @@ import { parsePgn } from '../src/lib/pgn';
 import { gamesToMoves, RepGraph } from '../src/lib/repertoire';
 import { makeLine, nextStep, advance, weightedPick } from '../src/lib/drill';
 import { mergeCandidates, pickPractical, markPunishable } from '../src/lib/candidates';
-import { analyzeGame, type ApiGame } from '../src/lib/chesscom';
+import { compareGame, opponentMoveCounts, readGame, type ApiGame } from '../src/lib/chesscom';
 import { buildQueue, gradeCard, newSrsCard, isNew } from '../src/lib/srs';
 import { START, applyMove } from '../src/lib/fen';
 
@@ -107,6 +107,7 @@ describe('candidatos', () => {
 describe('chess.com', () => {
   const graphs = { white: graphOf('1. e4 e5 2. Nf3 *', 'white'), black: graphOf('1. e4 c5 2. Nf3 d6 *', 'black') };
   const game = (pgn: string, white = 'Me', black = 'Opp'): ApiGame => ({ url: `u${Math.random()}`, pgn, end_time: 1, rules: 'chess', white: { username: white, result: 'win' }, black: { username: black, result: 'checkmated' } });
+  const analyzeGame = (g: ApiGame, user: string, gr: typeof graphs) => compareGame(readGame(g, user)!, gr);
 
   it('deteta desvio próprio', () => {
     const r = analyzeGame(game('1. e4 e5 2. Bc4 Nc6 *'), 'me', graphs)!;
@@ -127,6 +128,28 @@ describe('chess.com', () => {
     expect(r.gap).toBeUndefined();
     expect(r.lastBookLine).toBe('1. e4 e5 2. Nf3');
   });
+
+  it('só lê a abertura (40 meios-lances)', () => {
+    const long = Array.from({ length: 30 }, (_, i) => (i % 2 ? `${i + 1}. Ng1 Ng8` : `${i + 1}. Nf3 Nf6`)).join(' ');
+    expect(readGame(game(`${long} *`), 'me')!.main).toHaveLength(40);
+  });
+
+  it('guarda a partida inteira, os relógios e o tempo inicial', () => {
+    const g = game('[TimeControl "180+2"]\n\n1. e4 {[%clk 0:03:01.9]} 1... e5 {[%clk 0:02:59]} 2. Nf3 {[%clk 0:02:58.5]} *');
+    g.black.rating = 1500;
+    const { rec } = readGame(g, 'me')!;
+    expect(rec).toMatchObject({ moves: ['e2e4', 'e7e5', 'g1f3'], clocks: [181.9, 179, 178.5], baseTime: 180, oppRating: 1500 });
+    expect(readGame(game('[TimeControl "1/86400"]\n\n1. e4 e5 *'), 'me')!.rec).toMatchObject({ baseTime: undefined, clocks: undefined });
+  });
+
+  it('conta os lances dos teus adversários por posição', () => {
+    const recs = ['1. e4 e5 2. Nf3 Nc6 *', '1. e4 e5 2. Nf3 Nc6 *', '1. e4 c5 *'].map((p) => analyzeGame(game(p), 'me', graphs)!);
+    recs.push(analyzeGame(game('1. e4 e5 *', 'Opp', 'Me'), 'me', graphs)!); // eu de pretas: 1.e4 é do adversário
+    const counts = opponentMoveCounts(recs);
+    const afterE4 = applyMove(START, 'e4')!.toFen;
+    expect(Object.fromEntries(counts.get(afterE4)!)).toEqual({ e7e5: 2, c7c5: 1 });
+    expect(Object.fromEntries(counts.get(START)!)).toEqual({ e2e4: 1 });
+  });
 });
 
 describe('learn ahead', () => {
@@ -135,5 +158,14 @@ describe('learn ahead', () => {
     const c = gradeCard(newSrsCard('x', 'e2e4', now), true, 0.9, now); // aprendizagem, vence em minutos
     expect(buildQueue([c], now, 0, () => 0).due).toHaveLength(0);
     expect(buildQueue([c], now, 0, () => 0, 20 * 60e3).due).toHaveLength(1);
+  });
+});
+
+describe('roque', () => {
+  it('rei para a torre e rei duas casas dão o mesmo lance', () => {
+    const fen = ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5'].reduce((f, s) => applyMove(f, s)!.toFen, START);
+    expect(applyMove(fen, 'e1h1')!.uci).toBe('e1g1');
+    expect(applyMove(fen, 'e1g1')!.uci).toBe('e1g1');
+    expect(applyMove(fen, 'e1h1')!.san).toBe('O-O');
   });
 });

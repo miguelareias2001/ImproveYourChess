@@ -1,10 +1,5 @@
-import { Chess } from 'chessops/chess';
-import { chessgroundDests } from 'chessops/compat';
-import { makeFen, parseFen } from 'chessops/fen';
-import { makeSanAndPlay, parseSan } from 'chessops/san';
-import type { Move, NormalMove } from 'chessops/types';
-import { makeSquare, parseUci, squareFile, squareRank } from 'chessops/util';
-import { normalizeMove } from 'chessops/chess';
+import { Chess, type Move, type Square } from 'chess.js';
+import { t } from './i18n';
 
 export const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
@@ -13,11 +8,16 @@ export type Position = Chess;
 
 /** Posição a partir de FEN (completa ou sem contadores). Lança erro se inválida. */
 export function posFromFen(fen: string): Position {
-  const setup = parseFen(fen.trim());
-  if (setup.isErr) throw new Error(`FEN inválida: ${fen}`);
-  const pos = Chess.fromSetup(setup.value);
-  if (pos.isErr) throw new Error(`Posição ilegal: ${fen}`);
-  return pos.value;
+  let pos: Position;
+  try {
+    pos = new Chess(fen.trim());
+  } catch (e) {
+    throw new Error(t(/king|pawns/.test(String(e)) ? 'fen.illegal' : 'fen.invalid', { fen }));
+  }
+  pos.setCastlingRights('w', {}); // tira roques sem rei e torre nas casas iniciais (das duas cores)
+  const me = pos.turn();
+  if (pos.isAttacked(pos.findPiece({ type: 'k', color: me === 'w' ? 'b' : 'w' })[0], me)) throw new Error(t('fen.illegal', { fen }));
+  return pos;
 }
 
 /**
@@ -25,7 +25,7 @@ export function posFromFen(fen: string): Position {
  * (só quando há captura legal), sem contadores. Transposições coincidem.
  */
 export function epd(pos: Position): string {
-  return makeFen(pos.toSetup(), { epd: true });
+  return stripCounters(pos.fen());
 }
 
 export function normalizeFen(fen: string): string {
@@ -52,73 +52,81 @@ export function turnOf(fen: string): Color {
 
 export const START = normalizeFen(START_FEN);
 
-/** UCI standard (roque como e1g1, não rei-para-torre como no chessops). */
-export function stdUci(pos: Position, move: Move): string {
-  const m = move as NormalMove;
-  const piece = pos.board.get(m.from);
-  const target = pos.board.get(m.to);
-  let to = m.to;
-  if (piece?.role === 'king' && target?.role === 'rook' && target.color === piece.color) {
-    to = squareRank(m.from) * 8 + (squareFile(m.to) > squareFile(m.from) ? 6 : 2);
+const UCI_RE = /^([a-h][1-8])([a-h][1-8])([qrbn])?$/;
+const SAN_RE = /^(?:P?[NBRQK]?[a-h]?[1-8]?[-x]?[a-h][1-8](?:=?[NBRQnbrq])?|[O0]-[O0](?:-[O0])?)[+#]?[!?]*$/;
+
+const promoting = (pos: Position, from: string, to: string) => pos.get(from as Square)?.type === 'p' && (to[1] === '8' || to[1] === '1');
+
+/**
+ * Joga em `pos` (muta) um lance em SAN (tolerante: 0-0, sufixos, P inicial) ou UCI; undefined (e `pos` intacta) se ilegal.
+ * O lance devolvido traz `san`, `lan` (UCI standard, roque como e1g1) e as FEN `before`/`after`.
+ */
+export function playMove(pos: Position, move: string): Move | undefined {
+  const u = UCI_RE.exec(move);
+  let m: string | { from: string; to: string; promotion?: string };
+  if (u) {
+    const [, from, dest, promotion] = u;
+    if (!!promotion !== promoting(pos, from, dest)) return undefined;
+    const piece = pos.get(from as Square);
+    const target = pos.get(dest as Square);
+    // rei para a torre (arrastar o rei para a torre) → roque standard
+    const to = piece?.type === 'k' && target?.type === 'r' && target.color === piece.color ? (dest[0] > from[0] ? 'g' : 'c') + from[1] : dest;
+    m = { from, to, promotion };
+  } else if (SAN_RE.test(move)) {
+    m = move.replace(/0/g, 'O').replace(/^P/, '');
+  } else return undefined;
+  try {
+    return pos.move(m);
+  } catch {
+    return undefined;
   }
-  return makeSquare(m.from) + makeSquare(to) + (m.promotion ? m.promotion === 'knight' ? 'n' : m.promotion[0] : '');
 }
 
-const UCI_RE = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
-
-/** Interpreta um lance em SAN (tolerante: 0-0, sufixos) ou UCI; undefined se ilegal. */
+/** Como `playMove`, mas sem mexer em `pos`. */
 export function parseMove(pos: Position, move: string): Move | undefined {
-  if (UCI_RE.test(move)) {
-    const m = parseUci(move);
-    if (!m) return undefined;
-    const n = normalizeMove(pos, m);
-    return pos.isLegal(n) ? n : undefined;
-  }
-  const m = parseSan(pos, move);
-  if (m) return m;
-  const cleaned = move.replace(/0/g, 'O').replace(/[+#!?]+$/, '').replace(/^P(?=[a-h])/, '');
-  return cleaned !== move ? parseSan(pos, cleaned) : undefined;
-}
-
-/** Aplica o lance a `pos` (muta) e devolve SAN + UCI standard. */
-export function playMove(pos: Position, move: Move): { san: string; uci: string } {
-  const uci = stdUci(pos, move);
-  const san = makeSanAndPlay(pos, move);
-  return { san, uci };
+  const m = playMove(pos, move);
+  if (m) pos.undo();
+  return m;
 }
 
 /** Aplica um lance (SAN ou UCI) e devolve {san, uci, toFen normalizada}; null se ilegal. */
 export function applyMove(fen: string, move: string): { san: string; uci: string; toFen: string } | null {
   let pos: Position;
   try {
-    pos = posFromFen(fullFen(fen));
+    pos = posFromFen(fen);
   } catch {
     return null;
   }
-  const m = parseMove(pos, move);
-  if (!m) return null;
-  const r = playMove(pos, m);
-  return { ...r, toFen: epd(pos) };
+  const m = playMove(pos, move);
+  return m ? { san: m.san, uci: m.lan, toFen: stripCounters(m.after) } : null;
 }
 
 export function uciToSan(fen: string, uci: string): string | null {
   return applyMove(fen, uci)?.san ?? null;
 }
 
-/** Mapa origem -> destinos legais, no formato do chessground. */
+/** Lances legais em UCI standard (roque como e1g1, promoções em q, r, b e n). */
+export function legalUcis(fen: string): string[] {
+  return posFromFen(fen).moves({ verbose: true }).map((m) => m.lan);
+}
+
+/** Mapa origem -> destinos legais, para o tabuleiro (o roque também como rei para a torre). */
 export function legalDests(fen: string): Map<string, string[]> {
-  return chessgroundDests(posFromFen(fullFen(fen))) as Map<string, string[]>;
+  const dests = new Map<string, string[]>();
+  for (const m of posFromFen(fen).moves({ verbose: true })) {
+    let d = dests.get(m.from);
+    if (!d) dests.set(m.from, (d = []));
+    if (!d.includes(m.to)) d.push(m.to);
+    if (m.isKingsideCastle()) d.push('h' + m.from[1]);
+    else if (m.isQueensideCastle()) d.push('a' + m.from[1]);
+  }
+  return dests;
 }
 
 export function isPromotion(fen: string, from: string, to: string): boolean {
-  const pos = posFromFen(fullFen(fen));
-  const sq = parseUci(from + to);
-  if (!sq || !('from' in sq)) return false;
-  const p = pos.board.get(sq.from);
-  const r = squareRank(sq.to);
-  return p?.role === 'pawn' && (r === 7 || r === 0);
+  return promoting(posFromFen(fen), from, to);
 }
 
 export function inCheck(fen: string): boolean {
-  return posFromFen(fullFen(fen)).isCheck();
+  return posFromFen(fen).isCheck();
 }

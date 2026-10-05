@@ -1,6 +1,9 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
-import { importPgn, allCards, loadGraph, addMove, removeMoveSubtree, putCard } from '../src/lib/store';
+import { importPgn, allCards, loadGraph, addMove, removeMoveSubtree, putCard, streakLogs } from '../src/lib/store';
+import { db, getSettings, saveSettings } from '../src/lib/db';
+import { pruneCache } from '../src/lib/http';
+import { streak } from '../src/lib/stats';
 import { exportBackup, importBackup } from '../src/lib/backup';
 import { gradeCard } from '../src/lib/srs';
 import { START, applyMove } from '../src/lib/fen';
@@ -46,5 +49,45 @@ describe('store', () => {
     expect(g.myEdges(fen).map((e) => e.san)).toEqual(['c4']);
     const cards = await allCards();
     expect(cards.every((c) => c.card.due instanceof Date)).toBe(true);
+  });
+});
+
+describe('dados que crescem', () => {
+  it('a sequência de dias só lê o necessário', async () => {
+    const d = await db();
+    await d.clear('reviews');
+    const now = new Date(2026, 9, 2, 12);
+    const at = (back: number) => new Date(2026, 9, 2 - back, 10).getTime();
+    for (const back of [0, 1, 2, 5, 40, 41]) await d.add('reviews', { cardKey: 'k', ts: at(back), correct: true, wasNew: false });
+    const logs = await streakLogs(now);
+    expect(logs.map((l) => l.ts)).toEqual([at(0), at(1), at(2), at(5)]); // sequência de 3 dias + o resto da semana
+    expect(streak(logs, now)).toEqual(streak(await d.getAll('reviews'), now));
+  });
+
+  it('a cache do Lichess perde as posições antigas', async () => {
+    const d = await db();
+    await d.put('cache', { key: 'eval|old', ts: 0, data: 1 });
+    await d.put('cache', { key: 'eval|new', ts: 1000, data: 1 });
+    await d.put('cache', { key: 'cc|old', ts: 0, data: 1 });
+    await pruneCache('eval|', 500, 1200);
+    expect((await d.getAllKeys('cache')).sort()).toEqual(['cc|old', 'eval|new']);
+  });
+
+  it('restaurar um backup mantém o Lichess ligado e ignora definições estragadas', async () => {
+    await saveSettings({ ...(await getSettings()), lichessToken: 'lip_meu' });
+    const json = JSON.parse(await exportBackup());
+    json.kv = [['settings', { newPerDay: 'x', ratings: 5, lichessToken: 'lip_outro', blindMode: true }]];
+    await importBackup(JSON.stringify(json));
+    const s = await getSettings();
+    expect(s).toMatchObject({ lichessToken: 'lip_meu', newPerDay: 10, blindMode: true });
+    expect(Array.isArray(s.ratings)).toBe(true);
+  });
+
+  it('um backup sem exercícios das partidas volta a pôr as partidas por analisar', async () => {
+    const json = JSON.parse(await exportBackup());
+    delete json.mistake;
+    json.games = [{ url: 'g1', analysed: 1 }];
+    await importBackup(JSON.stringify(json));
+    expect((await (await db()).get('games', 'g1'))?.analysed).toBeUndefined();
   });
 });

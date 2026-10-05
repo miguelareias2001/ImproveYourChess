@@ -1,7 +1,9 @@
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cachedFetch, queuedJson, RateLimitedError, RequestQueue } from '../src/lib/http';
-import { archiveTtl, fetchRecentGames } from '../src/lib/chesscom';
+import { cachedFetch, queuedJson, RateLimitedError, RequestQueue, UnauthorizedError } from '../src/lib/http';
+import { checkLichessToken } from '../src/lib/oauth';
+import { archiveTtl, fetchAllGames, readGame } from '../src/lib/chesscom';
+import { db } from '../src/lib/db';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -48,6 +50,14 @@ describe('RequestQueue (RNF-08)', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 404 })));
     expect(await queuedJson(new RequestQueue('X', 0), 'https://x')).toBeNull();
   });
+
+  it('token expirado (401) → UnauthorizedError; sem rede, a verificação deixa seguir', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 401 })));
+    await expect(queuedJson(new RequestQueue('X', 0), 'https://x')).rejects.toBeInstanceOf(UnauthorizedError);
+    await expect(checkLichessToken('lip_velho')).rejects.toBeInstanceOf(UnauthorizedError);
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
+    await expect(checkLichessToken('lip_velho')).resolves.toBeUndefined();
+  });
 });
 
 describe('cache local (RNF-08)', () => {
@@ -64,7 +74,7 @@ describe('cache local (RNF-08)', () => {
   it('arquivos do Chess.com: meses passados em cache permanente, mês atual 10 min', () => {
     const now = new Date('2026-09-27T12:00:00Z');
     expect(archiveTtl('https://api.chess.com/pub/player/x/games/2026/08', now)).toBe(Infinity);
-    expect(archiveTtl('https://api.chess.com/pub/player/x/games/2026/09', now)).toBe(600_000);
+    expect(archiveTtl('https://api.chess.com/pub/player/x/games/2026/09', now)).toBe(60_000);
   });
 
   it('não volta a pedir arquivos antigos', async () => {
@@ -76,8 +86,40 @@ describe('cache local (RNF-08)', () => {
         : { games: [{ url: 'g1', pgn: '1. e4 *', end_time: 1, rules: 'chess', white: { username: 'eu', result: 'win', rating: 1 }, black: { username: 'o', result: 'resigned' }, accuracies: {} }] };
       return new Response(JSON.stringify(body), { status: 200 });
     }));
-    expect(await fetchRecentGames('Eu', 1)).toHaveLength(1);
-    expect(await fetchRecentGames('Eu', 1)).toHaveLength(1);
+    expect(await fetchAllGames('Eu')).toHaveLength(1);
+    expect(await fetchAllGames('Eu')).toHaveLength(1);
     expect(calls).toHaveLength(2); // lista de arquivos (1h) + mês antigo, ambos em cache na 2.ª vez
+  });
+
+  it('meses guardados sem rating voltam a pedir-se uma vez; o rating e o ritmo ficam nas partidas', async () => {
+    const month = 'https://api.chess.com/pub/player/eu4/games/2020/01';
+    await (await db()).put('cache', { key: `cc|${month}`, ts: Date.now(), data: { games: [{ url: 'g1', pgn: '1. e4 *', end_time: 1, rules: 'chess', white: { username: 'eu4', result: 'win' }, black: { username: 'o', result: 'resigned' } }] } });
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      calls.push(url);
+      const body = url.endsWith('/archives')
+        ? { archives: [month] }
+        : { games: [{ url: 'g1', pgn: '1. e4 *', end_time: 1, rules: 'chess', time_class: 'blitz', white: { username: 'eu4', result: 'win', rating: 1234 }, black: { username: 'o', result: 'resigned', rating: 1200 } }] };
+      return new Response(JSON.stringify(body), { status: 200 });
+    }));
+    const [g] = await fetchAllGames('eu4');
+    expect(g.white.rating).toBe(1234);
+    expect(readGame(g, 'eu4')!.rec).toMatchObject({ rating: 1234, timeClass: 'blitz' });
+    await fetchAllGames('eu4');
+    expect(calls.filter((u) => u === month)).toHaveLength(1);
+  });
+
+  it('ignora arquivos fora do Chess.com e do PGN guarda só relógios e cabeçalhos usados', async () => {
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      calls.push(url);
+      const body = url.endsWith('/archives')
+        ? { archives: ['https://evil.example/x', 'https://api.chess.com/pub/player/eu3/games/2020/01'] }
+        : { games: [{ url: 'g1', pgn: '[Event "Live"]\n[ECO "C20"]\n[TimeControl "180"]\n\n1. e4 {[%clk 0:03:00]} e5 {Bom lance [%clk 0:02:59]} {outro} *', end_time: 1, rules: 'chess', white: { username: 'eu3', result: 'win' }, black: { username: 'o', result: 'resigned' } }] };
+      return new Response(JSON.stringify(body), { status: 200 });
+    }));
+    const [g] = await fetchAllGames('eu3');
+    expect(calls.some((u) => u.includes('evil'))).toBe(false);
+    expect(g.pgn).toBe('[ECO "C20"]\n[TimeControl "180"]\n\n1. e4 {[%clk 0:03:00]} e5 {[%clk 0:02:59]}  *');
   });
 });

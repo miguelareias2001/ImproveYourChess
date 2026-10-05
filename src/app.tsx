@@ -1,98 +1,306 @@
 import { createContext } from 'preact';
-import { useCallback, useContext, useEffect, useState } from 'preact/hooks';
+import { registerSW } from 'virtual:pwa-register';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { getSettings, saveSettings } from './lib/db';
 import type { Color } from './lib/fen';
+import { autoSync } from './lib/autosync';
+import { autoCloudSync, getSyncState, joinSync, parseSyncCode } from './lib/cloudsync';
+import { analyseGames } from './lib/diagnosis';
+import { UnauthorizedError } from './lib/http';
+import { pruneLichessCache } from './lib/lichess';
+import type { PatternFilter } from './lib/patterns';
+import { finishLichessLogin } from './lib/oauth';
+import { resolveLang, setLang, t, type Key } from './lib/i18n';
+import { listRepertoires } from './lib/store';
 import type { Settings } from './lib/types';
-import { DEFAULT_SETTINGS } from './lib/types';
-import { DrillView } from './views/Drill';
-import { RepertoireView } from './views/Repertoire';
+import { FullscreenButton } from './components/FullscreenButton';
+import { HomeView } from './views/Home';
+import { OpeningsView } from './views/Openings';
+import { OpeningView } from './views/Opening';
+import { TrainView } from './views/Train';
+import { PlayView } from './views/Play';
+import { AddOpeningView } from './views/AddOpening';
+import { GamesView } from './views/Games';
+import { ProfileView } from './views/Profile';
+import { OnboardingView } from './views/Onboarding';
 import { BuilderView } from './views/Builder';
-import { ChessComView } from './views/ChessCom';
-import { StatsView } from './views/Stats';
-import { SettingsView } from './views/Settings';
+import { PgnView } from './views/Pgn';
+import { ParamsView } from './views/Params';
 
-export type Tab = 'drill' | 'rep' | 'build' | 'chesscom' | 'stats' | 'settings';
+/** O que treinar: uma lição, uma revisão (FSRS), praticar linhas já aprendidas ou os erros de um padrão (o treino do dia é o feed do Hoje). */
+export type TrainPlan =
+  | { kind: 'lesson'; repId: string; lessonId?: string } // sem lessonId: a próxima
+  | { kind: 'review'; color?: Color; repId?: string; rootFen?: string; label?: string }
+  | { kind: 'practice'; repId: string; lessonIds: string[]; label: string }
+  | { kind: 'mistakes'; pattern: PatternFilter; boss?: boolean }; // exercícios dos erros de um padrão das tuas partidas (boss: só os novos e vencidos)
 
-export interface DrillScope {
-  color?: Color;
-  repId?: string;
-  rootFen?: string; // RF-16: treinar só um ramo
-  label?: string;
-}
+/** Uma posição do duelo com um chefe: `at` de `of`. */
+export interface Duel { key: string; at: number; of: number; p: PatternFilter }
 
-export interface Nav {
-  tab: Tab;
-  builder?: { fen?: string; repId?: string };
-  drill?: DrillScope;
+/** Desafio contra o Maia: vingar uma derrota (ao rating do adversário) ou tu de há uns meses (ao teu rating de então). */
+export type Vs = { kind: 'revenge'; rating: number; url: string } | { kind: 'past'; rating: number; months: number };
+
+export type Route =
+  | { name: 'home' }
+  | { name: 'openings' }
+  | { name: 'games' }
+  | { name: 'profile' }
+  | { name: 'opening'; repId: string }
+  | { name: 'train'; plan: TrainPlan }
+  | { name: 'play'; fen: string; color: Color; ply: number; duel?: Duel; vs?: Vs } // contra o Maia a partir desta posição
+  | { name: 'add'; color?: Color }
+  | { name: 'builder'; repId?: string; fen?: string }
+  | { name: 'pgn' }
+  | { name: 'params' };
+
+export interface Job {
+  label: string;
+  msg: string;
 }
 
 interface Ctx {
   settings: Settings;
   setSettings: (s: Settings) => Promise<void>;
-  nav: Nav;
-  go: (n: Nav) => void;
+  route: Route;
+  go: (r: Route) => void; // empilha (o botão "voltar" do telemóvel regressa)
+  replace: (r: Route) => void;
+  back: () => void;
+  tab: (r: Route) => void; // muda de separador (limpa a pilha)
   dataVersion: number; // incrementa quando repertório/cartões mudam
   bump: () => void;
   toast: (msg: string) => void;
+  job: Job | null; // montagem de repertório em curso (continua enquanto navegas)
+  runJob: (label: string, fn: (progress: (msg: string) => void) => Promise<string | void>) => Promise<void>;
+  diagnose: () => Promise<{ games: number; found: number } | null>; // procura erros nas partidas por analisar
+  setBusy: (b: boolean) => void; // a meio de uma ronda do feed: como num treino, a análise e as atualizações esperam
 }
 
 export const AppCtx = createContext<Ctx>(null as unknown as Ctx);
 export const useApp = () => useContext(AppCtx);
 
-const TABS: { id: Tab; label: string; icon: string }[] = [
-  { id: 'drill', label: 'Treino', icon: '🎯' },
-  { id: 'rep', label: 'Repertório', icon: '📚' },
-  { id: 'build', label: 'Construir', icon: '🔍' },
-  { id: 'chesscom', label: 'Partidas', icon: '♟' },
-  { id: 'stats', label: 'Stats', icon: '📊' },
-  { id: 'settings', label: 'Mais', icon: '⚙' },
+const TABS: { route: Route; label: Key; icon: string }[] = [
+  { route: { name: 'home' }, label: 'app.tab.home', icon: '⚔️' },
+  { route: { name: 'openings' }, label: 'app.tab.openings', icon: '♞' },
+  { route: { name: 'games' }, label: 'app.tab.games', icon: '♟' },
+  { route: { name: 'profile' }, label: 'app.tab.profile', icon: '📈' },
 ];
 
 export function App() {
-  const [settings, setS] = useState<Settings>(DEFAULT_SETTINGS);
-  const [ready, setReady] = useState(false);
-  const [nav, setNav] = useState<Nav>({ tab: 'drill' });
+  const [settings, setS] = useState<Settings | null>(null);
+  const [stack, setStack] = useState<Route[]>([{ name: 'home' }]);
   const [dataVersion, setDV] = useState(0);
   const [toastMsg, setToast] = useState<string | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
+  const [job, setJob] = useState<Job | null>(null);
+  const [busy, setBusy] = useState(false); // ronda do feed a meio
+  const [syncNote, setSyncNote] = useState<(() => string) | null>(null); // função: o texto segue a língua ativa
+  const jobRef = useRef(false);
+  const trainingRef = useRef(false); // a análise das partidas espera enquanto treinas ou jogas
+  const [updateReady, setUpdateReady] = useState(false);
+  const [updateSW] = useState(() => registerSW({ immediate: true, onNeedRefresh: () => setUpdateReady(true) }));
 
-  useEffect(() => {
-    getSettings().then((s) => { setS(s); setReady(true); });
-    const on = () => setOnline(navigator.onLine);
-    window.addEventListener('online', on);
-    window.addEventListener('offline', on);
-    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', on); };
+  const toast = useCallback((m: string) => { setToast(m); setTimeout(() => setToast((x) => (x === m ? null : x)), 4000); }, []);
+  const bump = useCallback(() => setDV((v) => v + 1), []);
+  const flashNote = useCallback((note: (() => string) | null) => {
+    setSyncNote(() => note);
+    if (note) setTimeout(() => setSyncNote((x) => (x === note ? null : x)), 4000);
   }, []);
 
-  const setSettings = useCallback(async (s: Settings) => { setS(s); await saveSettings(s); }, []);
-  const toast = useCallback((m: string) => { setToast(m); setTimeout(() => setToast((x) => (x === m ? null : x)), 3500); }, []);
-  const bump = useCallback(() => setDV((v) => v + 1), []);
+  // erros das partidas em segundo plano (o Stockfish corre noutro fio); o progresso aparece na nota
+  const diagnose = useCallback(async () => {
+    try {
+      const r = await analyseGames((n, total) => {
+        if (n === 1) bump(); // a mais recente já está analisada: o cartão da última partida mostra-a logo
+        setSyncNote(() => () => t('app.searchingMistakes', { n, total }));
+      }, undefined, () => trainingRef.current);
+      if (!r?.games) return r;
+      bump();
+      flashNote(r.found ? () => t('app.newMistakes', { n: r.found }) : null);
+      return r;
+    } catch (e) {
+      console.warn('Análise das partidas falhou:', e);
+      setSyncNote(null);
+      return null;
+    }
+  }, []);
 
-  if (!ready) return <div class="loading">A carregar…</div>;
+  useEffect(() => {
+    (async () => {
+      // link de sincronização de outro aparelho (QR): liga este antes de carregar os dados
+      if (location.hash.includes('sync=')) {
+        const code = parseSyncCode(location.hash);
+        history.replaceState(null, '', location.pathname + location.search);
+        if (code && (code === (await getSyncState())?.code || confirm(t('sync.linkConfirm')))) {
+          try {
+            await joinSync(code);
+            toast(t('sync.done'));
+          } catch (e) {
+            toast(t('app.error', { msg: (e as Error).message }));
+          }
+        }
+      }
+      let s = await getSettings();
+      setLang(resolveLang(s.language));
+      // quem já tinha repertórios antes do novo ecrã inicial não repete a configuração
+      if (!s.onboarded && (await listRepertoires()).length) s = { ...s, onboarded: true };
+      try {
+        const login = await finishLichessLogin();
+        if (login) { s = { ...s, lichessToken: login.token, lichessUsername: s.lichessUsername || (login.username ?? '') }; toast(t('app.lichessConnected')); }
+      } catch (e) {
+        toast((e as Error).message);
+      }
+      await saveSettings(s);
+      setS(s);
+      pruneLichessCache().catch(() => undefined);
+    })();
+    const on = () => setOnline(navigator.onLine);
+    const pop = () => setStack((st) => (st.length > 1 ? st.slice(0, -1) : st));
+    window.addEventListener('online', on);
+    window.addEventListener('offline', on);
+    window.addEventListener('popstate', pop);
+    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', on); window.removeEventListener('popstate', pop); };
+  }, []);
 
-  const ctx: Ctx = { settings, setSettings, nav, go: setNav, dataVersion, bump, toast };
+  const setSettings = useCallback(async (x: Settings) => { setS(x); await saveSettings(x); }, []);
+
+  // partidas do Chess.com em segundo plano ao abrir a app e ao voltar a ela (no máximo de 15 em 15 min)
+  useEffect(() => {
+    if (!settings?.onboarded) return;
+    const run = async () => {
+      let started = false;
+      const r = await autoSync(() => { started = true; setSyncNote(() => () => t('app.updatingGames')); });
+      if (started) { // senão: outra já em curso, ou ainda não passaram 15 min
+        if (r) {
+          setS(await getSettings()); // carimbo da sincronização
+          bump();
+        }
+        flashNote(r?.fresh ? () => t('app.newGames', { n: r.fresh }) : null);
+      }
+      await diagnose(); // também retoma uma análise interrompida
+    };
+    const onVisible = () => { if (document.visibilityState === 'visible') run(); };
+    run();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [settings?.onboarded]);
+
+  // sincronização entre aparelhos ao abrir a app, ao voltar a ela e ao sair (para levar o treino feito)
+  useEffect(() => {
+    const run = async () => {
+      const hidden = document.visibilityState === 'hidden';
+      if (await autoCloudSync(hidden ? 0 : 30_000, hidden)) {
+        setS(await getSettings());
+        bump();
+      }
+    };
+    run();
+    document.addEventListener('visibilitychange', run);
+    return () => document.removeEventListener('visibilitychange', run);
+  }, []);
+
+  const runJob = useCallback(async (label: string, fn: (p: (m: string) => void) => Promise<string | void>) => {
+    if (jobRef.current) { toast(t('app.jobBusy')); return; }
+    jobRef.current = true;
+    setJob({ label, msg: t('app.jobStarting') });
+    try {
+      // no máximo 4 atualizações por segundo: cada uma volta a desenhar o ecrã aberto
+      let last = 0;
+      const done = await fn((msg) => { const t = Date.now(); if (t - last < 250) return; last = t; setJob({ label, msg }); });
+      toast(done || t('app.jobDone', { label }));
+    } catch (e) {
+      // token inválido: deixa de aparecer "Ligado" e os ecrãs voltam a pedir para entrar no Lichess
+      if (e instanceof UnauthorizedError) await setSettings({ ...(await getSettings()), lichessToken: '' });
+      toast(t('app.error', { msg: (e as Error).message }));
+    } finally {
+      jobRef.current = false;
+      setJob(null);
+      setS(await getSettings()); // o job pode ter gravado definições (ex.: carimbo da sincronização)
+      bump();
+    }
+  }, []);
+
+  const route = stack[stack.length - 1];
+  const training = route.name === 'train' || route.name === 'play';
+  trainingRef.current = training || busy;
+  // versão nova publicada: recarrega quando não estás a meio de um treino nem de uma montagem
+  useEffect(() => { if (updateReady && !training && !busy && !job) updateSW(true); }, [updateReady, training, busy, job]);
+
+  // o mesmo objeto enquanto nada do que tem muda: uma nota ou um aviso não voltam a desenhar os ecrãs
+  const depth = stack.length;
+  const ctx = useMemo<Ctx | null>(() => settings && {
+    settings,
+    setSettings,
+    route,
+    go: (r) => { setStack((st) => [...st, r]); history.pushState(null, ''); },
+    replace: (r) => setStack((st) => [...st.slice(0, -1), r]),
+    back: () => (depth > 1 ? history.back() : setStack([{ name: 'home' }])),
+    tab: (r) => setStack([r]),
+    dataVersion,
+    bump,
+    toast,
+    job,
+    runJob,
+    diagnose,
+    setBusy,
+  }, [settings, route, depth, dataVersion, job]);
+  const screen = useMemo(() => (
+    <main class={training ? 'content full' : 'content'}>
+      {route.name === 'home' && <HomeView />}
+      {route.name === 'openings' && <OpeningsView />}
+      {route.name === 'games' && <GamesView />}
+      {route.name === 'profile' && <ProfileView />}
+      {route.name === 'opening' && <OpeningView repId={route.repId} />}
+      {route.name === 'train' && <TrainView key={route} plan={route.plan} />}
+      {route.name === 'play' && <PlayView key={route} fen={route.fen} color={route.color} ply={route.ply} duel={route.duel} vs={route.vs} />}
+      {route.name === 'add' && <AddOpeningView color={route.color} />}
+      {route.name === 'builder' && <BuilderView repId={route.repId} fen={route.fen} />}
+      {route.name === 'pgn' && <PgnView />}
+      {route.name === 'params' && <ParamsView />}
+    </main>
+  ), [route]);
+
+  if (!settings || !ctx) return <div class="loading">{t('app.loading')}</div>;
+  // trocar de língua volta a montar os ecrãs (os textos que já carregaram também mudam)
+  const lang = resolveLang(settings.language);
+  setLang(lang);
+
   return (
     <AppCtx.Provider value={ctx}>
-      <div class="app">
-        {!online && <div class="offline">Offline — o treino funciona; construção e Chess.com precisam de internet.</div>}
-        <main class="content">
-          {nav.tab === 'drill' && <DrillView />}
-          {nav.tab === 'rep' && <RepertoireView />}
-          {nav.tab === 'build' && <BuilderView />}
-          {nav.tab === 'chesscom' && <ChessComView />}
-          {nav.tab === 'stats' && <StatsView />}
-          {nav.tab === 'settings' && <SettingsView />}
-        </main>
-        <nav class="tabs">
-          {TABS.map((t) => (
-            <button key={t.id} class={nav.tab === t.id ? 'active' : ''} onClick={() => setNav({ tab: t.id })}>
-              <span class="ico">{t.icon}</span>
-              <span>{t.label}</span>
-            </button>
-          ))}
-        </nav>
-        {toastMsg && <div class="toast" onClick={() => setToast(null)}>{toastMsg}</div>}
+      <div class="app" key={lang}>
+        {!online && <div class="offline">{t('app.offline')}</div>}
+        {!settings.onboarded ? (
+          <OnboardingView />
+        ) : (
+          <>
+            {screen}
+            {!training && (
+              <nav class="tabs">
+                {TABS.map((tb) => (
+                  <button key={tb.label} class={stack[0].name === tb.route.name ? 'active' : ''} onClick={() => ctx.tab(tb.route)}>
+                    <span class="ico">{tb.icon}</span>
+                    <span>{t(tb.label)}</span>
+                  </button>
+                ))}
+                <FullscreenButton tab />
+              </nav>
+            )}
+          </>
+        )}
+        {syncNote && !training && <div class="sync-note" role="status">{syncNote()}</div>}
+        {toastMsg && <div class={training ? 'toast high' : 'toast'} onClick={() => setToast(null)}>{toastMsg}</div>}
       </div>
     </AppCtx.Provider>
+  );
+}
+
+/** Cabeçalho de um ecrã secundário: voltar + título. */
+export function TopBar({ title, right }: { title: string; right?: preact.ComponentChildren }) {
+  const { back } = useApp();
+  return (
+    <header class="topbar">
+      <button class="icon" onClick={back} aria-label={t('app.back')}>‹</button>
+      <h1>{title}</h1>
+      <div class="topbar-right">{right}</div>
+    </header>
   );
 }

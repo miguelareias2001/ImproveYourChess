@@ -1,5 +1,6 @@
-import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from 'idb';
-import type { CacheEntry, ChessComGameRecord, Gap, RepMove, Repertoire, ReviewLogEntry, Settings, SrsCard } from './types';
+import { openDB, unwrap, type DBSchema, type IDBPDatabase, type IDBPTransaction } from 'idb';
+import type { BossState } from './boss';
+import type { CacheEntry, ChessComGameRecord, Gap, Mistake, PuzzleRecord, RepMove, Repertoire, ReviewLogEntry, Settings, SrsCard } from './types';
 import { DEFAULT_SETTINGS } from './types';
 
 interface ChessDB extends DBSchema {
@@ -12,16 +13,19 @@ interface ChessDB extends DBSchema {
   games: { key: string; value: ChessComGameRecord };
   cache: { key: string; value: CacheEntry<unknown> };
   kv: { key: string; value: unknown };
+  mistake: { key: string; value: Mistake };
+  boss: { key: string; value: BossState };
+  puzzle: { key: string; value: PuzzleRecord };
 }
 
-export const STORES = ['repertoires', 'repMoves', 'cards', 'reviews', 'gaps', 'games', 'cache', 'kv'] as const;
+export const STORES = ['repertoires', 'repMoves', 'cards', 'reviews', 'gaps', 'games', 'cache', 'kv', 'mistake', 'boss', 'puzzle'] as const;
 export type StoreName = (typeof STORES)[number];
 
 let dbp: Promise<IDBPDatabase<ChessDB>> | null = null;
 
 export function db(): Promise<IDBPDatabase<ChessDB>> {
   if (!dbp) {
-    dbp = openDB<ChessDB>('improveyourchess', 2, {
+    dbp = openDB<ChessDB>('improveyourchess', 5, {
       async upgrade(d, oldVersion, _newVersion, tx) {
         if (oldVersion < 1) {
           d.createObjectStore('repertoires', { keyPath: 'id' });
@@ -43,10 +47,32 @@ export function db(): Promise<IDBPDatabase<ChessDB>> {
             raw.deleteObjectStore('moves');
           }
         }
+        if (oldVersion < 3) d.createObjectStore('mistake', { keyPath: 'key' });
+        if (oldVersion < 4) d.createObjectStore('boss', { keyPath: 'key' });
+        if (oldVersion < 5) d.createObjectStore('puzzle', { keyPath: 'id' });
       },
-    });
+    }).then((d) => { countWrites(d); return d; });
   }
   return dbp;
+}
+
+let writes = 0;
+const quietTx = new WeakSet<IDBTransaction>();
+/** Gravações desta sessão (fora a cache e as `quiet`): a sincronização ao sair da app só corre se houver novas. */
+export const writeCount = () => writes;
+/** A transação não conta como gravação (a sincronização a gravar o que veio do servidor). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const quiet = (tx: IDBPTransaction<any, any, any>) => quietTx.add(unwrap(tx));
+
+/** Conta cada transação de escrita que acaba: os atalhos do idb (`d.put`…) também passam por `transaction`. */
+function countWrites(d: IDBPDatabase<ChessDB>) {
+  const raw = unwrap(d);
+  const open = raw.transaction.bind(raw);
+  raw.transaction = (names, mode, opts) => {
+    const tx = open(names, mode, opts);
+    if (mode === 'readwrite') tx.addEventListener('complete', () => { if (!quietTx.has(tx) && [...tx.objectStoreNames].some((n) => n !== 'cache')) writes++; });
+    return tx;
+  };
 }
 
 /** Só para testes. */
@@ -59,8 +85,25 @@ export async function getSettings(): Promise<Settings> {
   return { ...DEFAULT_SETTINGS, ...(s ?? {}) };
 }
 
+/** Definições iguais em todos os aparelhos (as outras são deste dispositivo). */
+export function sharedSettings(s: Partial<Settings>): string {
+  const { lichessToken: _t, chesscomSyncedAt: _c, updatedAt: _u, ...rest } = s;
+  return JSON.stringify(Object.keys(rest).sort().map((k) => [k, rest[k as keyof typeof rest]]));
+}
+
+/** Grava as definições; `updatedAt` só avança quando muda uma definição partilhada (decide a sincronização). */
 export async function saveSettings(s: Settings) {
-  await (await db()).put('kv', s, 'settings');
+  const d = await db();
+  const prev = (await d.get('kv', 'settings')) as Partial<Settings> | undefined;
+  const changed = sharedSettings({ ...DEFAULT_SETTINGS, ...prev }) !== sharedSettings(s);
+  await d.put('kv', { ...s, updatedAt: changed ? Date.now() : prev?.updatedAt }, 'settings');
+}
+
+/** Lembra o que foi apagado, para a sincronização não o trazer de volta de outro aparelho. */
+export async function addTombstone(store: 'repertoires' | 'gaps', key: string, now = Date.now()) {
+  const d = await db();
+  const list = ((await d.get('kv', 'tombstones')) ?? []) as [string, number][];
+  await d.put('kv', [...list.filter(([k]) => k !== `${store}|${key}`), [`${store}|${key}`, now]], 'tombstones');
 }
 
 export function groupByRep(moves: RepMove[]): Map<string, RepMove[]> {
