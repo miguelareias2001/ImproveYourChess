@@ -134,8 +134,7 @@ export async function createBuiltRepertoire(name: string, color: Color, rootFen:
 export async function loadGraph(color: Color, repId?: string): Promise<RepGraph> {
   const d = await db();
   const reps = (await d.getAll('repertoires')).filter((r) => r.color === color && (!repId || r.id === repId));
-  const moves: RepMove[] = [];
-  for (const r of reps) moves.push(...((await d.get('repMoves', r.id))?.moves ?? []));
+  const moves = (await Promise.all(reps.map((r) => getRepMoves(r.id)))).flat();
   return new RepGraph(color, moves, reps.length ? reps.map((r) => r.rootFen) : undefined);
 }
 
@@ -242,6 +241,10 @@ export async function mistakesToday(perDay: number, now = new Date()): Promise<M
 
 export async function allMistakes(): Promise<Mistake[]> {
   return (await db()).getAll('mistake');
+}
+
+export async function anyMistakes(): Promise<boolean> {
+  return (await (await db()).count('mistake')) > 0;
 }
 
 /** Partidas em que o diagnóstico já correu (para a tendência dos erros). */

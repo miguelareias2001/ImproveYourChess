@@ -5,7 +5,7 @@ import { lichessLookup } from '../lib/autorep';
 import { canDeepen, deepenRepertoire } from '../lib/deepen';
 import { t } from '../lib/i18n';
 import { focusRep, loadOverview, type Overview, type RepOverview } from '../lib/overview';
-import { allMistakes, mistakesToday } from '../lib/store';
+import { anyMistakes, mistakesToday } from '../lib/store';
 
 export const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 
@@ -41,7 +41,7 @@ export function HomeView() {
   useEffect(() => {
     loadOverview().then(setO);
     mistakesToday(settings.mistakesPerDay).then((l) => setDrills(l.length));
-    allMistakes().then((l) => setHasMistakes(l.length > 0));
+    anyMistakes().then(setHasMistakes);
   }, [dataVersion, settings.mistakesPerDay]);
   useDeepen(o);
 

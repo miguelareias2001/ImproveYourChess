@@ -130,13 +130,21 @@ export interface BossRow { p: Pattern; s: BossState; life: number; hits: number;
  * os que faltam entram no fim, do mais caro para o menos (sem os de tempo, que não se treinam com exercícios). Mais os derrotados e os próximos, ainda bloqueados.
  */
 export function bossBoard(mistakes: Mistake[], analysed: { url: string; endTime: number }[], states: Map<string, BossState>, now = new Date(), todayLogs: ReviewLogEntry[] = []) {
+  const groups = new Map<string, Mistake[]>(); // os erros de cada padrão, separados uma vez
+  for (const m of mistakes) {
+    const k = patternKey({ category: m.category, opening: m.category === 'opening' ? m.opening ?? '' : undefined });
+    const g = groups.get(k);
+    if (g) g.push(m);
+    else groups.set(k, [m]);
+  }
   const rows: BossRow[] = topPatterns(mistakes.filter((m) => m.category !== 'time'), Infinity).map((p) => {
     const k = patternKey(p);
-    const s = reconcile(states.get(k) ?? newBoss(k), mistakes, analysed, p, +now);
+    const mine = groups.get(k)!;
+    const s = reconcile(states.get(k) ?? newBoss(k), mine, analysed, p, +now);
     const since = s.defeatedAt;
     return {
-      p, s, life: bossLife(mistakes, p), hits: hitsToday(mistakes, p, now), armour: armour(mistakes, p, todayLogs, now),
-      trend: since === undefined ? undefined : trendSince(mistakes, analysed, p, since),
+      p, s, life: bossLife(mine, p), hits: hitsToday(mine, p, now), armour: armour(mine, p, todayLogs, now),
+      trend: since === undefined ? undefined : trendSince(mine, analysed, p, since),
       played: since === undefined ? 0 : analysed.filter((g) => g.endTime > since).length,
     };
   });

@@ -31,11 +31,12 @@ const isDue = (c: SrsCard, now: Date) => !isNew(c) && (new Date(c.card.due) <= n
 export async function loadOverview(repId?: string, now = new Date()): Promise<Overview> {
   const [all, list, newToday, logs] = await Promise.all([listRepertoires(), allCards(), newIntroducedToday(), streakLogs(now)]);
   const reps = all.filter((r) => !repId || r.id === repId);
+  const moves = await Promise.all(reps.map((r) => getRepMoves(r.id)));
   const cards = new Map(list.map((c) => [c.key, c]));
   const dueKeys = new Set<string>();
   const out: RepOverview[] = [];
-  for (const rep of reps) {
-    const graph = new RepGraph(rep.color, await getRepMoves(rep.id), [rep.rootFen]);
+  for (const [i, rep] of reps.entries()) {
+    const graph = new RepGraph(rep.color, moves[i], [rep.rootFen]);
     const keys = activeCardKeys(graph);
     let learned = 0;
     let due = 0;

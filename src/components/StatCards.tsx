@@ -15,7 +15,7 @@ import {
   resultsByColor, score, streak, summarize, trainingImpact, trainingWeeks, weeklyAccuracy, worstPositions,
   type ColorSummary, type Departures, type LineStat, type Progress, type RatingSeries, type Tally, type TrainingKind, type TrainingWeek, type WeekAccuracy,
 } from '../lib/stats';
-import { allCards, getRepMoves, listRepertoires, newIntroducedToday } from '../lib/store';
+import { allCards, listRepertoires, newIntroducedToday, startOfToday } from '../lib/store';
 import type { Mistake, MistakeCategory, Repertoire, SrsCard } from '../lib/types';
 
 const pct = (x: number) => Math.round(x * 100);
@@ -53,10 +53,10 @@ interface Data {
 
 async function load(newLeft: number): Promise<Data> {
   const d = await db();
-  const [logs, cardList, games, list, mistakes] = await Promise.all([d.getAll('reviews'), allCards(), d.getAll('games'), listRepertoires(), d.getAll('mistake')]);
+  const [logs, cardList, games, list, mistakes, repMoves] = await Promise.all([d.getAll('reviews'), allCards(), d.getAll('games'), listRepertoires(), d.getAll('mistake'), d.getAll('repMoves')]);
   const cards = new Map(cardList.map((c) => [c.key, c]));
-  const moves = new Map<string, Awaited<ReturnType<typeof getRepMoves>>>();
-  for (const r of list) moves.set(r.id, await getRepMoves(r.id));
+  const moves = new Map(repMoves.map((r) => [r.repId, r.moves]));
+  for (const r of list) if (!moves.has(r.id)) moves.set(r.id, []);
   const graphs = {
     white: new RepGraph('white', list.filter((r) => r.color === 'white').flatMap((r) => moves.get(r.id)!)),
     black: new RepGraph('black', list.filter((r) => r.color === 'black').flatMap((r) => moves.get(r.id)!)),
@@ -97,13 +97,22 @@ function errorTrends(mistakes: Mistake[], analysed: { url: string; endTime: numb
     .sort((a, b) => b.trend.after - a.trend.after);
 }
 
-/** Os números calculados uma vez por separador (e de novo quando os dados mudam). */
+/** Último cálculo, partilhado pelos separadores: só se repete quando os dados, as definições ou o dia mudam. */
+let last: { key: string; data: Promise<Data>; done?: Data } | undefined;
+
 function useStats(): Data | null {
   const { settings, dataVersion } = useApp();
-  const [data, setData] = useState<Data | null>(null);
+  const key = `${dataVersion}|${settings.newPerDay}|${startOfToday()}`;
+  const [data, setData] = useState<Data | null>(last?.key === key ? last.done ?? null : null);
   useEffect(() => {
-    (async () => setData(await load(settings.newPerDay - (await newIntroducedToday()))))();
-  }, [dataVersion, settings.newPerDay]);
+    if (last?.key !== key) {
+      const l: NonNullable<typeof last> = { key, data: (async () => load(settings.newPerDay - (await newIntroducedToday())))() };
+      l.data.then((x) => { l.done = x; }, () => { if (last === l) last = undefined; });
+      last = l;
+    }
+    const l = last;
+    l.data.then((x) => last === l && setData(x)); // um cálculo antigo que acabe depois do novo não o substitui
+  }, [key]);
   return data;
 }
 
