@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { loadCampaign } from '../lib/expeditionStore';
 import { useApp } from '../app';
 import { t, type Key } from '../lib/i18n';
 import type { Skill } from '../lib/puzzles';
@@ -12,12 +13,14 @@ const MAX = 2700;
 
 /** A ficha: as seis competências, cada uma com o seu rating, o que mudou em 30 dias e o chefe que a ataca. */
 export function SkillSheet() {
-  const { dataVersion } = useApp();
+  const { dataVersion, go } = useApp();
+  const [mastery, setMastery] = useState(false);
   const [data, setData] = useState<{ sheet: Map<Skill, SkillRating>; bosses: Map<Skill, BossCategory> } | null>(null);
 
   useEffect(() => {
     (async () => {
-      const [records, start, bosses] = await Promise.all([allPuzzles(), getPlacement(), activeBosses()]);
+      const [records, start, bosses, campaign] = await Promise.all([allPuzzles(), getPlacement(), activeBosses(), loadCampaign()]);
+      setMastery(!!campaign.masteryAt);
       setData({
         sheet: skillSheet(records, start ?? DEFAULT_START),
         bosses: new Map(bosses.map((b) => [SKILL_OF[b.p.category as MistakeCategory], b.p.category as BossCategory])),
@@ -48,6 +51,7 @@ export function SkillSheet() {
               <span>{estimate ? t('skill.estimate') : t(`skill.level.${levelOf(r.rating)}` as Key)}</span>
               {boss && <span class="skill-boss" title={t('skill.bossHere')}><BossAvatar category={boss} mood="taunt" size={22} />{t('skill.bossHere')}</span>}
             </div>
+            {s === 'safety' && mastery && <button class="text-btn" onClick={() => go({ name: 'expedition' })}>{t('nemesis.mastery')}</button>}
           </div>
         );
       })}

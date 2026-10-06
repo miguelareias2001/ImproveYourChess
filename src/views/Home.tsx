@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { useApp } from '../app';
-import { Feed } from '../components/Feed';
+import { ExpeditionEntry } from './Expedition';
 import { lichessLookup } from '../lib/autorep';
 import { canDeepen, deepenRepertoire } from '../lib/deepen';
 import { t } from '../lib/i18n';
@@ -32,7 +32,7 @@ export function Streak({ days, today }: { days: number; today: boolean }) {
 }
 
 export function HomeView() {
-  const { dataVersion, job } = useApp();
+  const { dataVersion, job, go } = useApp();
   const [o, setO] = useState<Overview | null>(null);
 
   useEffect(() => { loadOverview().then(setO); }, [dataVersion]);
@@ -52,7 +52,8 @@ export function HomeView() {
         </div>
       )}
 
-      <Feed />
+      <ExpeditionEntry />
+      <button class="ghost big" onClick={() => go({ name: 'daily' })}>{t('nemesis.study')}</button>
     </div>
   );
 }

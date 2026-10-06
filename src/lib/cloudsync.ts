@@ -1,3 +1,5 @@
+import { mergeCampaign } from './expeditionStore';
+import type { Campaign } from './expedition';
 import { cleanSettings, reviveDates } from './backup';
 import { db, quiet, writeCount } from './db';
 import { t } from './i18n';
@@ -95,6 +97,12 @@ export function merge(local: Snapshot, remote: Snapshot): Merge {
 
   const kv = new Map(kvR);
   for (const [k, v] of kvL) kv.set(k, v); // o resto (resumo das partidas…): o deste aparelho, senão o do outro
+  const historyL = kvL.get('seen-positions');
+  const historyR = kvR.get('seen-positions');
+  if (Array.isArray(historyL) || Array.isArray(historyR)) kv.set('seen-positions', [...new Set([...(Array.isArray(historyL) ? historyL : []), ...(Array.isArray(historyR) ? historyR : [])])].sort());
+  const campaignL = kvL.get('nemesis') as Campaign | undefined;
+  const campaignR = kvR.get('nemesis') as Campaign | undefined;
+  if (campaignL?.version === 1 && campaignR?.version === 1) kv.set('nemesis', mergeCampaign(campaignL, campaignR));
   kv.set('tombstones', [...tomb].sort(([a], [b]) => (a < b ? -1 : 1)));
   const sL = kvL.get('settings') as Partial<Settings> | undefined;
   const sR = kvR.get('settings') as Partial<Settings> | undefined;

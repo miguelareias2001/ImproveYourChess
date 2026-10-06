@@ -7,7 +7,7 @@ import { lockedSync } from '../lib/autosync';
 import { t } from '../lib/i18n';
 import { checkLichessToken, startLichessLogin } from '../lib/oauth';
 
-/** Primeira utilização: Lichess (base de dados) → de onde vem o repertório (partidas do Chess.com/Lichess ou catálogo). */
+/** Entrada imediata na expedição, ou ligação às partidas/repertórios existentes. */
 export function OnboardingView() {
   const { settings, setSettings, runJob, go, toast } = useApp();
   const [step, setStep] = useState<'welcome' | 'lichess' | 'source' | 'device'>(settings.lichessToken ? 'source' : 'welcome');
@@ -47,13 +47,12 @@ export function OnboardingView() {
       {step === 'welcome' && (
         <div class="ob-step">
           <div class="ob-logo">♞</div>
-          <h1>{t('onboarding.title')}</h1>
-          <ul class="ob-points">
-            <li><b>{t('onboarding.p1')}</b><span>{t('onboarding.p1Text')}</span></li>
-            <li><b>{t('onboarding.p2')}</b><span>{t('onboarding.p2Text')}</span></li>
-            <li><b>{t('onboarding.p3')}</b><span>{t('onboarding.p3Text')}</span></li>
-          </ul>
-          <button class="cta big" onClick={() => setStep('lichess')}>{t('onboarding.start')}</button>
+          <h1>{t('nemesis.name')}</h1>
+          <p>{t('nemesis.welcome')}</p>
+          <p>{t('nemesis.chapterHelp')}</p>
+          <p>{t('nemesis.forecastGuide')}</p>
+          <button class="cta big" onClick={async () => { await setSettings({ ...settings, onboarded: true }); go({ name: 'expedition' }); }}>{t('nemesis.onboarding')}</button>
+          <button class="ghost big" onClick={() => setStep('lichess')}>{t('onboarding.signIn')}</button>
           <button class="text-btn" onClick={() => setStep('device')}>{t('onboarding.otherDevice')}</button>
         </div>
       )}

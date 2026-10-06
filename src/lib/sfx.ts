@@ -31,7 +31,7 @@ const BUZZ: Record<Sfx, number | number[]> = { hit: 25, miss: [40, 40, 40], brea
 /** Toca um som e vibra; sem som nas definições (ou sem Web Audio) não faz nada. */
 export function sfx(s: Sfx, on: boolean) {
   if (!on) return;
-  navigator.vibrate?.(BUZZ[s]);
+  if (!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) navigator.vibrate?.(BUZZ[s]);
   try {
     ctx ??= new AudioContext();
     if (ctx.state === 'suspended') ctx.resume();

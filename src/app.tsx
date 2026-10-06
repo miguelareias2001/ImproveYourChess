@@ -14,6 +14,8 @@ import { resolveLang, setLang, t, type Key } from './lib/i18n';
 import { listRepertoires } from './lib/store';
 import type { Settings } from './lib/types';
 import { FullscreenButton } from './components/FullscreenButton';
+import { ExpeditionView } from './views/Expedition';
+import { Feed } from './components/Feed';
 import { HomeView } from './views/Home';
 import { OpeningsView } from './views/Openings';
 import { OpeningView } from './views/Opening';
@@ -42,6 +44,8 @@ export type Vs = { kind: 'revenge'; rating: number; url: string } | { kind: 'pas
 
 export type Route =
   | { name: 'home' }
+  | { name: 'expedition' }
+  | { name: 'daily' }
   | { name: 'openings' }
   | { name: 'games' }
   | { name: 'profile' }
@@ -220,7 +224,7 @@ export function App() {
   }, []);
 
   const route = stack[stack.length - 1];
-  const training = route.name === 'train' || route.name === 'play';
+  const training = route.name === 'train' || route.name === 'play' || route.name === 'expedition';
   trainingRef.current = training || busy;
   // versão nova publicada: recarrega quando não estás a meio de um treino nem de uma montagem
   useEffect(() => { if (updateReady && !training && !busy && !job) updateSW(true); }, [updateReady, training, busy, job]);
@@ -246,6 +250,8 @@ export function App() {
   const screen = useMemo(() => (
     <main class={training ? 'content full' : 'content'}>
       {route.name === 'home' && <HomeView />}
+      {route.name === 'expedition' && <ExpeditionView />}
+      {route.name === 'daily' && <div class="page"><TopBar title={t('nemesis.study')} /><Feed /></div>}
       {route.name === 'openings' && <OpeningsView />}
       {route.name === 'games' && <GamesView />}
       {route.name === 'profile' && <ProfileView />}

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { rememberPosition } from '../lib/positionHistory';
 import type { JSX } from 'preact';
 import { applyMove, fullFen, inCheck, isPromotion, legalDests, turnOf, type Color } from '../lib/fen';
 
@@ -24,6 +25,7 @@ interface Props {
   blind?: boolean; // RF-17: sem destaque do último lance
   nonce?: number; // muda para forçar a ressincronização (p.ex. lance errado)
   fx?: BoardFx;
+  trackSeen?: boolean; // campaign records its own boards atomically
 }
 
 type Pieces = Record<string, string>; // casa -> peça em notação FEN (P, n, ...)
@@ -90,7 +92,8 @@ interface Shape {
 }
 
 /** Tabuleiro: arrastar ou tocar-tocar (RF-10), dimensionado para uma mão (RNF-05). */
-export function Board({ fen, orientation, interactive, onMove, lastMove, arrows, blind, nonce, fx }: Props) {
+export function Board({ fen, orientation, interactive, onMove, lastMove, arrows, blind, nonce, fx, trackSeen = true }: Props) {
+  useEffect(() => { if (trackSeen) rememberPosition(fen).catch(() => undefined); }, [fen, trackSeen]);
   const el = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>(() => ({ pieces: readPieces(fen), slides: new Map(), seq: 0 }));
   const [sel, setSel] = useState<string | null>(null);
