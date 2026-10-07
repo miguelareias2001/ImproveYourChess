@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useApp } from '../app';
 import { Board, type Arrow } from '../components/Board';
 import { Devourer } from '../components/Devourer';
 import { stockfish } from '../lib/engine';
 import { applyMove, posFromFen, turnOf, uciToSan, normalizeFen } from '../lib/fen';
 import { advance, choosePath, currentEncounter, changeEncounter, linePositions, predict, useHint, judgeSafety, type Campaign, type Encounter } from '../lib/expedition';
-import { commitCampaign, loadCampaign, startExpedition, knownPositions } from '../lib/expeditionStore';
+import { commitCampaign, startExpedition, knownPositions } from '../lib/expeditionStore';
+import { loadCampaign } from '../lib/expeditionState';
 import { puzzlePack, type Pack } from '../lib/puzzles';
 import { date, t, type Key } from '../lib/i18n';
 import { sfx } from '../lib/sfx';
@@ -15,20 +16,6 @@ function notation(fen: string, line: string[]) {
   const out: string[] = [];
   for (const uci of line) { const m = applyMove(fen, uci); if (!m) break; out.push(m.san); fen = m.toFen; }
   return out.join(' → ');
-}
-
-export function ExpeditionEntry() {
-  const { go, dataVersion } = useApp();
-  const [c, setC] = useState<Campaign | null>(null);
-  useEffect(() => { loadCampaign().then(setC); }, [dataVersion]);
-  return <section class="exp-entry">
-    <div class="exp-entry-art"><Devourer large phase={c?.masteryAt ? 1 : 0} /></div>
-    <div class="exp-entry-copy"><h1>{t('nemesis.name')}</h1><h2>{t('nemesis.chapter')}</h2>
-      <p>{t('nemesis.intro')}</p><p class="small">{t('nemesis.chapterHelp')}</p>
-      {c?.masteryAt && <div class="exp-earned">◇ {t('nemesis.wonBefore')}</div>}
-      <button class="cta big" onClick={() => go({ name:'expedition' })}>{t(c?.run?.status === 'active' ? 'nemesis.resume' : 'nemesis.start')}</button>
-    </div>
-  </section>;
 }
 
 export function ExpeditionView() {
@@ -43,6 +30,22 @@ export function ExpeditionView() {
   const [hintMove, setHintMove] = useState('');
   const [pendingMove, setPendingMove] = useState<string | null>(null);
   const [mood, setMood] = useState<'idle' | 'hit' | 'miss'>('idle');
+  // Form choices and background progress must not replay chess lines on every render.
+  const preview = useMemo(() => {
+    const e = c && currentEncounter(c);
+    if (!e) return null;
+    const feedback = e.feedback;
+    const inspectLine = feedback && !feedback.ok ? feedback.line : e.position.refutation;
+    const inspectFen = feedback && !feedback.ok ? feedback.fen : e.position.fen;
+    return {
+      inspectLine,
+      inspectFen,
+      replay: linePositions(inspectFen, inspectLine),
+      proposal: uciToSan(e.position.fen, e.position.proposal) ?? '',
+      pieces: posFromFen(applyMove(e.position.fen, e.position.proposal)?.toFen ?? e.position.fen).board().flat()
+        .filter((p) => p && p.color === (turnOf(e.position.fen) === 'white' ? 'w' : 'b') && !['p', 'k'].includes(p.type)),
+    };
+  }, [c]);
   const lock = useRef(false);
   const alive = useRef(true);
   const packRef = useRef<Pack | null>(null);
@@ -145,20 +148,16 @@ export function ExpeditionView() {
     });
   }
 
-  if (!c?.run) return <div class="exp-page"><p role="status">{t(error ? 'nemesis.error' : 'nemesis.loading')}</p>{error && <button onClick={start}>{t('nemesis.retry')}</button>}</div>;
+  if (!c?.run || !preview) return <div class="exp-page"><p role="status">{t(error ? 'nemesis.error' : 'nemesis.loading')}</p>{error && <button onClick={start}>{t('nemesis.retry')}</button>}</div>;
   const run = c.run, e = currentEncounter(c)!;
   const isChoosing = run.status === 'active' && run.cursor === 2 && !run.path;
   const finished = run.status !== 'active';
   const feedback = e.feedback;
   const tutorial = run.cursor === 0 && e.phase === 'forecast';
-  const inspectLine = feedback && !feedback.ok ? feedback.line : e.position.refutation;
-  const inspectFen = feedback && !feedback.ok ? feedback.fen : e.position.fen;
+  const { inspectLine, inspectFen, replay, proposal, pieces } = preview;
   const showing = inspectAt !== null;
-  const replay = linePositions(inspectFen, inspectLine);
   const boardFen = showing ? replay[Math.min(inspectAt!,replay.length-1)] : e.fen;
-  const proposal = uciToSan(e.position.fen,e.position.proposal) ?? '';
   const arrows: Arrow[] = hintMove && !showing ? [{ uci:hintMove, brush:'green' }] : tutorial && !showing ? [{ uci:e.position.proposal, brush:'red' }] : [];
-  const pieces = posFromFen(applyMove(e.position.fen,e.position.proposal)?.toFen ?? e.position.fen).board().flat().filter((p) => p && p.color === (turnOf(e.position.fen) === 'white' ? 'w' : 'b') && !['p','k'].includes(p.type));
 
   return <div class="exp-page">
     <header class="exp-top"><button disabled={busy} onClick={() => { bump(); back(); }}>{t('nemesis.pause')}</button><span>{t('nemesis.lives',{n:run.lives})}</span></header>

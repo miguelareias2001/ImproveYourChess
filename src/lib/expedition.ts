@@ -67,7 +67,6 @@ export interface Campaign {
   masteryAt?: number;
   run?: Expedition;
 }
-export const emptyCampaign = (): Campaign => ({ version: 1, revision: 0, updatedAt: 0, seen: [], attempts: 0, wins: 0 });
 export const currentEncounter = (c: Campaign) => c.run?.encounters[c.run.cursor];
 export const makeEncounter = (position: SafetyPosition, task: Task = 'forecast', boss = false, fresh = false): Encounter => ({
   position, task, boss, fresh, phase: task === 'forecast' ? 'forecast' : position.kind === 'quiet' && task === 'quiet' ? 'diagnose' : 'move', fen: normalizeFen(position.fen), helped: false, failed: false, moves: [],

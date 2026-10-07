@@ -19,6 +19,11 @@ const mk = (key: string, gameUrl: string, loss: number, category: Mistake['categ
 const flat = (r: number) => new Map<Skill, SkillRating>(SKILLS.map((s) => [s, { rating: r, delta: 0, n: 10 }]));
 
 describe('problemas', () => {
+  it('preserva a ordem dos problemas quando as competências estão intercaladas', () => {
+    const p = parsePack('a\tfen\te2e4\t1200\ttactic\tfork\nb\tfen\td2d4\t900\tendgame\t\nc\tfen\tg1f3\t1500\ttactic\t\n');
+    expect(p.get('tactic')!.map((p) => p.id)).toEqual(['a', 'c']);
+    expect(p.get('endgame')!.map((p) => p.id)).toEqual(['b']);
+  });
   it('lê o pack e escolhe um por ver perto do alvo', () => {
     const p = parsePack('a\tfen\te2e4 e7e5\t1500\ttactic\tfork\nb\tfen\td2d4 d7d5\t900\tendgame\t\n');
     expect(p.get('tactic')![0]).toMatchObject({ id: 'a', moves: ['e2e4', 'e7e5'], rating: 1500, motif: 'fork' });

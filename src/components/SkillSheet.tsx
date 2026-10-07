@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { loadCampaign } from '../lib/expeditionStore';
+import { loadCampaign } from '../lib/expeditionState';
 import { useApp } from '../app';
 import { t, type Key } from '../lib/i18n';
 import type { Skill } from '../lib/puzzles';

@@ -1,4 +1,5 @@
 import { createContext } from 'preact';
+import { lazy, Suspense } from 'preact/compat';
 import { registerSW } from 'virtual:pwa-register';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { getSettings, saveSettings } from './lib/db';
@@ -14,20 +15,22 @@ import { resolveLang, setLang, t, type Key } from './lib/i18n';
 import { listRepertoires } from './lib/store';
 import type { Settings } from './lib/types';
 import { FullscreenButton } from './components/FullscreenButton';
-import { ExpeditionView } from './views/Expedition';
-import { Feed } from './components/Feed';
 import { HomeView } from './views/Home';
-import { OpeningsView } from './views/Openings';
-import { OpeningView } from './views/Opening';
-import { TrainView } from './views/Train';
-import { PlayView } from './views/Play';
-import { AddOpeningView } from './views/AddOpening';
-import { GamesView } from './views/Games';
-import { ProfileView } from './views/Profile';
-import { OnboardingView } from './views/Onboarding';
-import { BuilderView } from './views/Builder';
-import { PgnView } from './views/Pgn';
-import { ParamsView } from './views/Params';
+
+// The service worker caches every chunk for offline use; screens execute only when opened.
+const ExpeditionView = lazy(() => import('./views/Expedition').then((m) => ({ default: m.ExpeditionView })));
+const Feed = lazy(() => import('./components/Feed').then((m) => ({ default: m.Feed })));
+const OpeningsView = lazy(() => import('./views/Openings').then((m) => ({ default: m.OpeningsView })));
+const OpeningView = lazy(() => import('./views/Opening').then((m) => ({ default: m.OpeningView })));
+const TrainView = lazy(() => import('./views/Train').then((m) => ({ default: m.TrainView })));
+const PlayView = lazy(() => import('./views/Play').then((m) => ({ default: m.PlayView })));
+const AddOpeningView = lazy(() => import('./views/AddOpening').then((m) => ({ default: m.AddOpeningView })));
+const GamesView = lazy(() => import('./views/Games').then((m) => ({ default: m.GamesView })));
+const ProfileView = lazy(() => import('./views/Profile').then((m) => ({ default: m.ProfileView })));
+const OnboardingView = lazy(() => import('./views/Onboarding').then((m) => ({ default: m.OnboardingView })));
+const BuilderView = lazy(() => import('./views/Builder').then((m) => ({ default: m.BuilderView })));
+const PgnView = lazy(() => import('./views/Pgn').then((m) => ({ default: m.PgnView })));
+const ParamsView = lazy(() => import('./views/Params').then((m) => ({ default: m.ParamsView })));
 
 /** O que treinar: uma lição, uma revisão (FSRS), praticar linhas já aprendidas ou os erros de um padrão (o treino do dia é o feed do Hoje). */
 export type TrainPlan =
@@ -275,10 +278,12 @@ export function App() {
       <div class="app" key={lang}>
         {!online && <div class="offline">{t('app.offline')}</div>}
         {!settings.onboarded ? (
-          <OnboardingView />
+          <Suspense fallback={<div class="loading" role="status">{t('app.loading')}</div>}><OnboardingView /></Suspense>
         ) : (
           <>
-            {screen}
+            <Suspense fallback={<main class="content"><div class="loading" role="status">{t('app.loading')}</div></main>}>
+              {screen}
+            </Suspense>
             {!training && (
               <nav class="tabs">
                 {TABS.map((tb) => (

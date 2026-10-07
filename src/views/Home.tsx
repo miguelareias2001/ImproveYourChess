@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'preact/hooks';
 import { useApp } from '../app';
-import { ExpeditionEntry } from './Expedition';
+import { ExpeditionEntry } from '../components/ExpeditionEntry';
 import { lichessLookup } from '../lib/autorep';
 import { canDeepen, deepenRepertoire } from '../lib/deepen';
 import { t } from '../lib/i18n';
 import { loadOverview, type Overview, type RepOverview } from '../lib/overview';
+import { streak } from '../lib/stats';
+import { streakLogs } from '../lib/store';
 
 export const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 
@@ -32,17 +34,31 @@ export function Streak({ days, today }: { days: number; today: boolean }) {
 }
 
 export function HomeView() {
-  const { dataVersion, job, go } = useApp();
+  const { dataVersion, settings, job, go } = useApp();
   const [o, setO] = useState<Overview | null>(null);
+  const [st, setSt] = useState<ReturnType<typeof streak> | null>(null);
 
-  useEffect(() => { loadOverview().then(setO); }, [dataVersion]);
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      // Only build opening lessons when automatic deepening can use them.
+      if (settings.lichessToken) {
+        const overview = await loadOverview();
+        if (active) { setO(overview); setSt(overview.streak); }
+      } else {
+        const logs = await streakLogs();
+        if (active) { setO(null); setSt(streak(logs)); }
+      }
+    })();
+    return () => { active = false; };
+  }, [dataVersion, settings.lichessToken]);
   useDeepen(o);
 
   return (
     <div class="page">
       <header class="home-head">
         <div class="brand">Improve<b>Your</b>Chess</div>
-        {o && <Streak days={o.streak.days} today={o.streak.today} />}
+        {st && <Streak days={st.days} today={st.today} />}
       </header>
 
       {job && (

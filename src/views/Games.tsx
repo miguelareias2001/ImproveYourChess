@@ -8,21 +8,22 @@ import { db } from '../lib/db';
 import { applyMove } from '../lib/fen';
 import { ignoreGap } from '../lib/store';
 import { t } from '../lib/i18n';
-import type { ChessComGameRecord, Gap } from '../lib/types';
+import type { Gap } from '../lib/types';
 
 export function GamesView() {
   const { settings, setSettings, go, bump, dataVersion, runJob, job, toast } = useApp();
   const [cc, setCc] = useState(settings.chesscomUsername);
   const [li, setLi] = useState(settings.lichessUsername);
   const accounts = { ...settings, chesscomUsername: cc.trim(), lichessUsername: li.trim() };
-  const [games, setGames] = useState<ChessComGameRecord[]>([]);
+  const [games, setGames] = useState(0);
   const [gaps, setGaps] = useState<Gap[]>([]);
 
   useEffect(() => {
     (async () => {
       const d = await db();
-      setGames((await d.getAll('games')).sort((a, b) => b.endTime - a.endTime));
-      setGaps((await d.getAll('gaps')).sort((a, b) => b.count - a.count || b.lastSeen - a.lastSeen));
+      const [count, gaps] = await Promise.all([d.count('games'), d.getAll('gaps')]);
+      setGames(count);
+      setGaps(gaps.sort((a, b) => b.count - a.count || b.lastSeen - a.lastSeen));
     })();
   }, [dataVersion]);
 
@@ -46,9 +47,9 @@ export function GamesView() {
         <input placeholder={t('games.yourUsername')} value={cc} onInput={(e) => setCc((e.target as HTMLInputElement).value)} />
         <label class="label">{t('games.liUser')}</label>
         <input placeholder={t('games.yourUsername')} value={li} onInput={(e) => setLi((e.target as HTMLInputElement).value)} />
-        <button class="cta" onClick={sync} disabled={!!job || !navigator.onLine || !hasAccount(accounts)}>{games.length ? t('games.update') : t('games.import')}</button>
+        <button class="cta" onClick={sync} disabled={!!job || !navigator.onLine || !hasAccount(accounts)}>{games ? t('games.update') : t('games.import')}</button>
         {job ? <p class="muted small">{job.label}: {job.msg}</p> : (
-          <p class="muted small">{games.length ? `${t('games.imported', { n: games.length })} ${t('games.updateHint')}` : t('games.intro')}</p>
+          <p class="muted small">{games ? `${t('games.imported', { n: games })} ${t('games.updateHint')}` : t('games.intro')}</p>
         )}
       </div>
 

@@ -1,4 +1,4 @@
-import { mergeCampaign } from './expeditionStore';
+import { mergeCampaign } from './expeditionState';
 import type { Campaign } from './expedition';
 import { cleanSettings, reviveDates } from './backup';
 import { db, quiet, writeCount } from './db';

@@ -30,7 +30,9 @@ export function parsePack(text: string): Pack {
     const [id, fen, moves, rating, skill, motif] = line.split('\t');
     if (!moves) continue;
     const s = skill as PackSkill;
-    pack.set(s, [...(pack.get(s) ?? []), { id, fen, moves: moves.split(' '), rating: +rating, skill: s, motif: motif ?? '' }]);
+    let list = pack.get(s);
+    if (!list) pack.set(s, (list = []));
+    list.push({ id, fen, moves: moves.split(' '), rating: +rating, skill: s, motif: motif ?? '' });
   }
   return pack;
 }

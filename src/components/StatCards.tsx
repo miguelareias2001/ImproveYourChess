@@ -11,12 +11,13 @@ import { CATEGORY } from '../lib/mistakeExplain';
 import { patternTrend, trendDir, trendText, type Trend } from '../lib/patterns';
 import { activeCardKeys } from '../lib/srs';
 import {
-  activity, bestStreak, departures, lineErrorRates, matchRepertoire, moveLabel, ratingSeries, repertoireProgress,
-  resultsByColor, score, streak, summarize, trainingImpact, trainingWeeks, weeklyAccuracy, worstPositions,
+  departures, lineErrorRates, matchRepertoire, moveLabel, ratingSeries, repertoireProgress,
+  resultsByColor, score, summarize, trainingImpact, weeklyAccuracy, worstPositions,
   type ColorSummary, type Departures, type LineStat, type Progress, type RatingSeries, type Tally, type TrainingKind, type TrainingWeek, type WeekAccuracy,
 } from '../lib/stats';
 import { allCards, listRepertoires, newIntroducedToday, startOfToday } from '../lib/store';
 import type { Mistake, MistakeCategory, Repertoire, SrsCard } from '../lib/types';
+import { loadTrainingOverview, type TrainingOverview } from '../lib/trainingOverview';
 
 const pct = (x: number) => Math.round(x * 100);
 const side = (c: Color) => t(`stats.side.${c}`);
@@ -28,12 +29,7 @@ interface RepLessons { rep: Repertoire; lessons: Lesson[] }
 
 interface Data {
   // treino
-  days: { day: number; n: number }[];
-  current: number;
-  trainedToday: boolean;
-  best: number;
   weeks: WeekAccuracy[];
-  training: TrainingWeek[];
   progress: Progress;
   lines: LineStat[];
   // partidas
@@ -63,17 +59,11 @@ async function load(newLeft: number): Promise<Data> {
   };
   const active = new Set([...activeCardKeys(graphs.white), ...activeCardKeys(graphs.black)]);
   const reps = list.map((rep) => ({ rep, lessons: buildLessons(new RepGraph(rep.color, moves.get(rep.id)!, [rep.rootFen]), rep.rootFen, rep.variants) }));
-  const st = streak(logs);
   const openingLogs = logs.filter((l) => !l.kind); // precisão e linhas: só o treino de aberturas
   const sum = summarize(graphs, cardList, newLeft);
   const ratings = ratingSeries(games);
   return {
-    days: activity(logs),
-    current: st.days,
-    trainedToday: st.today,
-    best: bestStreak(logs),
     weeks: weeklyAccuracy(openingLogs),
-    training: trainingWeeks(logs, ratings[0]?.points ?? []), // rating do ritmo que mais jogas
     progress: repertoireProgress(cardList.filter((c) => active.has(c.key))),
     lines: lineErrorRates(reps.flatMap(({ rep, lessons }) => lessons.map((lesson) => ({ repId: rep.id, repName: rep.name, lesson }))), openingLogs),
     games: games.length,
@@ -118,9 +108,23 @@ function useStats(): Data | null {
 
 const Computing = () => <div class="card job"><div class="spinner" /><span class="muted">{t('stats.computing')}</span></div>;
 
-/** Perfil: o teu treino (dias e minutos). */
+let trainingLast: { key: string; data: Promise<TrainingOverview>; done?: TrainingOverview } | undefined;
+
+/** Perfil: o teu treino (dias e minutos), sem calcular as estatísticas dos outros separadores. */
 export function TrainingStats() {
-  const data = useStats();
+  const { dataVersion } = useApp();
+  const key = `${dataVersion}|${startOfToday()}`;
+  const [data, setData] = useState<TrainingOverview | null>(trainingLast?.key === key ? trainingLast.done ?? null : null);
+  useEffect(() => {
+    let active = true;
+    if (trainingLast?.key !== key) {
+      const entry: NonNullable<typeof trainingLast> = { key, data: loadTrainingOverview() };
+      entry.data.then((x) => { entry.done = x; }, () => { if (trainingLast === entry) trainingLast = undefined; });
+      trainingLast = entry;
+    }
+    trainingLast.data.then((x) => { if (active) setData(x); }, () => undefined);
+    return () => { active = false; };
+  }, [key]);
   if (!data) return <Computing />;
   return (
     <>
@@ -183,7 +187,7 @@ function Empty({ text, label, onClick }: { text: string; label?: string; onClick
 
 // ---------- Treino ----------
 
-function Activity({ d }: { d: Data }) {
+function Activity({ d }: { d: TrainingOverview }) {
   const { tab } = useApp();
   const max = Math.max(1, ...d.days.map((x) => x.n));
   const pad = (new Date(d.days[0].day).getDay() + 6) % 7; // a primeira coluna começa à segunda
