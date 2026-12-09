@@ -81,7 +81,7 @@ export function ProfileView() {
         </div>
         <div class="item">
           <div><b>{t('profile.opponentSpeed')}</b></div>
-          <select class="compact" value={String(SPEEDS.find(([ms]) => ms >= s.autoplayDelayMs)?.[0] ?? 350)} onChange={(e) => set({ autoplayDelayMs: Number((e.target as HTMLSelectElement).value) })}>
+          <select class="compact" aria-label={t('profile.opponentSpeed')} value={String(SPEEDS.find(([ms]) => ms >= s.autoplayDelayMs)?.[0] ?? 350)} onChange={(e) => set({ autoplayDelayMs: Number((e.target as HTMLSelectElement).value) })}>
             {SPEEDS.map(([ms, l]) => <option key={ms} value={ms}>{t(l)}</option>)}
           </select>
         </div>
@@ -91,7 +91,7 @@ export function ProfileView() {
         </label>
         <div class="item">
           <div><b>{t('profile.language')}</b></div>
-          <select class="compact" value={s.language} onChange={(e) => set({ language: (e.target as HTMLSelectElement).value as Settings['language'] })}>
+          <select class="compact" aria-label={t('profile.language')} value={s.language} onChange={(e) => set({ language: (e.target as HTMLSelectElement).value as Settings['language'] })}>
             {LANGUAGES.map(([v, l]) => <option key={v} value={v}>{l || t('profile.language.auto')}</option>)}
           </select>
         </div>

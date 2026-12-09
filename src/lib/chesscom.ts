@@ -86,7 +86,7 @@ function openingName(g: ApiGame, headers: Record<string, string>): string {
   if (headers.Opening && headers.Opening !== '?') return headers.Opening.replace(/[:,']/g, '');
   const eco = headers.ECOUrl ?? g.eco ?? '';
   const slug = eco.split('/openings/')[1];
-  if (slug) {
+  if (slug && slug !== 'Undefined') { // o Chess.com usa /openings/Undefined quando não reconhece a abertura
     // "Italian-Game-Two-Knights-Defense-4.Ng5" -> "Italian Game Two Knights Defense"; "Modern-Defense-with-1-d4...3.Bf4" -> "Modern Defense with 1 d4"
     return decodeURIComponent(slug).replace(/(-\d+\.|\.\.\.).*$/, '').replace(/-/g, ' ');
   }
@@ -205,10 +205,11 @@ export async function loadGameStats(): Promise<GameStats> {
   return stats;
 }
 
-/** Taxa de vitória por abertura (RF-24). */
+/** Taxa de vitória por abertura (RF-24). As partidas sem nome de abertura ("?") ficam de fora: um grupo "?" não diz nada. */
 export function winRateByOpening(games: ChessComGameRecord[]) {
   const map = new Map<string, { opening: string; color: Color; n: number; w: number; d: number; l: number }>();
   for (const g of games) {
+    if (!g.opening || g.opening === '?') continue;
     const k = `${g.color}|${g.opening}`;
     const e = map.get(k) ?? { opening: g.opening, color: g.color, n: 0, w: 0, d: 0, l: 0 };
     e.n++;
@@ -223,9 +224,9 @@ export function winRateByOpening(games: ChessComGameRecord[]) {
 /** Partidas já importadas com um repertório (em `kv`, só neste aparelho): com o mesmo, só se leem as novas. */
 export interface Imported { sig: string; urls: string[] }
 
-/** Assinatura do que decide a importação (contas, formato dos meses, lances do repertório): se mudar, relê-se tudo. */
-export function importSig(graphs: Record<Color, RepGraph>, users: string[]): string {
-  const parts = [`v${MONTH_V}`, ...users.map((u) => `@${u.toLowerCase()}`)];
+/** Assinatura do que decide a importação (contas, formato dos meses e das partidas do Lichess, lances do repertório): se mudar, relê-se tudo. */
+export function importSig(graphs: Record<Color, RepGraph>, users: string[], lichessV: number): string {
+  const parts = [`v${MONTH_V}`, `li${lichessV}`, ...users.map((u) => `@${u.toLowerCase()}`)];
   for (const g of Object.values(graphs)) for (const arr of g.byFen.values()) for (const e of arr) parts.push(`${g.color}|${e.fen}|${e.uci}|${e.san}`);
   // cyrb53: 53 bits chegam para dar por uma mudança
   let h1 = 0xdeadbeef;

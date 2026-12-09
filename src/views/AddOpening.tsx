@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { TopBar, useApp } from '../app';
+import { LichessNeeded } from '../components/LichessNeeded';
 import { MiniBoard } from '../components/MiniBoard';
 import { lichessLookup } from '../lib/autorep';
 import { buildCatalogRepertoire, CATALOG, catalogBlurb, catalogName, catalogPreview, catalogRepId, type CatalogEntry } from '../lib/catalog';
@@ -15,7 +16,6 @@ export function AddOpeningView(props: { color?: Color }) {
   useEffect(() => { listRepertoires().then((rs) => setHave(new Set(rs.map((r) => r.id)))); }, [dataVersion]);
 
   function add(e: CatalogEntry) {
-    if (!settings.lichessToken) { toast(t('addOpening.needLichess')); go({ name: 'profile' }); return; }
     if (!navigator.onLine) { toast(t('addOpening.offline')); return; }
     runJob(t('addOpening.building', { name: catalogName(e) }), async (p) => {
       await buildCatalogRepertoire(e, lichessLookup(settings), (n) => p(t('addOpening.positions', { nodes: n })));
@@ -27,6 +27,7 @@ export function AddOpeningView(props: { color?: Color }) {
     <div class="page">
       <TopBar title={t('addOpening.title')} />
       <p class="muted">{t('addOpening.intro')}</p>
+      {!settings.lichessToken && <LichessNeeded text={t('addOpening.needLichess')} />}
       <div class="seg">
         <button class={color === 'white' ? 'on' : ''} onClick={() => setColor('white')}>{t('opening.white')}</button>
         <button class={color === 'black' ? 'on' : ''} onClick={() => setColor('black')}>{t('opening.black')}</button>
@@ -44,7 +45,7 @@ export function AddOpeningView(props: { color?: Color }) {
                 {have.has(id) ? (
                   <button class="small-btn done" onClick={() => go({ name: 'opening', repId: id })}>{t('addOpening.open')}</button>
                 ) : (
-                  <button class="small-btn" disabled={!!job} onClick={() => add(e)}>{building ? job!.msg : t('addOpening.add')}</button>
+                  <button class="small-btn" disabled={!!job || !settings.lichessToken} onClick={() => add(e)}>{building ? job!.msg : t('addOpening.add')}</button>
                 )}
               </div>
             </div>

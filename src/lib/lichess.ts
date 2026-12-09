@@ -29,7 +29,10 @@ export function explorerKey(fen: string, s: Settings) {
   return `explorer|${[...s.ratings].sort().join(',')}|${[...s.speeds].sort().join(',')}|${fen}`;
 }
 
-/** Opening Explorer (base de dados do Lichess) com faixa de rating configurável (RF-40, RF-46). */
+/**
+ * Opening Explorer (base de dados do Lichess) com faixa de rating configurável (RF-40, RF-46).
+ * Exige login: sem token só serve o que já está em cache (pedi-lo dava sempre 401).
+ */
 export function explorer(fen: string, s: Settings, opts: { offlineOnly?: boolean; timeoutMs?: number } = {}): Promise<ExplorerData | null | undefined> {
   const params = new URLSearchParams({
     variant: 'standard',
@@ -51,7 +54,7 @@ export function explorer(fen: string, s: Settings, opts: { offlineOnly?: boolean
       moves: j.moves.map((m) => ({ uci: m.uci, san: m.san, white: m.white, draws: m.draws, black: m.black })),
       opening: j.opening ?? null,
     };
-  }, opts);
+  }, { ...opts, offlineOnly: opts.offlineOnly || !s.lichessToken });
 }
 
 /** Buckets de rating aceites pelo Explorer do Lichess. */
@@ -100,8 +103,8 @@ export function fromLichess(g: LichessGame): ApiGame | null {
 }
 
 const DAY = 24 * 3600 * 1000;
-/** Formato das partidas em cache (muda → descarrega tudo outra vez). */
-const GAMES_V = 1;
+/** Formato das partidas em cache (muda → descarrega tudo outra vez e relê as partidas importadas). v2: com o nome da abertura. */
+export const LICHESS_GAMES_V = 2;
 
 /**
  * Todas as partidas do Lichess de `username`. Guardadas em cache; depois só se pedem as dos últimos dias
@@ -112,11 +115,12 @@ export async function fetchLichessGames(username: string, s: Settings): Promise<
   const key = `li|games|${u}`;
   const d = await db();
   const hit = (await d.get('cache', key))?.data as { v: number; games: ApiGame[] } | undefined;
-  const old = hit?.v === GAMES_V ? hit.games : [];
+  const old = hit?.v === LICHESS_GAMES_V ? hit.games : [];
   if (!isOnline()) return old;
   const since = old.length ? old.reduce((m, g) => Math.max(m, g.end_time), 0) * 1000 - 7 * DAY : 0;
   // O Lichess envia ~20 partidas/s (60 com login): só as 1000 mais recentes, para a 1.ª importação não levar minutos.
-  const params = new URLSearchParams({ since: String(since), max: '1000', pgnInJson: 'true', clocks: 'true', evals: 'false', literate: 'false' });
+  // opening: sem ele o PGN não traz [Opening] e todas as partidas do Lichess ficavam com a abertura "?"
+  const params = new URLSearchParams({ since: String(since), max: '1000', pgnInJson: 'true', clocks: 'true', evals: 'false', literate: 'false', opening: 'true' });
   const init = { headers: { Accept: 'application/x-ndjson', ...(authHeaders(s).headers as Record<string, string> | undefined) } };
   const text = await queuedJson(lichessQueue, `https://lichess.org/api/games/user/${u}?${params}`, init, 30_000, (r) => r.text());
   if (text === null) throw new Error(t('lichess.userNotFound'));
@@ -124,6 +128,6 @@ export async function fetchLichessGames(username: string, s: Settings): Promise<
   const byUrl = new Map(old.map((g) => [g.url, g]));
   for (const g of fresh) byUrl.set(g.url, g);
   const games = [...byUrl.values()];
-  await d.put('cache', { key, ts: Date.now(), data: { v: GAMES_V, games } });
+  await d.put('cache', { key, ts: Date.now(), data: { v: LICHESS_GAMES_V, games } });
   return games;
 }

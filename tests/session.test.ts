@@ -8,11 +8,12 @@ import { summarize, worstPositions } from '../src/lib/stats';
 import { START, applyMove } from '../src/lib/fen';
 import type { SrsCard } from '../src/lib/types';
 import { importPgn, allCards, loadGraph } from '../src/lib/store';
-import { fetchAllGames, importChessComGames, loadGameStats, readGames } from '../src/lib/chesscom';
+import { fetchAllGames, importChessComGames, loadGameStats, readGames, winRateByOpening } from '../src/lib/chesscom';
 import { analyzePosition } from '../src/lib/analysis';
 import { DEFAULT_SETTINGS } from '../src/lib/types';
 import { db } from '../src/lib/db';
-import { syncGames } from '../src/lib/autorep';
+import { explorer } from '../src/lib/lichess';
+import { importLookup, syncGames } from '../src/lib/autorep';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -152,6 +153,16 @@ describe('Chess.com → fila de treino', () => {
     expect((await allCards()).find((c) => c.key === nf3.key)!.priority).toBe(1);
   });
 
+  it('abertura que o Chess.com não reconhece (/openings/Undefined) fica sem nome e fora da taxa por abertura', async () => {
+    const g = (url: string, eco: string) => ({ url, pgn: '1. e4 e5 *', end_time: 1, eco, rules: 'chess', white: { username: 'Eu4', result: 'win' }, black: { username: 'o', result: 'resigned' } });
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith('/archives')
+      ? { archives: ['https://api.chess.com/pub/player/eu4/games/2021/01'] }
+      : { games: [g('u1', 'https://www.chess.com/openings/Undefined'), g('u2', 'https://www.chess.com/openings/Kings-Pawn-Opening-2...e5')] }), { status: 200 })));
+    const read = await readGames(await fetchAllGames('eu4'), 'eu4');
+    expect(read.map((r) => r.rec.opening)).toEqual(['?', 'Kings Pawn Opening']);
+    expect(winRateByOpening(read.map((r) => r.rec)).map((o) => o.opening)).toEqual(['Kings Pawn Opening']);
+  });
+
   it('partidas importadas antes do repertório contam quando se reimporta', async () => {
     const pgn = '1. d4 d5 2. Bf4 *';
     vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith('/archives')
@@ -164,6 +175,22 @@ describe('Chess.com → fila de treino', () => {
     expect(await importChessComGames(await readGames(await fetchAllGames('eu2'), 'eu2'), graphs, 5000)).toMatchObject({ fresh: 0, deviations: 1 });
     const afterD5 = applyMove(applyMove(START, 'd4')!.toFen, 'd5')!.toFen;
     expect((await allCards()).find((c) => c.key === cardKey(afterD5, 'c2c4'))!.priority).toBe(1);
+  });
+
+  it('sem Lichess, importar à mão só lê as partidas (sem pedidos ao Lichess) e deixa-as prontas para a procura de erros', async () => {
+    const hosts: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      hosts.push(new URL(url).host);
+      return new Response(JSON.stringify(url.endsWith('/archives')
+        ? { archives: ['https://api.chess.com/pub/player/eu5/games/2021/01'] }
+        : { games: [{ url: 'n1', pgn: '1. e4 e5 2. Nf3 *', end_time: 1, rules: 'chess', white: { username: 'Eu5', result: 'win' }, black: { username: 'o', result: 'resigned' } }] }), { status: 200 });
+    }));
+    const s = { ...DEFAULT_SETTINGS, chesscomUsername: 'eu5' };
+    expect(importLookup(s)).toBeNull();
+    expect(importLookup({ ...s, lichessToken: 'lip_x' })).not.toBeNull();
+    expect(await syncGames(s, importLookup(s), () => undefined)).toMatchObject({ fetched: 1, repertoires: 0 });
+    expect(hosts.every((h) => h === 'api.chess.com')).toBe(true);
+    expect((await (await db()).get('games', 'n1'))?.moves).toBeTruthy(); // o que a procura de erros lê
   });
 
   it('sincronização automática lê só as partidas novas; repertório mudado relê tudo', async () => {
@@ -203,9 +230,16 @@ describe('análise de candidatos', () => {
       if (u.searchParams.get('multiPv') === '5') return new Response(JSON.stringify({ depth: 30, pvs: [{ moves: 'e2e4 e7e5', cp: 30 }] }));
       return new Response(JSON.stringify({ depth: 30, pvs: [{ moves: 'e7e5', cp: 10 }] }));
     }));
-    const s = { ...DEFAULT_SETTINGS, practicalMaxLossCp: 30, practicalMinGames: 200 };
+    const s = { ...DEFAULT_SETTINGS, lichessToken: 'lip_x', practicalMaxLossCp: 30, practicalMinGames: 200 };
     const res = await analyzePosition('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -', s, true);
     expect(res!.find((c) => c.practical)?.san).toBe('b3'); // 20cp pior mas pontua 60%
     expect(calls).toHaveLength(3);
+  });
+
+  it('sem Lichess ligado o Explorer não é pedido (dava 401) e serve só a cache', async () => {
+    const fetch = vi.fn(async () => new Response('{}', { status: 401 }));
+    vi.stubGlobal('fetch', fetch);
+    expect(await explorer('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq -', DEFAULT_SETTINGS)).toBeUndefined();
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

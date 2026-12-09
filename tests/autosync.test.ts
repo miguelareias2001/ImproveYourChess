@@ -42,15 +42,15 @@ describe('sincronização automática das partidas', () => {
   it('ao abrir: sincroniza só partidas (sem Lichess); reabrir antes de 2 min não faz nada', async () => {
     const sync = vi.fn(async () => summary);
     const onStart = vi.fn();
-    expect(await autoSync(onStart, sync, () => T0)).toEqual(summary);
+    expect(await autoSync(onStart, () => undefined, sync, () => T0)).toEqual(summary);
     expect(sync).toHaveBeenCalledWith(expect.objectContaining({ chesscomUsername: 'eu' }), null, expect.any(Function));
     expect(onStart).toHaveBeenCalledTimes(1);
 
-    expect(await autoSync(onStart, sync, () => T0 + SYNC_EVERY - 1)).toBeNull();
+    expect(await autoSync(onStart, () => undefined, sync, () => T0 + SYNC_EVERY - 1)).toBeNull();
     expect(sync).toHaveBeenCalledTimes(1);
     expect(onStart).toHaveBeenCalledTimes(1);
 
-    await autoSync(onStart, sync, () => T0 + SYNC_EVERY);
+    await autoSync(onStart, () => undefined, sync, () => T0 + SYNC_EVERY);
     expect(sync).toHaveBeenCalledTimes(2);
   });
 
@@ -58,7 +58,7 @@ describe('sincronização automática das partidas', () => {
     let release!: () => void;
     const manual = lockedSync(ME, null, () => undefined, () => new Promise<SyncSummary>((r) => { release = () => r(summary); }), () => T0);
     const sync = vi.fn(async () => summary);
-    expect(await autoSync(() => undefined, sync, () => T0)).toBeNull();
+    expect(await autoSync(() => undefined, () => undefined, sync, () => T0)).toBeNull();
     expect(sync).not.toHaveBeenCalled();
     release();
     await manual;
@@ -67,26 +67,26 @@ describe('sincronização automática das partidas', () => {
   it('falha em silêncio (sem rede, erro da API): não grava a hora e tenta na próxima', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const sync = vi.fn(async () => { throw new Error('Sem ligação a Chess.com'); });
-    expect(await autoSync(() => undefined, sync, () => T0)).toBeNull();
+    expect(await autoSync(() => undefined, () => undefined, sync, () => T0)).toBeNull();
     expect(warn).toHaveBeenCalled();
     expect((await getSettings()).chesscomSyncedAt).toBeUndefined();
     expect(syncing()).toBe(false);
     const ok = vi.fn(async () => summary);
-    expect(await autoSync(() => undefined, ok, () => T0 + 1)).toEqual(summary);
+    expect(await autoSync(() => undefined, () => undefined, ok, () => T0 + 1)).toEqual(summary);
     warn.mockRestore();
   });
 
   it('offline: nem tenta', async () => {
     vi.stubGlobal('navigator', { onLine: false });
     const sync = vi.fn(async () => summary);
-    expect(await autoSync(() => undefined, sync, () => T0)).toBeNull();
+    expect(await autoSync(() => undefined, () => undefined, sync, () => T0)).toBeNull();
     expect(sync).not.toHaveBeenCalled();
   });
 
   it('sem username: nem tenta', async () => {
     await saveSettings({ ...DEFAULT_SETTINGS, onboarded: true });
     const sync = vi.fn(async () => summary);
-    expect(await autoSync(() => undefined, sync, () => T0)).toBeNull();
+    expect(await autoSync(() => undefined, () => undefined, sync, () => T0)).toBeNull();
     expect(sync).not.toHaveBeenCalled();
   });
 });
