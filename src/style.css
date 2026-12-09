@@ -406,3 +406,5 @@ button.link { background: none; border: none; color: var(--blue); padding: 0; mi
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+.lichess-needed { display: flex; flex-direction: column; gap: 10px; }
+.lichess-needed p { margin: 0; }

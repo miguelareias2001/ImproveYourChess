@@ -30,14 +30,14 @@ export const autoSyncDue = (s: Settings, now = Date.now()) => s.onboarded && has
 
 /**
  * Ao abrir a app ou voltar a ela: importa as partidas novas em segundo plano (sem remontar os repertórios,
- * por isso não precisa do Lichess). Falha em silêncio — fica registado na consola e tenta-se na próxima vez.
+ * por isso não precisa do Lichess); `onProgress` diz em que passo vai (a primeira importação demora minutos). Falha em silêncio — fica registado na consola e tenta-se na próxima vez.
  */
-export async function autoSync(onStart: () => void, sync = syncGames, now = Date.now): Promise<SyncSummary | null> {
+export async function autoSync(onStart: () => void, onProgress: (msg: string) => void, sync = syncGames, now = Date.now): Promise<SyncSummary | null> {
   const s = await getSettings();
   if (busy || !isOnline() || !autoSyncDue(s, now())) return null;
   onStart();
   try {
-    return await lockedSync(s, null, () => undefined, sync, now);
+    return await lockedSync(s, null, onProgress, sync, now);
   } catch (e) {
     console.warn('Sincronização automática das partidas falhou:', e);
     return null;

@@ -69,7 +69,7 @@ interface Ctx {
   job: Job | null; // montagem de repertório em curso (continua enquanto navegas)
   runJob: (label: string, fn: (progress: (msg: string) => void) => Promise<string | void>) => Promise<void>;
   diagnose: () => Promise<{ games: number; found: number } | null>; // procura erros nas partidas por analisar
-  setBusy: (b: boolean) => void; // a meio de uma ronda do feed: como num treino, a análise e as atualizações esperam
+  setBusy: (b: boolean) => void; // a meio de uma ronda do feed: a atualização da app espera (a análise não: o feed não usa os motores)
 }
 
 export const AppCtx = createContext<Ctx>(null as unknown as Ctx);
@@ -92,7 +92,7 @@ export function App() {
   const [busy, setBusy] = useState(false); // ronda do feed a meio
   const [syncNote, setSyncNote] = useState<(() => string) | null>(null); // função: o texto segue a língua ativa
   const jobRef = useRef(false);
-  const trainingRef = useRef(false); // a análise das partidas espera enquanto treinas ou jogas
+  const trainingRef = useRef(false); // a análise das partidas espera enquanto treinas ou jogas (o Stockfish e o Maia ficam para ti)
   const [updateReady, setUpdateReady] = useState(false);
   const [updateSW] = useState(() => registerSW({ immediate: true, onNeedRefresh: () => setUpdateReady(true) }));
 
@@ -165,7 +165,14 @@ export function App() {
     if (!settings?.onboarded) return;
     const run = async () => {
       let started = false;
-      const r = await autoSync(() => { started = true; setSyncNote(() => () => t('app.updatingGames')); });
+      let last = 0;
+      const r = await autoSync(() => { started = true; setSyncNote(() => () => t('app.updatingGames')); }, (msg) => {
+        // a primeira importação demora minutos: mostra o passo (no máximo 4 vezes por segundo)
+        const now = Date.now();
+        if (now - last < 250) return;
+        last = now;
+        setSyncNote(() => () => msg);
+      });
       if (started) { // senão: outra já em curso, ou ainda não passaram 15 min
         if (r) {
           setS(await getSettings()); // carimbo da sincronização
@@ -218,7 +225,8 @@ export function App() {
 
   const route = stack[stack.length - 1];
   const training = route.name === 'train' || route.name === 'play';
-  trainingRef.current = training || busy;
+  // não espera pela ronda do Hoje: senão quem fica no Hoje nunca via os erros das suas partidas
+  trainingRef.current = training;
   // versão nova publicada: recarrega quando não estás a meio de um treino nem de uma montagem
   useEffect(() => { if (updateReady && !training && !busy && !job) updateSW(true); }, [updateReady, training, busy, job]);
 

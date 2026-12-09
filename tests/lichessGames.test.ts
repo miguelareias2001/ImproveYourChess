@@ -39,6 +39,7 @@ describe('partidas do Lichess', () => {
     }));
     expect(await fetchLichessGames('Eu', DEFAULT_SETTINGS)).toHaveLength(1);
     expect(new URL(urls[0]).searchParams.get('since')).toBe('0');
+    expect(new URL(urls[0]).searchParams.get('opening')).toBe('true'); // sem ele o PGN não traz o nome da abertura
     body = [game(), game({ id: 'def', lastMoveAt: 6_000_000 })];
     expect(await fetchLichessGames('Eu', DEFAULT_SETTINGS)).toHaveLength(2);
     expect(Number(new URL(urls[1]).searchParams.get('since'))).toBe(5_000_000 - 7 * 24 * 3600 * 1000);

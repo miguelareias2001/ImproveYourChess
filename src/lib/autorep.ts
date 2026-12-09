@@ -3,7 +3,7 @@ import { fetchAllGames, getImported, importChessComGames, importSig, opponentMov
 import { applyMove, START, turnOf, type Color } from './fen';
 import { lichessQueue, RateLimitedError } from './http';
 import { t } from './i18n';
-import { cloudEval, explorer, fetchLichessGames } from './lichess';
+import { cloudEval, explorer, fetchLichessGames, LICHESS_GAMES_V } from './lichess';
 import { lineLabel } from './pgn';
 import { moveKey, RepGraph } from './repertoire';
 import { db } from './db';
@@ -229,6 +229,12 @@ export interface SyncSummary extends ChessComImportSummary {
 }
 
 /** Há conta de onde importar partidas? */
+/**
+ * Para importar à mão: com o Lichess ligado monta também os repertórios; sem ele (null) só importa as partidas,
+ * que bastam para a procura de erros e os exercícios.
+ */
+export const importLookup = (s: Settings): Lookup | null => (s.lichessToken ? lichessLookup(s) : null);
+
 export const hasAccount = (s: Settings) => !!(s.chesscomUsername.trim() || s.lichessUsername.trim());
 
 /**
@@ -250,7 +256,7 @@ export async function syncGames(s: Settings, lookup: Lookup | null, onProgress: 
   let graphs = await loadGraphs();
   // sincronização automática com o mesmo repertório: ler milhares de partidas a cada 15 minutos era o mais lento
   const prev = lookup ? undefined : await getImported();
-  const known = prev?.sig === importSig(graphs, users) ? new Set(prev.urls) : null;
+  const known = prev?.sig === importSig(graphs, users, LICHESS_GAMES_V) ? new Set(prev.urls) : null;
   const read: ReadGame[] = [];
   const urls = known ? [...known] : [];
   for (const [user, api] of accounts) {
@@ -263,5 +269,5 @@ export async function syncGames(s: Settings, lookup: Lookup | null, onProgress: 
   onProgress(t('autorep.analysing', { games: records.length }));
   const repertoires = lookup ? await buildAutoRepertoires(records, lookup, (n) => onProgress(t('autorep.analysingN', { games: records.length, nodes: n }))) : 0;
   if (lookup) graphs = await loadGraphs();
-  return { ...(await importChessComGames(read, graphs, Date.now(), { sig: importSig(graphs, users), urls }, !!known)), repertoires };
+  return { ...(await importChessComGames(read, graphs, Date.now(), { sig: importSig(graphs, users, LICHESS_GAMES_V), urls }, !!known)), repertoires };
 }
