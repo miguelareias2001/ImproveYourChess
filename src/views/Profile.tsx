@@ -1,11 +1,12 @@
 import { useApp } from '../app';
 import { SkillSheet } from '../components/SkillSheet';
 import { TrainingStats } from '../components/StatCards';
+import { ProSection, usePlan } from '../components/Pro';
 import { SyncSection } from '../components/Sync';
 import { exportBackup, importBackup } from '../lib/backup';
 import { dropEngineCaches } from '../lib/engine';
 import { revokeLichessToken, startLichessLogin } from '../lib/oauth';
-import { t } from '../lib/i18n';
+import { resolveLang, t } from '../lib/i18n';
 import type { Settings } from '../lib/types';
 
 const SPEEDS = [[150, 'profile.speed.fast'], [350, 'profile.speed.normal'], [700, 'profile.speed.slow']] as const;
@@ -14,6 +15,8 @@ const LANGUAGES: [Settings['language'], string][] = [['auto', ''], ['pt', 'Portu
 export function ProfileView() {
   const { settings: s, setSettings, go, toast, diagnose } = useApp();
   const set = (p: Partial<Settings>) => setSettings({ ...s, ...p });
+  const plan = usePlan();
+  const pt = resolveLang(s.language) === 'pt';
 
   async function doExport() {
     const url = URL.createObjectURL(new Blob([await exportBackup()], { type: 'application/json' }));
@@ -38,7 +41,7 @@ export function ProfileView() {
   async function analyseNow() {
     const r = await diagnose();
     if (!r) toast(t('profile.analyseBusy'));
-    else if (!r.games) toast(t('profile.nothingToAnalyse'));
+    else if (!r.games) toast(plan?.kind === 'free' ? t('pro.lock.analysis') : t('profile.nothingToAnalyse'));
   }
 
   async function deleteEngines() {
@@ -104,6 +107,8 @@ export function ProfileView() {
         <label class="item"><b>{t('profile.restore')}</b><span class="chev">›</span><input type="file" accept="application/json,.json" hidden onChange={(e) => doImport((e.target as HTMLInputElement).files?.[0])} /></label>
       </div>
 
+      <ProSection />
+
       <h2 class="section-title">{t('profile.advanced')}</h2>
       <div class="card list">
         <div class="item" onClick={() => go({ name: 'params' })}><div><b>{t('profile.params')}</b><div class="muted small">{t('profile.paramsHint')}</div></div><span class="chev">›</span></div>
@@ -120,6 +125,11 @@ export function ProfileView() {
         <a class="item" href="licenses.txt" target="_blank" rel="noopener"><div><b>{t('profile.licenses')}</b><div class="muted small">{t('profile.licensesHint')}</div></div><span class="chev">›</span></a>
       </div>
       <p class="muted small center">{t('profile.localOnly')}</p>
+      <p class="muted small center legal-links">
+        <a href={pt ? 'pt/privacidade/' : 'en/privacy/'} target="_blank" rel="noopener">{t('legal.privacy')}</a>
+        {' · '}
+        <a href={pt ? 'pt/termos/' : 'en/terms/'} target="_blank" rel="noopener">{t('legal.terms')}</a>
+      </p>
     </div>
   );
 }

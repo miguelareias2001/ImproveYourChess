@@ -2,6 +2,7 @@ import { addTombstone, db } from './db';
 import type { Color } from './fen';
 import { t } from './i18n';
 import { lastGame, type LastGame } from './lastGame';
+import { isPro, trainable } from './licence';
 import { patternQueue, type PatternFilter } from './patterns';
 import { parsePgn } from './pgn';
 import { cardKey, findConflicts, gamesToMoves, moveKey, RepGraph, type Conflict } from './repertoire';
@@ -220,8 +221,8 @@ export async function newIntroducedToday(kind?: ReviewLogEntry['kind']): Promise
 
 /** Exercícios das tuas partidas para hoje (no máximo `perDay` novos por dia). */
 export async function mistakesToday(perDay: number, now = new Date()): Promise<Mistake[]> {
-  const [all, newToday] = await Promise.all([allMistakes(), newIntroducedToday('mistake')]);
-  return mistakeQueue(all, now, perDay - newToday);
+  const [all, newToday, pro] = await Promise.all([allMistakes(), newIntroducedToday('mistake'), isPro(+now)]);
+  return mistakeQueue(trainable(all, pro), now, perDay - newToday);
 }
 
 export async function allMistakes(): Promise<Mistake[]> {
@@ -235,8 +236,11 @@ export async function anyMistakes(): Promise<boolean> {
 /** A tua última partida para o Hoje (ver `lastGame`). */
 export async function loadLastGame(now = Date.now()): Promise<LastGame | null> {
   const d = await db();
-  const [games, mistakes] = await Promise.all([d.getAll('games'), allMistakes()]);
-  return lastGame(games, mistakes, now);
+  const [games, mistakes, pro] = await Promise.all([d.getAll('games'), allMistakes(), isPro(now)]);
+  const last = lastGame(games, mistakes, now);
+  if (!last || pro) return last;
+  const ok = new Set(trainable(mistakes, pro).map((m) => m.key)); // plano grátis: só os exercícios permitidos
+  return { ...last, todo: last.todo.filter((m) => ok.has(m.key)) };
 }
 
 /** Exercícios de um padrão (botão Treinar de "Erros por tipo"). */

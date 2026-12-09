@@ -18,6 +18,8 @@ import {
 import { allCards, listRepertoires, newIntroducedToday, startOfToday } from '../lib/store';
 import type { Mistake, MistakeCategory, Repertoire, SrsCard } from '../lib/types';
 import { loadTrainingOverview, type TrainingOverview } from '../lib/trainingOverview';
+import { proAllowed } from '../lib/licence';
+import { ProNote, usePlan } from './Pro';
 
 const pct = (x: number) => Math.round(x * 100);
 const side = (c: Color) => t(`stats.side.${c}`);
@@ -454,6 +456,16 @@ function Leaving({ d }: { d: Data }) {
 
 function ErrorTypes({ rows }: { rows: ErrorType[] }) {
   const { go } = useApp();
+  const plan = usePlan();
+  if (!plan) return null;
+  if (!proAllowed(plan)) {
+    return (
+      <div class="card">
+        <div class="stat-head"><h2>{t('stats.errorTypes')}</h2></div>
+        <ProNote text={t('pro.lock.patterns')} />
+      </div>
+    );
+  }
   const trends = rows.flatMap((r) => (r.trend ? [{ category: r.category, trend: r.trend }] : []));
   const total: Trend | undefined = trends.length ? trends.reduce((a, r) => ({ ...a, before: a.before + r.trend.before, after: a.after + r.trend.after }), { ...trends[0].trend, before: 0, after: 0 }) : undefined;
   const rising = [...trends].sort((a, b) => (b.trend.after - b.trend.before) - (a.trend.after - a.trend.before))[0];

@@ -21,6 +21,7 @@ npm run build    # gera dist/ (estático)
    Settings → Bindings → adicionar **KV namespace** com o nome `SYNC` (em Production; Preview só se usares outros branches) e voltar a publicar.
    Sem isto a app funciona na mesma, só a sincronização responde 503.
 4. No Android (Chrome), abrir o URL → menu → **Instalar app**.
+5. Plano Pro (opcional, desligado por omissão): ver [Plano Pro](#plano-pro).
 
 O workflow `.github/workflows/ci.yml` corre os testes e o build em cada push.
 `public/_headers` aplica a CSP (só Lichess e Chess.com na rede; `wasm-unsafe-eval` para os motores) e os outros cabeçalhos de segurança no Cloudflare Pages.
@@ -48,6 +49,52 @@ worker (funciona offline). Para gerar de novo (lê o ficheiro em stream, sem o g
 curl -s https://database.lichess.org/standard/lichess_db_standard_rated_2026-09.pgn.zst | zstd -dc | node --max-old-space-size=8192 scripts/book.mjs 4000000
 ```
 
+## Plano Pro
+
+Desligado por omissão: sem `VITE_CHECKOUT_URL` no build, `isPro()` é sempre verdadeiro, nenhuma UI de Pro aparece e a
+app funciona como sempre. Tudo o que decide o plano está em `src/lib/licence.ts`.
+
+| Variável | Onde | Para quê |
+|---|---|---|
+| `VITE_CHECKOUT_URL` | build (Cloudflare Pages → Settings → Variables, tipo texto, em Production) | Liga o paywall. Ligação de checkout da Polar (Checkout Link do produto Pro) que o botão "Assinar o Pro" abre |
+| `VITE_PORTAL_URL` | build | Portal de cliente da Polar (`https://polar.sh/<a-tua-org>/portal`): gerir/cancelar a subscrição e recuperar a chave |
+| `POLAR_ORG_ID` | runtime das Functions (mesmo ecrã) | Id da organização na Polar. Sem ele `api/licence` responde 503 |
+| `SYNC_REQUIRES_PRO` | runtime, **o último a ligar** | `1`: o `PUT` da sincronização exige uma chave Pro (precisa também de `POLAR_ORG_ID`). Liga-o só depois de o build com `VITE_CHECKOUT_URL` estar publicado e as apps dos utilizadores atualizadas: as versões antigas não enviam a chave e levariam 402 |
+| `POLAR_API_URL` | runtime, opcional | Só para testar com a sandbox (`https://sandbox-api.polar.sh`); por omissão `https://api.polar.sh` |
+
+As variáveis `VITE_*` entram no build: depois de as mudar é preciso voltar a publicar. Ordem para ligar:
+1) `POLAR_ORG_ID`, `VITE_CHECKOUT_URL` e `VITE_PORTAL_URL`, e publicar; 2) uns dias depois (as apps instaladas
+atualizam-se ao abrir), `SYNC_REQUIRES_PRO=1`. Para testar localmente: `VITE_CHECKOUT_URL=https://example.com npm run dev`.
+
+**Estados** (`planFor`):
+
+- **Experiência:** 14 dias a contar da primeira análise de partidas (`trialStart` no `kv`). A data viaja na sincronização
+  (fica a mais antiga) e num backup restaurado não recua, para não recomeçar noutro aparelho. Antes da primeira análise
+  a experiência ainda não começou.
+- **Pro:** chave válida. A app pergunta à Function `api/licence` (que pergunta à Polar pelo endpoint público
+  `POST /v1/customer-portal/license-keys/validate` com `key` e `organization_id`; ativa = `status: "granted"` e
+  `expires_at` no futuro ou vazio) ao colar a chave e depois no máximo uma vez por dia com rede. A resposta traz
+  `until` = validação + 30 dias: sem rede, o Pro dura até lá; uma falha de rede ou da Polar (502/503) nunca o tira.
+  Só um 404 da Polar quer dizer chave inválida; outro 4xx (quase sempre `POLAR_ORG_ID` errado) ou 5xx conta como serviço
+  indisponível. A Function guarda a resposta na Cache API do Cloudflare (chave da cache = SHA-256 da chave): ativa 24 h,
+  inativa 5 min (quem renova não fica um dia no grátis). A chave fica nas definições e viaja na sincronização: os outros aparelhos validam-na
+  sozinhos. Não vai nos backups exportados, e restaurar um backup mantém a chave deste aparelho. A última validação (`licence` no `kv`) é de cada aparelho.
+- **Grátis:** a experiência acabou e não há chave ativa (ou a chave foi revogada, ou ficou 30 dias sem validar).
+
+**Grátis para sempre:** aberturas, catálogo, problemas, ronda do Hoje, ficha, estatísticas, PGN, backup e o
+diagnóstico das 20 partidas mais recentes (no total: as primeiras 20 analisadas), com treino de até 10 exercícios dos
+teus erros. Quando o limite trava a análise da partida mais recente, o Hoje diz isso numa frase com **Ver o Pro**. **Pro:** a análise contínua das partidas novas, os restantes exercícios dos erros, Erros por tipo, jogar
+contra o Maia e enviar dados para a sincronização. Perder o Pro nunca apaga dados: os exercícios já começados continuam a
+voltar; só deixam de entrar novos. Onde algo é Pro aparece uma frase e o botão **Ver o Pro** (Perfil → Plano); não há
+pop-ups.
+
+**Sincronização paga, imposta no servidor:** com `SYNC_REQUIRES_PRO=1` (e `POLAR_ORG_ID`), o `PUT` de
+`functions/api/sync/[id].ts` exige uma chave ativa no cabeçalho `X-Licence-Key` (402 sem ela); o `GET` fica livre. Se a
+Polar não responder, uma chave com formato válido passa: o bloco é cifrado e não se bloqueia quem pagou. Sem contas, o servidor não consegue
+confirmar uma experiência: por isso, na experiência e no plano grátis, a sincronização é **só de leitura** — o aparelho
+liga-se a um código e recebe os dados dos outros, mas não envia os seus. Assim ninguém perde dados (recuperar noutro
+aparelho é sempre possível) e só quem tem Pro escreve no servidor.
+
 ## Sincronizar aparelhos
 
 Perfil → **Sincronizar aparelhos** → Criar código. Os outros aparelhos leem o QR (abre a app com `#sync=CÓDIGO`) ou
@@ -62,6 +109,12 @@ algarismos, aleatório) é a chave.
    repertório e os seus lances vêm do aparelho que o mudou por último; repertórios e lacunas apagados não voltam
    (marca de apagado); nas definições ganha a mudança mais recente. O token do Lichess e o estado da importação do
    Chess.com ficam em cada aparelho.
+4. **Apagar os dados do servidor** (Perfil, com confirmação): `DELETE` substitui o bloco por um registo vazio. O código
+   deixa de funcionar (410) em todos os aparelhos, que se desligam na sincronização seguinte; assim um aparelho ainda
+   ligado não volta a enviar os dados apagados. Os dados de cada aparelho ficam lá. Para voltar a sincronizar, cria-se
+   um código novo. O KV é eventualmente consistente (até ~60 s entre regiões): um aparelho que sincronize nesse minuto
+   pode ainda ler o bloco antigo e reenviá-lo. Não se fecha essa janela no código; a confirmação, o aviso e a política
+   de privacidade dizem para manter os outros aparelhos fechados durante um minuto.
 
 No iPhone, a app instalada no ecrã principal não partilha dados com o Safari: ler o QR com a câmara abre o Safari, por
 isso aí escreve-se o código dentro da app.
@@ -98,6 +151,7 @@ Para acrescentar um texto:
 | `src/lib/lichess.ts` / `chesscom.ts` | APIs públicas + cache em IndexedDB; partidas do Lichess (NDJSON, incremental) convertidas para o formato do Chess.com |
 | `src/lib/store.ts` / `db.ts` / `backup.ts` | IndexedDB, importação/reimportação, backup JSON |
 | `src/lib/cloudsync.ts` + `functions/api/sync/[id].ts` | Sincronizar aparelhos: código, cifra AES-GCM, junção registo a registo; Function que guarda o bloco no KV |
+| `src/lib/licence.ts` + `functions/api/licence.ts` | Plano Pro: estado (desligado, experiência, Pro, grátis), limites do plano grátis, validação da chave na Polar |
 | `src/lib/lessons.ts` | Lições de uma abertura (caminho estilo Lotus): linhas por frequência, ≤ 4 lances novos cada |
 | `src/lib/deepen.ts` | Teoria que cresce: quando o caminho de uma abertura auto/catálogo está quase no fim, monta o nível seguinte |
 | `src/lib/catalog.ts` | Catálogo de 20 aberturas populares montadas com o Lichess; "Adotar o meu lance" |

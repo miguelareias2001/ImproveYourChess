@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { useApp } from '../app';
 import { Board } from '../components/Board';
 import { FullscreenButton } from '../components/FullscreenButton';
+import { ProNote, usePlan } from '../components/Pro';
+import { proAllowed } from '../lib/licence';
 import { db } from '../lib/db';
 import { stockfish } from '../lib/engine';
 import { applyMove, turnOf, type Color } from '../lib/fen';
@@ -27,10 +29,31 @@ function evalText(e: { cp: number; mate?: number }): string {
   return t('play.finalEval', { eval: `${e.cp >= 0 ? '+' : ''}${(e.cp / 100).toFixed(1)}` });
 }
 
+type Props = { fen: string; color: Color; ply: number };
+
+/** Jogar contra o Maia é Pro: no plano grátis, a posição e uma explicação em vez do jogo. */
+export function PlayView(p: Props) {
+  const { settings, back } = useApp();
+  const plan = usePlan();
+  if (!plan) return null;
+  if (proAllowed(plan)) return <MaiaGame {...p} />;
+  return (
+    <div class="train">
+      <div class="train-top">
+        <button class="icon" onClick={back} aria-label={t('train.exit')}>✕</button>
+        <div class="stage-title">{t('play.title')}</div>
+        <FullscreenButton />
+      </div>
+      <div class="train-board"><Board fen={p.fen} orientation={p.color} interactive={false} blind={settings.blindMode} /></div>
+      <div class="train-info"><ProNote text={t('pro.lock.play')} /></div>
+    </div>
+  );
+}
+
 /**
  * Joga contra o Maia (um humano do teu rating) a partir de uma posição: fim de uma lição ou de um exercício.
  */
-export function PlayView({ fen: start, color, ply: startPly }: { fen: string; color: Color; ply: number }) {
+function MaiaGame({ fen: start, color, ply: startPly }: Props) {
   const { settings, back, bump } = useApp();
   const [fen, setFen] = useState(start);
   const [lastMove, setLastMove] = useState<string>();

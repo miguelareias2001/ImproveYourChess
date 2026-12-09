@@ -411,3 +411,8 @@ button.link { background: none; border: none; color: var(--blue); padding: 0; mi
 }
 .lichess-needed { display: flex; flex-direction: column; gap: 10px; }
 .lichess-needed p { margin: 0; }
+.pro-note { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.pro-note p { margin: 0; }
+.pro-what { margin: 10px 0 0; }
+.legal-links a { color: inherit; }
+.pro-today { margin-bottom: 12px; }
