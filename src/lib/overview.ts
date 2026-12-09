@@ -1,8 +1,8 @@
 import { buildLessons, lessonStatuses, nextLesson, type Lesson, type LessonStatus } from './lessons';
 import { activeCardKeys, isNew, State } from './srs';
-import { streak } from './stats';
+import { trainedWeek } from './stats';
 import { RepGraph } from './repertoire';
-import { allCards, getRepMoves, listRepertoires, newIntroducedToday, streakLogs } from './store';
+import { allCards, getRepMoves, listRepertoires, newIntroducedToday, weekLogs } from './store';
 import type { Repertoire, SrsCard } from './types';
 
 /** Tudo o que o ecrã inicial e o de uma abertura mostram, calculado de uma vez. */
@@ -22,14 +22,14 @@ export interface Overview {
   cards: Map<string, SrsCard>;
   dueTotal: number;
   newToday: number;
-  streak: ReturnType<typeof streak>;
+  week: boolean[]; // treino em cada um dos últimos 7 dias
 }
 
 const isDue = (c: SrsCard, now: Date) => !isNew(c) && (new Date(c.card.due) <= now || c.priority > 0);
 
 /** Com `repId`, só essa abertura (o ecrã de uma abertura não precisa das outras). */
 export async function loadOverview(repId?: string, now = new Date()): Promise<Overview> {
-  const [all, list, newToday, logs] = await Promise.all([listRepertoires(), allCards(), newIntroducedToday(), streakLogs(now)]);
+  const [all, list, newToday, logs] = await Promise.all([listRepertoires(), allCards(), newIntroducedToday(), weekLogs(now)]);
   const reps = all.filter((r) => !repId || r.id === repId);
   const moves = await Promise.all(reps.map((r) => getRepMoves(r.id)));
   const cards = new Map(list.map((c) => [c.key, c]));
@@ -59,7 +59,7 @@ export async function loadOverview(repId?: string, now = new Date()): Promise<Ov
       previewFen: first.length ? first[Math.min(first.length, 6) - 1].toFen : rep.rootFen,
     });
   }
-  return { reps: out, cards, dueTotal: dueKeys.size, newToday, streak: streak(logs, now) };
+  return { reps: out, cards, dueTotal: dueKeys.size, newToday, week: trainedWeek(logs, now) };
 }
 
 /** Abertura de onde sai a próxima lição: a escolhida, senão a mais avançada que ainda tem lições, senão a primeira. */

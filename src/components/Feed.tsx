@@ -399,9 +399,9 @@ function Finish({ r, after, onMore }: { r: Round; after: Sheet; onMore: () => vo
   const noAccount = !settings.chesscomUsername && !settings.lichessUsername;
   return (
     <div class="card feed-card feed-end">
-      <div class="end-emoji">🔥</div>
-      {o && <h2>{t('train.streakDays', { n: o.streak.days })}</h2>}
-      {o && <div class="week">{o.streak.week.map((on, i) => <div key={i} class={on ? 'on' : ''}><span>{days[(today - 6 + i + 7) % 7]}</span><i /></div>)}</div>}
+      <div class="end-emoji">✅</div>
+      <h2>{t('train.wellDone')}</h2>
+      {o && <div class="week">{o.week.map((on, i) => <div key={i} class={on ? 'on' : ''}><span>{days[(today - 6 + i + 7) % 7]}</span><i /></div>)}</div>}
       <div class="end-stats">
         <div><b>{r.ok}/{r.total}</b><span>{t('train.firstTry')}</span></div>
         {r.shields > 0 && <div><b>{r.shields}</b><span>{t('feed.shields', { n: r.shields })}</span></div>}

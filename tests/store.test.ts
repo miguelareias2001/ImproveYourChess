@@ -1,9 +1,8 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
-import { importPgn, allCards, loadGraph, addMove, removeMoveSubtree, putCard, streakLogs } from '../src/lib/store';
+import { importPgn, allCards, loadGraph, addMove, removeMoveSubtree, putCard, weekLogs } from '../src/lib/store';
 import { db, getSettings, saveSettings } from '../src/lib/db';
 import { pruneCache } from '../src/lib/http';
-import { streak } from '../src/lib/stats';
 import { exportBackup, importBackup } from '../src/lib/backup';
 import { gradeCard } from '../src/lib/srs';
 import { START, applyMove } from '../src/lib/fen';
@@ -53,15 +52,14 @@ describe('store', () => {
 });
 
 describe('dados que crescem', () => {
-  it('a sequência de dias só lê o necessário', async () => {
+  it('o treino da semana só lê os últimos 7 dias', async () => {
     const d = await db();
     await d.clear('reviews');
     const now = new Date(2026, 9, 2, 12);
     const at = (back: number) => new Date(2026, 9, 2 - back, 10).getTime();
     for (const back of [0, 1, 2, 5, 40, 41]) await d.add('reviews', { cardKey: 'k', ts: at(back), correct: true, wasNew: false });
-    const logs = await streakLogs(now);
-    expect(logs.map((l) => l.ts)).toEqual([at(0), at(1), at(2), at(5)]); // sequência de 3 dias + o resto da semana
-    expect(streak(logs, now)).toEqual(streak(await d.getAll('reviews'), now));
+    for (const back of [6, 7]) await d.add('reviews', { cardKey: 'k', ts: at(back), correct: true, wasNew: false });
+    expect((await weekLogs(now)).map((l) => l.ts).sort()).toEqual([at(6), at(5), at(2), at(1), at(0)]);
   });
 
   it('a cache do Lichess perde as posições antigas', async () => {

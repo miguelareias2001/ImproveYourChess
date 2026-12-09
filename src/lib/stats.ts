@@ -42,21 +42,6 @@ export function worstPositions(graphs: Record<Color, RepGraph>, cards: SrsCard[]
     .map((card) => ({ card, edge: graphs[turnOf(card.fen)].edges(card.fen).find((e) => e.uci === card.uci) }));
 }
 
-const dayKey = (ts: number) => new Date(ts).toDateString();
-
-/** Sequência de dias com treino (a de hoje conta se ainda não treinaste hoje mas treinaste ontem) e os últimos 7 dias. */
-export function streak(logs: ReviewLogEntry[], now = new Date()): { days: number; today: boolean; week: boolean[] } {
-  const days = new Set(logs.map((l) => dayKey(l.ts)));
-  const d = new Date(now);
-  const week: boolean[] = [];
-  for (let i = 6; i >= 0; i--) week.push(days.has(dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - i).getTime())));
-  const today = days.has(dayKey(d.getTime()));
-  if (!today) d.setDate(d.getDate() - 1);
-  let n = 0;
-  while (days.has(dayKey(d.getTime()))) { n++; d.setDate(d.getDate() - 1); }
-  return { days: n, today, week };
-}
-
 // ---------- Treino ----------
 
 const DAY = 86_400_000;
@@ -69,6 +54,12 @@ function startOfDay(ts: number, back = 0): number {
   return d.getTime();
 }
 
+/** Os últimos 7 dias, do mais antigo a hoje: houve treino em cada um? */
+export function trainedWeek(logs: ReviewLogEntry[], now = new Date()): boolean[] {
+  const days = new Set(logs.map((l) => startOfDay(l.ts)));
+  return Array.from({ length: 7 }, (_, i) => days.has(startOfDay(now.getTime(), 6 - i)));
+}
+
 /** Respostas por dia nos últimos `days` dias, do mais antigo a hoje. */
 export function activity(logs: ReviewLogEntry[], days = 90, now = new Date()): { day: number; n: number }[] {
   const counts = new Map<number, number>();
@@ -76,18 +67,6 @@ export function activity(logs: ReviewLogEntry[], days = 90, now = new Date()): {
   const out: { day: number; n: number }[] = [];
   for (let i = days - 1; i >= 0; i--) { const day = startOfDay(now.getTime(), i); out.push({ day, n: counts.get(day) ?? 0 }); }
   return out;
-}
-
-/** Maior sequência de dias seguidos com treino, em todo o histórico. */
-export function bestStreak(logs: ReviewLogEntry[]): number {
-  const days = [...new Set(logs.map((l) => startOfDay(l.ts)))].sort((a, b) => a - b);
-  let best = 0;
-  let run = 0;
-  for (let i = 0; i < days.length; i++) {
-    run = i && days[i] === startOfDay(days[i - 1], -1) ? run + 1 : 1;
-    best = Math.max(best, run);
-  }
-  return best;
 }
 
 /** Segunda-feira (00:00) da semana de `ts`. */

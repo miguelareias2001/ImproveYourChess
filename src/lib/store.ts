@@ -208,19 +208,9 @@ function dayStart(ts: number, back = 0): number {
   return d.getTime();
 }
 
-/** O que `streak` precisa: os últimos 7 dias e a sequência de dias seguidos até hoje — sem ler o histórico todo. */
-export async function streakLogs(now = new Date()): Promise<ReviewLogEntry[]> {
-  const week = dayStart(now.getTime(), 6);
-  let floor = dayStart(now.getTime(), 1); // a sequência continua se houver treino a partir deste dia
-  const out: ReviewLogEntry[] = [];
-  const index = (await db()).transaction('reviews').store.index('byTs');
-  for (let c = await index.openCursor(null, 'prev'); c; c = await c.continue()) {
-    const ts = c.value.ts;
-    if (ts >= floor) floor = Math.min(floor, dayStart(ts, 1));
-    else if (ts < week) break;
-    out.push(c.value);
-  }
-  return out;
+/** As respostas dos últimos 7 dias (para `trainedWeek`), sem ler o histórico todo. */
+export async function weekLogs(now = new Date()): Promise<ReviewLogEntry[]> {
+  return (await db()).getAllFromIndex('reviews', 'byTs', IDBKeyRange.lowerBound(dayStart(now.getTime(), 6)));
 }
 
 /** Cartões novos de hoje: das aberturas (sem `kind`) ou dos exercícios das partidas (`'mistake'`). */

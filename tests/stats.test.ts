@@ -4,7 +4,7 @@ import type { Lesson } from '../src/lib/lessons';
 import { cardKey } from '../src/lib/repertoire';
 import { newSrsCard, State } from '../src/lib/srs';
 import {
-  activity, bestStreak, departures, lineErrorRates, matchRepertoire, moveLabel, plyCount, ratingSeries,
+  activity, departures, lineErrorRates, matchRepertoire, moveLabel, plyCount, ratingSeries,
   repertoireProgress, resultsByColor, score, trainingImpact, trainingWeeks, weeklyAccuracy,
 } from '../src/lib/stats';
 import type { ChessComGameRecord, Repertoire, ReviewLogEntry, SrsCard } from '../src/lib/types';
@@ -23,11 +23,6 @@ describe('estatísticas de treino', () => {
     expect(a[89].n).toBe(2);
     expect(a[86].n).toBe(1);
     expect(a.reduce((s, d) => s + d.n, 0)).toBe(3);
-  });
-
-  it('maior sequência de dias seguidos em todo o histórico', () => {
-    expect(bestStreak([])).toBe(0);
-    expect(bestStreak([log(0), log(1), log(5), log(6), log(7), log(8), log(8)])).toBe(4);
   });
 
   it('precisão por semana: só revisões, semanas a começar à segunda', () => {

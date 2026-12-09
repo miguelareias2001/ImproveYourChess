@@ -20,8 +20,8 @@ import type { Edge } from '../lib/repertoire';
 import { DrillSession, LineSession, MistakeSession, type Trainer } from '../lib/session';
 import { sfx } from '../lib/sfx';
 import { isNew } from '../lib/srs';
-import { streak } from '../lib/stats';
-import { allCards, loadGraph, logReview, newIntroducedToday, patternMistakes, putCard, streakLogs } from '../lib/store';
+import { trainedWeek } from '../lib/stats';
+import { allCards, loadGraph, logReview, newIntroducedToday, patternMistakes, putCard, weekLogs } from '../lib/store';
 import type { Mistake, Settings } from '../lib/types';
 import { FullscreenButton } from '../components/FullscreenButton';
 
@@ -141,7 +141,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
   const [fight, setFight] = useState<Fight | null>(null); // o chefe do exercício atual
   /** Muda o chefe do exercício atual e guarda-o, para o reencontrar no próximo exercício do mesmo padrão. */
   const strike = (fn: (f: Fight) => Fight) => setFight((f) => { if (!f) return f; const n = fn(f); fights.current.set(n.key, n); return n; });
-  const [end, setEnd] = useState<{ streak: ReturnType<typeof streak>; next?: { repId: string; name: string }; play?: PlayFrom } | null>(null);
+  const [end, setEnd] = useState<{ week: boolean[]; next?: { repId: string; name: string }; play?: PlayFrom } | null>(null);
 
   useEffect(() => {
     run.current.alive = true;
@@ -208,14 +208,14 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
 
   async function finish() {
     trainer.current = null;
-    const logs = await streakLogs();
+    const logs = await weekLogs();
     let next: { repId: string; name: string } | undefined;
     if (plan.kind === 'lesson') {
       const f = (await loadOverview(plan.repId)).reps.find((r) => r.rep.id === plan.repId);
       if (f?.next) next = { repId: f.rep.id, name: f.next.name };
     }
     if (!started.current) { patch({ phase: 'empty' }); return; }
-    setEnd({ streak: streak(logs), next, play: lineEnd() });
+    setEnd({ week: trainedWeek(logs), next, play: lineEnd() });
     patch({ phase: 'done', interactive: false });
     bump();
   }
@@ -428,16 +428,15 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
     return (
       <div class="page train-end">
         <div class="fs-corner"><FullscreenButton /></div>
-        <div class="end-emoji">🔥</div>
-        <h1>{t('train.streakDays', { n: end.streak.days })}</h1>
+        <div class="end-emoji">✅</div>
+        <h1>{t('train.wellDone')}</h1>
         <div class="week">
-          {end.streak.week.map((on, i) => <div key={i} class={on ? 'on' : ''}><span>{days[(today - 6 + i + 7) % 7]}</span><i /></div>)}
+          {end.week.map((on, i) => <div key={i} class={on ? 'on' : ''}><span>{days[(today - 6 + i + 7) % 7]}</span><i /></div>)}
         </div>
         <div class="end-stats">
           <div><b>{tally.current.total}</b><span>{t('train.positions')}</span></div>
           <div><b>{acc}%</b><span>{t('train.firstTry')}</span></div>
         </div>
-        <p class="muted small">{t('train.keepStreak')}</p>
         {end.next && <button class="cta big" onClick={() => replace({ name: 'train', plan: { kind: 'lesson', repId: end.next!.repId } })}>{t('train.nextLine', { name: end.next.name })}</button>}
         {end.play && <button class="ghost big" onClick={() => replace({ name: 'play', ...end.play! })}>{t('train.playMaia')}</button>}
         <button class={end.next ? 'ghost big' : 'cta big'} onClick={back}>{t('train.finish')}</button>

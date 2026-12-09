@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { unwrap } from 'idb';
 import { db } from '../src/lib/db';
-import { activity, bestStreak, ratingSeries, streak, trainingWeeks } from '../src/lib/stats';
+import { activity, ratingSeries, trainingWeeks } from '../src/lib/stats';
 import { loadTrainingOverview, trainingOverview } from '../src/lib/trainingOverview';
 import type { ChessComGameRecord, ReviewLogEntry } from '../src/lib/types';
 
@@ -21,12 +21,10 @@ beforeEach(async () => {
   await Promise.all([d.clear('reviews'), d.clear('games')]);
 });
 
-it('preserves the activity, streak, minutes and rating shown on the profile', () => {
+it('preserves the activity, minutes and rating shown on the profile', () => {
   const ratings = ratingSeries(games, now.getTime());
-  const st = streak(logs, now);
   expect(trainingOverview(logs, games, now)).toEqual({
-    days: activity(logs, 90, now), current: st.days, trainedToday: st.today,
-    best: bestStreak(logs), training: trainingWeeks(logs, ratings[0].points, 12, now), ratings,
+    days: activity(logs, 90, now), training: trainingWeeks(logs, ratings[0].points, 12, now), ratings,
   });
   expect(trainingOverview([], [], now).training.every((w) => w.opening + w.mistake + w.play + w.puzzle === 0)).toBe(true);
 });

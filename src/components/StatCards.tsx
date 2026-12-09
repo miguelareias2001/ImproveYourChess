@@ -202,14 +202,7 @@ function Activity({ d }: { d: TrainingOverview }) {
             {Array.from({ length: pad }, (_, i) => <i key={`p${i}`} class="pad" />)}
             {d.days.map((x) => <i key={x.day} class={x.n ? `l${Math.ceil((4 * x.n) / max)}` : ''} title={`${date(x.day)}: ${x.n}`} />)}
           </div>
-          <div class="stat-nums">
-            <div><b>🔥 {d.current}</b><span>{t('stats.daysInRow', { n: d.current })}</span></div>
-            <div><b>{d.best}</b><span>{t('stats.record')}</span></div>
-            <div><b>{last30}/30</b><span>{t('stats.daysTrained')}</span></div>
-          </div>
-          {!d.trainedToday && d.current > 0
-            ? <Insight text={t('stats.keepStreak', { n: d.current })} plan="today" />
-            : <Insight text={d.current && d.current >= d.best ? t('stats.atRecord') : t('stats.trainedOf30', { n: last30 })} />}
+          <Insight text={t('stats.trainedOf30', { n: last30 })} />
         </>
       )}
     </div>

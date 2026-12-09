@@ -7,7 +7,7 @@ import { parsePgn } from '../src/lib/pgn';
 import { cardKey, gamesToMoves, RepGraph } from '../src/lib/repertoire';
 import { LineSession } from '../src/lib/session';
 import { gradeCard, isNew, newSrsCard } from '../src/lib/srs';
-import { streak } from '../src/lib/stats';
+import { trainedWeek } from '../src/lib/stats';
 import type { SrsCard } from '../src/lib/types';
 
 const after = (...sans: string[]) => sans.reduce((f, s) => applyMove(f, s)!.toFen, START);
@@ -137,16 +137,12 @@ describe('catálogo (buildTree com prefixo e preferências)', () => {
   });
 });
 
-describe('sequência de dias', () => {
-  it('conta dias seguidos até hoje (ou ontem, se ainda não treinaste hoje)', () => {
+describe('treino da semana', () => {
+  it('marca os dias com treino nos últimos 7, do mais antigo a hoje', () => {
     const now = new Date(2026, 9, 2, 12);
     const day = (d: number) => ({ cardKey: 'k', ts: new Date(2026, 9, d, 10).getTime(), correct: true, wasNew: false });
-    expect(streak([day(2), day(1), day(-5)], now).days).toBe(2);
-    const s = streak([day(1), day(0)], now);
-    expect(s.days).toBe(2);
-    expect(s.today).toBe(false);
-    expect(s.week).toEqual([false, false, false, false, true, true, false]);
-    expect(streak([day(-10)], now).days).toBe(0);
+    expect(trainedWeek([day(1), day(0)], now)).toEqual([false, false, false, false, true, true, false]);
+    expect(trainedWeek([day(2), day(-10)], now)).toEqual([false, false, false, false, false, false, true]);
   });
 });
 

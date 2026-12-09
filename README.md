@@ -101,7 +101,7 @@ Para acrescentar um texto:
 | `src/lib/lessons.ts` | Lições de uma abertura (caminho estilo Lotus): linhas por frequência, ≤ 4 lances novos cada |
 | `src/lib/deepen.ts` | Teoria que cresce: quando o caminho de uma abertura auto/catálogo está quase no fim, monta o nível seguinte |
 | `src/lib/catalog.ts` | Catálogo de 20 aberturas populares montadas com o Lichess; "Adotar o meu lance" |
-| `src/lib/overview.ts` | Resumo para o ecrã inicial: domínio, revisões, próxima lição, sequência de dias |
+| `src/lib/overview.ts` | Resumo para o ecrã inicial: domínio, revisões, próxima lição, dias da semana com treino |
 | `src/lib/diagnose.ts` / `diagnosis.ts` | Erros das tuas partidas: perda de probabilidade de ganhar, tipo de erro, "difícil para o teu nível"; análise em segundo plano |
 | `src/lib/play.ts` + `src/views/Play.tsx` | Jogar contra o Maia: o que um humano do teu rating jogaria (Explorer, senão livro de aberturas, senão Maia), sorteio do lance, fim da partida |
 | `src/lib/book.ts` | Livro de aberturas offline (meios-lances 0..9, base de dados do Lichess, gerado por `scripts/book.mjs`) |
@@ -131,12 +131,12 @@ Bibliotecas: `chess.js` (regras, BSD-2), `ts-fsrs`, `idb`, `preact`, `uqr`, `vit
 
 - **Primeira utilização:** Entrar com Lichess → username do Chess.com e/ou do Lichess (monta o repertório
   das tuas partidas) ou escolher aberturas do catálogo. Sem contas, o PGN continua em Perfil → Avançado.
-- **Hoje (feed):** sequência de dias 🔥 e uma ronda de 10 posições, uma por ecrã. Ordem: até 3 erros da tua última
+- **Hoje (feed):** uma ronda de 10 posições, uma por ecrã. Ordem: até 3 erros da tua última
   partida; depois, alternados por tipo, até 4 exercícios das partidas da fila FSRS, até 2 problemas falhados que venceram e
   até 3 linhas das aberturas que venceram; o resto (pelo menos 3) são problemas novos das competências mais fracas da ficha,
   100 pontos abaixo do teu rating nessa competência. Um erro à primeira (ou "Não sei", ou o relógio a zero) conta como falhado
   e mostra a solução; depois "Seguinte" ou deslizar para cima. Exercícios de um padrão com chefe ativo mostram o chefe: acertar
-  à primeira parte um escudo. No fim: sequência, acertos à primeira, escudos partidos, o que mudou na ficha, os desafios e
+  à primeira parte um escudo. No fim: os dias da semana com treino, acertos à primeira, escudos partidos, o que mudou na ficha, os desafios e
   **Mais 10** (sem repetir posições do dia).
 - **Problemas:** ~5 000 problemas da base do Lichess (CC0) em `public/puzzles.txt`, gerados por `scripts/puzzles.mjs`
   (populares, muito jogados e com rating estável; 50 por competência e escalão de 100 pontos). Descarregam-se uma vez e
@@ -163,7 +163,7 @@ Bibliotecas: `chess.js` (regras, BSD-2), `ts-fsrs`, `idb`, `preact`, `uqr`, `vit
   Numa linha fixa, cartões em revisão que ainda não venceram só contam se errares.
 - **Lance diferente mas bom** (cloud eval a ≤ 15 cp): "Manter" (não conta como erro) ou "Adotar" (troca o lance no
   repertório; aberturas automáticas/do catálogo voltam a crescer a partir dele).
-- **Estatísticas** (separador): atividade de 90 dias e sequências, **treino e rating** (minutos por semana de aberturas, erros
+- **Estatísticas** (separador): atividade de 90 dias, **treino e rating** (minutos por semana de aberturas, erros
   das partidas e jogo contra o Maia — intervalos entre respostas, no máximo 2 min cada — com o rating por cima), precisão por semana, progresso do repertório, linhas mais
   fracas/fortes; das partidas, resultados por abertura e cor, **erros por tipo** (a mesma tendência por 10 partidas, com
   uma frase "estás a errar menos/mais"), onde sais da teoria (tu ou o adversário), treino × resultados e
