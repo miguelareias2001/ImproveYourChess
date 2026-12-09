@@ -46,7 +46,7 @@
       <a class="btn btn-primary" href="../">Open the app</a>
       <p class="note">Runs in the browser; on Android it installs as an app. No sign-up: all you need is your Chess.com or Lichess username.</p>
     </div>
-    <img class="phone" src="../site/shots/en-feed.jpg" width="600" height="904" alt="The app's Today screen: a tactics puzzle with the board and the prompt Find the best move.">
+    <img class="phone" src="../site/shots/en-feed.jpg" width="600" height="904" alt="The app's Today screen: a position from a real Chess.com game, tagged From your games, with the prompt Find the best move.">
   </div>
 
   <section class="wrap" aria-labelledby="how">
@@ -57,14 +57,14 @@
           <h3>Connect your games</h3>
           <p>Type your Chess.com and/or Lichess username. The app downloads your games. If you also connect Lichess (free account), it builds a repertoire for each opening you play.</p>
         </div>
-        <img class="phone" src="../site/shots/en-games.jpg" width="600" height="904" alt="Games screen: fields for the Chess.com and Lichess usernames and the Import button.">
+        <img class="phone" src="../site/shots/en-games.jpg" width="600" height="1000" alt="Where do you play? screen: fields for the Chess.com and Lichess usernames and the Train my mistakes button.">
       </li>
       <li>
         <div class="card">
           <h3>The app finds your mistakes</h3>
           <p>Stockfish reviews your games on your device. Every move that cost you a lot becomes a “find the move” exercise, tagged with the kind of mistake: hanging piece, tactic, opening, endgame, time.</p>
         </div>
-        <img class="phone" src="../site/shots/en-solution.jpg" width="600" height="904" alt="Training screen after a wrong answer: a green arrow shows the right move and the line It's Rc8+, play it.">
+        <img class="phone" src="../site/shots/en-solution.jpg" width="600" height="1052" alt="Exercise from a real Chess.com game, after I don't know: green arrows show the right moves and the line In the game you played Kf5 and your winning chances dropped by 33%. Rb3 was the best move.">
       </li>
       <li>
         <div class="card">
@@ -114,6 +114,46 @@
       <li>Mistakes from your games and puzzles work without Lichess. Opening repertoires and the catalogue need Lichess connected (free account): that is how the app reads the opening database. It never posts anything to your account.</li>
       <li>The first import and the first analysis take a few minutes; the engines (about 40 MB) only download on the first analysis.</li>
       <li>The app is available in English and Portuguese.</li>
+    </ul>
+  </section>
+
+  <section class="wrap" aria-labelledby="pricing">
+    <h2 id="pricing">Pricing</h2>
+    <!-- PAYWALL: on the day you turn Pro on (VITE_CHECKOUT_URL in production), replace the next paragraph with:
+    <p class="price-status">When you first analyse your games you get 14 days of Pro, no card needed. After that you stay on Free or subscribe to Pro.</p>
+    -->
+    <p class="price-status">For now the whole app is open, with no limits and nothing to pay. The Pro plan is coming soon at the price below; everything in the Free column stays free forever.</p>
+    <div class="plans">
+      <div class="card plan">
+        <h3>Free</h3>
+        <p class="price">€0<span> forever</span></p>
+        <ul>
+          <li>Openings: repertoires from your games and the catalogue</li>
+          <li>Puzzles and the daily Today round</li>
+          <li>Six-skill sheet and statistics</li>
+          <li>Review of your 20 most recent games, with up to 10 exercises from your mistakes</li>
+          <li>PGN and backup</li>
+        </ul>
+      </div>
+      <div class="card plan plan-pro">
+        <h3>Pro</h3>
+        <p class="price">€12<span> a year</span></p>
+        <p class="price-note">€1 a month, paid once a year, VAT included.</p>
+        <ul>
+          <li>Everything in Free</li>
+          <li>Ongoing analysis of your new games</li>
+          <li>All the exercises from your mistakes</li>
+          <li>Mistakes by type</li>
+          <li>Play against Maia</li>
+          <li>Sync devices</li>
+        </ul>
+      </div>
+    </div>
+    <ul class="limits">
+      <li>14-day Pro trial, no card needed, starting from the first analysis of your games.</li>
+      <li>Full refund within 14 days of paying, no questions asked. Cancel any time and keep Pro until the end of the paid year.</li>
+      <li>The sale is handled by Polar (merchant of record), which takes care of payment, VAT and the invoice. When you buy you give Polar an email and get a key to paste into the app; the app itself still has no account.</li>
+      <li>If you lose Pro, you lose no data: exercises you have started keep coming back.</li>
     </ul>
   </section>
 
