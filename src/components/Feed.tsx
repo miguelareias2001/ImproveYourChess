@@ -11,13 +11,11 @@ import { currentRating } from '../lib/play';
 import { pickPuzzle, puzzlePack, PuzzleSession, solverMoves, type Pack, type Puzzle, type Skill } from '../lib/puzzles';
 import { DrillSession, MistakeSession, type Trainer } from '../lib/session';
 import { sfx } from '../lib/sfx';
-import { DEFAULT_START, PLACEMENT_STEPS, placementRating, placementSkill, placementStart, skillSheet, SKILLS, timeLimit, type SkillRating } from '../lib/skills';
+import { DEFAULT_START, PLACEMENT_STEPS, placementRating, placementSkill, placementStart, skillSheet, timeLimit } from '../lib/skills';
 import { allCards, allPuzzles, getPlacement, loadGraph, loadLastGame, logReview, mistakesToday, newIntroducedToday, putCard, recordPuzzle, setPlacement, startOfToday } from '../lib/store';
 import type { Mistake, PuzzleRecord, Settings } from '../lib/types';
 import { Board, type Arrow, type BoardFx } from './Board';
 import { fightFor, FightHud, hitBoss, loadFights, missBoss, type Fight } from './BossHud';
-
-type Sheet = Map<Skill, SkillRating>;
 
 /** A ronda de hoje: fica enquanto a app está aberta (sair do Hoje e voltar continua onde ias). */
 interface Round {
@@ -26,7 +24,6 @@ interface Round {
   i: number;
   ok: number;
   total: number;
-  before: Sheet; // a ficha no início da ronda (o cartão final mostra o que mudou)
   shields: number; // escudos partidos
   seen: Set<string>; // itens das rondas anteriores de hoje
   fights: Map<string, Fight>;
@@ -37,7 +34,6 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const saveMistake = async (m: Mistake, correct: boolean, wasNew: boolean) => { await (await db()).put('mistake', m); await logReview(m.key, correct, wasNew, 'mistake'); };
 const skillName = (s: Skill) => t(`skill.${s}` as Key);
 const motifName = (p: Puzzle) => (p.motif ? t(`puzzle.motif.${p.motif}` as Key) : '');
-const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
 
 /** O Hoje: uma posição de cada vez, sem escolhas tuas. Sem teste de nível feito, começa por ele. */
 export function Feed() {
@@ -79,7 +75,7 @@ export function Feed() {
     const [last, mistakes, o, fights] = await Promise.all([loadLastGame(), mistakesToday(settings.mistakesPerDay), loadOverview(), loadFights()]);
     const items = buildFeed({ lastGame: last?.todo ?? [], mistakes, puzzles: records!, dueLines: o.dueTotal, sheet, pack, exclude: seen });
     drill.current = null;
-    update({ day: startOfToday(), items, i: 0, ok: 0, total: 0, before: sheet, shields: 0, seen, fights });
+    update({ day: startOfToday(), items, i: 0, ok: 0, total: 0, shields: 0, seen, fights });
   }
 
   // a ronda faz-se uma vez por dia; enquanto não começaste, refaz-se quando chegam dados novos (a última partida analisada)
@@ -98,16 +94,10 @@ export function Feed() {
     return drill.current;
   }
 
-  /** Grava o problema; devolve a frase com o que mudou na ficha (nada nas revisões). */
-  async function onPuzzle(p: Puzzle, skill: Skill, ok: boolean, review: boolean, placement = false): Promise<string> {
-    const first = !records!.some((x) => x.id === p.id);
+  /** Grava o problema (a ficha recalcula-se a partir dos registos). */
+  async function onPuzzle(p: Puzzle, skill: Skill, ok: boolean, placement = false) {
     const rec = await recordPuzzle(p, skill, ok, settings.desiredRetention, placement);
-    const next = [...records!.filter((x) => x.id !== p.id), rec];
-    setRecords(next);
-    if (review || placement || !first) return '';
-    const was = sheet!.get(skill)!.rating;
-    const now = skillSheet(next, start ?? DEFAULT_START).get(skill)!.rating;
-    return `${skillName(skill)} ${now} (${signed(now - was)})`;
+    setRecords([...records!.filter((x) => x.id !== p.id), rec]);
   }
 
   if (pack === undefined || !sheet || start === null) return <div class="card feed-card"><p class="muted center">{t('feed.loading')}</p></div>;
@@ -126,7 +116,7 @@ export function Feed() {
     );
   }
 
-  if (r.i >= r.items.length) return <Finish r={r} after={sheet} onMore={() => newRound(new Set([...r.seen, ...r.items.map(itemKey).filter(Boolean)]))} />;
+  if (r.i >= r.items.length) return <Finish r={r} onMore={() => newRound(new Set([...r.seen, ...r.items.map(itemKey).filter(Boolean)]))} />;
 
   const item = r.items[r.i];
   const advance = () => {
@@ -155,7 +145,7 @@ export function Feed() {
 }
 
 /** Teste de nível: 10 problemas; cada resposta sobe ou desce o seguinte, cada vez menos. */
-function Placement({ pack, start, settings, onPuzzle, onDone }: { pack: Pack; start: number; settings: Settings; onPuzzle: (p: Puzzle, s: Skill, ok: boolean, review: boolean, placement: boolean) => Promise<string>; onDone: (rating: number) => void }) {
+function Placement({ pack, start, settings, onPuzzle, onDone }: { pack: Pack; start: number; settings: Settings; onPuzzle: (p: Puzzle, s: Skill, ok: boolean, placement: boolean) => Promise<void>; onDone: (rating: number) => void }) {
   const [answers, setAnswers] = useState<boolean[]>([]);
   const [intro, setIntro] = useState(true);
   const seen = useRef(new Set<string>());
@@ -196,7 +186,7 @@ function Placement({ pack, start, settings, onPuzzle, onDone }: { pack: Pack; st
         item={{ kind: 'puzzle', p: puzzle, skill: puzzle.skill }}
         settings={settings}
         title={t('placement.step', { i: answers.length + 1, n: PLACEMENT_STEPS.length })}
-        onPuzzle={(p, s, ok) => { result.current = ok; return onPuzzle(p, s, ok, false, true); }}
+        onPuzzle={(p, s, ok) => { result.current = ok; return onPuzzle(p, s, ok, true); }}
         onNext={() => { const ok = result.current ?? false; result.current = null; setAnswers((a) => [...a, ok]); }}
       />
       <button class="text-btn" onClick={() => onDone(rating)}>{t('placement.skip')}</button>
@@ -213,7 +203,7 @@ interface PositionProps {
   opp?: Map<string, Map<string, number>>;
   fights?: Map<string, Fight>;
   lineTrainer?: () => Promise<DrillSession>;
-  onPuzzle: (p: Puzzle, skill: Skill, ok: boolean, review: boolean) => Promise<string>;
+  onPuzzle: (p: Puzzle, skill: Skill, ok: boolean) => Promise<void>;
   onResult?: (ok: boolean) => void;
   onShield?: () => void;
   onNext: () => void;
@@ -231,7 +221,6 @@ function Position({ item, settings, title, opp, fights, lineTrainer, onPuzzle, o
   const [nonce, setNonce] = useState(0);
   const [fx, setFx] = useState<BoardFx | undefined>();
   const [done, setDone] = useState(false);
-  const [after, setAfter] = useState(''); // o que mudou na ficha
   const [fight, setFight] = useState<Fight | null>(null);
   const [clock, setClock] = useState<number | null>(null); // segundos que faltam (gestão do tempo)
   const tr = useRef<Trainer | null>(null);
@@ -247,7 +236,7 @@ function Position({ item, settings, title, opp, fights, lineTrainer, onPuzzle, o
     if (resolved.current) return;
     resolved.current = true;
     onResult?.(ok);
-    if (puzzle) setAfter(await onPuzzle(puzzle.p, puzzle.skill, ok, !!puzzle.review));
+    if (puzzle) await onPuzzle(puzzle.p, puzzle.skill, ok);
   }
 
   useEffect(() => {
@@ -377,7 +366,7 @@ function Position({ item, settings, title, opp, fights, lineTrainer, onPuzzle, o
       >
         {msg && <div class={`msg ${msg.kind}`}>{msg.text}</div>}
         {note && <div class="note">💡 {note}</div>}
-        {done && puzzle && <div class="feed-after small">{[`${t('feed.puzzleRating', { n: puzzle.p.rating })}`, motifName(puzzle.p), after].filter(Boolean).join(' · ')}</div>}
+        {done && puzzle && <div class="feed-after small">{[`${t('feed.puzzleRating', { n: puzzle.p.rating })}`, motifName(puzzle.p)].filter(Boolean).join(' · ')}</div>}
         {interactive && <button class="text-btn" onClick={() => onMove('0000')}>{t('train.dontKnow')}</button>}
         {done && <button class="cta big" onClick={onNext}>{t('train.next')}</button>}
         {done && <p class="muted small center feed-swipe">{t('feed.swipe')}</p>}
@@ -386,12 +375,11 @@ function Position({ item, settings, title, opp, fights, lineTrainer, onPuzzle, o
   );
 }
 
-/** Fim da ronda: o resultado, o que mudou na ficha e o que fazer a seguir. */
-function Finish({ r, after, onMore }: { r: Round; after: Sheet; onMore: () => void }) {
+/** Fim da ronda: o resultado e o que fazer a seguir. */
+function Finish({ r, onMore }: { r: Round; onMore: () => void }) {
   const { settings, go, tab } = useApp();
   const [o, setO] = useState<Overview | null>(null);
   useEffect(() => { loadOverview().then(setO); }, []);
-  const changed = SKILLS.filter((s) => after.get(s)!.rating !== r.before.get(s)!.rating);
   const days = t('train.weekdays').split(' ');
   const today = new Date().getDay();
   const focus = o && focusRep(o, settings.focusRepId);
@@ -405,14 +393,6 @@ function Finish({ r, after, onMore }: { r: Round; after: Sheet; onMore: () => vo
         <div><b>{r.ok}/{r.total}</b><span>{t('train.firstTry')}</span></div>
         {r.shields > 0 && <div><b>{r.shields}</b><span>{t('feed.shields', { n: r.shields })}</span></div>}
       </div>
-      {changed.length > 0 && (
-        <ul class="feed-deltas">
-          {changed.map((s) => {
-            const d = after.get(s)!.rating - r.before.get(s)!.rating;
-            return <li key={s}><span>{skillName(s)}</span><b class={d > 0 ? 'up' : 'down'}>{after.get(s)!.rating} ({signed(d)})</b></li>;
-          })}
-        </ul>
-      )}
       {focus?.next && <button class="ghost big" onClick={() => go({ name: 'train', plan: { kind: 'lesson', repId: focus.rep.id } })}>{t('train.nextLine', { name: focus.next.name })}</button>}
       {noAccount && <button class="ghost big" onClick={() => tab({ name: 'games' })}>{t('feed.connect')}</button>}
       {o && !o.reps.length && <button class="ghost big" onClick={() => go({ name: 'add' })}>{t('feed.pickOpenings')}</button>}

@@ -1,18 +1,8 @@
 import type { PackSkill, Skill } from './puzzles';
-import type { MistakeCategory, PuzzleRecord } from './types';
+import type { PuzzleRecord } from './types';
 
 /** As seis competências da ficha, pela ordem em que aparecem. */
 export const SKILLS: Skill[] = ['tactic', 'calc', 'endgame', 'opening', 'safety', 'time'];
-
-/** A competência a que pertence cada tipo de erro das tuas partidas (o chefe do padrão aparece ao lado da barra). */
-export const SKILL_OF: Record<MistakeCategory, Skill> = {
-  tactic: 'tactic',
-  middlegame: 'calc',
-  endgame: 'endgame',
-  opening: 'opening',
-  hanging: 'safety',
-  time: 'time',
-};
 
 /** Sem teste de nível nem partidas, começa-se aqui. */
 export const DEFAULT_START = 1000;
@@ -55,10 +45,6 @@ export function skillSheet(records: PuzzleRecord[], start: number, now = Date.no
 /** As competências mais fracas primeiro (as estimativas contam como fracas: falta medi-las). */
 export const weakestFirst = (sheet: Map<Skill, SkillRating>) =>
   [...SKILLS].sort((a, b) => +(sheet.get(b)!.n < ESTIMATE_BELOW) - +(sheet.get(a)!.n < ESTIMATE_BELOW) || sheet.get(a)!.rating - sheet.get(b)!.rating);
-
-/** Patamares da barra (`skill.level.*`): descrevem onde estás, sem títulos. */
-const LEVELS = [1000, 1400, 1800, 2200];
-export const levelOf = (r: number) => LEVELS.filter((l) => r >= l).length;
 
 /** Teste de nível: 10 problemas; cada resposta mexe o alvo cada vez menos (procura binária). */
 export const PLACEMENT_STEPS = [400, 300, 220, 160, 120, 90, 70, 50, 40, 30];

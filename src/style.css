@@ -458,10 +458,8 @@ button.link { background: none; border: none; color: var(--blue); padding: 0; mi
 .feed-after { text-align: center; color: var(--muted); }
 .feed-swipe { margin: 0; }
 .feed-end { text-align: center; align-items: stretch; }
-.feed-deltas { list-style: none; padding: 0; margin: 4px 0; text-align: left; }
-.feed-deltas li { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--line); }
-.feed-deltas b.up, .skill-num em.up { color: var(--good); }
-.feed-deltas b.down, .skill-num em.down { color: var(--bad); }
+.skill-num em.up { color: var(--good); }
+.skill-num em.down { color: var(--bad); }
 
 /* ficha: as seis competências */
 .skills { display: flex; flex-direction: column; gap: 14px; min-height: 120px; }
@@ -472,8 +470,6 @@ button.link { background: none; border: none; color: var(--blue); padding: 0; mi
 .skill-bar { height: 8px; border-radius: 4px; background: var(--card2); overflow: hidden; }
 .skill-bar div { height: 100%; border-radius: 4px; background: var(--accent); transition: width 0.6s; }
 .skill-bar.estimate div { background: repeating-linear-gradient(45deg, var(--accent) 0 6px, var(--accent-soft) 6px 12px); }
-.skill-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.skill-boss { display: inline-flex; align-items: center; gap: 4px; color: var(--bad); }
 
 /* Némesis: the iron jaw belongs to the fortress, the board remains its centre. */
 .exp-entry { background: #24354b; color: #e7eef5; border-radius: 26px 26px 8px 8px; padding: 20px 24px 24px; position: relative; overflow: hidden; }

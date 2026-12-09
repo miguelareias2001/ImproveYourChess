@@ -136,7 +136,7 @@ Bibliotecas: `chess.js` (regras, BSD-2), `ts-fsrs`, `idb`, `preact`, `uqr`, `vit
   até 3 linhas das aberturas que venceram; o resto (pelo menos 3) são problemas novos das competências mais fracas da ficha,
   100 pontos abaixo do teu rating nessa competência. Um erro à primeira (ou "Não sei", ou o relógio a zero) conta como falhado
   e mostra a solução; depois "Seguinte" ou deslizar para cima. Exercícios de um padrão com chefe ativo mostram o chefe: acertar
-  à primeira parte um escudo. No fim: os dias da semana com treino, acertos à primeira, escudos partidos, o que mudou na ficha e
+  à primeira parte um escudo. No fim: os dias da semana com treino, acertos à primeira, escudos partidos e
   **Mais 10** (sem repetir posições do dia).
 - **Problemas:** ~5 000 problemas da base do Lichess (CC0) em `public/puzzles.txt`, gerados por `scripts/puzzles.mjs`
   (populares, muito jogados e com rating estável; 50 por competência e escalão de 100 pontos). Descarregam-se uma vez e
@@ -144,8 +144,8 @@ Bibliotecas: `chess.js` (regras, BSD-2), `ts-fsrs`, `idb`, `preact`, `uqr`, `vit
 - **Ficha** (separador 📈): seis competências — tática, cálculo, finais, aberturas, segurança das peças e gestão do tempo
   (problemas de tática com relógio de 15 s + 5 s por lance). Cada uma tem um rating tipo Elo que só mexe com a **primeira
   tentativa a um problema nunca visto** (revisões e teste de nível não contam); muito no início, depois estabiliza.
-  Com menos de 5 problemas a barra é uma estimativa (às riscas). O número ao lado é a mudança em 30 dias. O chefe que ataca
-  essa competência aparece por baixo da barra. **Teste de nível** (na primeira vez): 10 problemas alternando competências, cada
+  Com menos de 5 problemas a barra é uma estimativa (às riscas). O número ao lado é a mudança em 30 dias; o rating
+  não aparece depois de cada problema nem no fim da ronda. **Teste de nível** (na primeira vez): 10 problemas alternando competências, cada
   resposta mexe o alvo cada vez menos (400, 300, … 30); começa 300 acima do teu rating de partidas (ou em 1000).
 - **Abertura:** caminho de lições por frequência (a primeira por aprender está a laranja; as seguintes bloqueadas)
   e **Linhas que sei**, agrupadas por variante, com **Praticar** (jogar de memória as já aprendidas).
