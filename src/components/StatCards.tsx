@@ -4,7 +4,7 @@ import { winRateByOpening } from '../lib/chesscom';
 import { db } from '../lib/db';
 import { DIAGNOSIS_V } from '../lib/diagnose';
 import { applyMove, turnOf, type Color } from '../lib/fen';
-import { date, num, t, type Key } from '../lib/i18n';
+import { date, num, san, t, type Key } from '../lib/i18n';
 import { buildLessons, lessonLearned, type Lesson } from '../lib/lessons';
 import { RepGraph, type Edge } from '../lib/repertoire';
 import { CATEGORY } from '../lib/mistakeExplain';
@@ -179,7 +179,7 @@ function Insight({ text, sub, plan, action, label = t('stats.train') }: { text: 
   const onClick = plan === 'today' ? () => tab({ name: 'home' }) : plan ? () => go({ name: 'train', plan }) : action;
   return (
     <div class="insight">
-      <div class="grow"><p>{text}</p>{sub && <div class="san-line muted">{sub}</div>}</div>
+      <div class="grow"><p>{text}</p>{sub && <div class="san-line muted">{san(sub)}</div>}</div>
       {onClick && <button class="small-btn" onClick={onClick}>{label}</button>}
     </div>
   );
@@ -351,10 +351,10 @@ function LineRow({ l, plan, bad }: { l: LineStat; plan?: TrainPlan; bad?: boolea
     <div class="line-row">
       <div class="grow">
         <div><b>{l.repName}</b> · {l.lesson.name}</div>
-        <div class="san-line small muted">{l.lesson.tail}</div>
+        <div class="san-line small muted">{san(l.lesson.tail)}</div>
       </div>
       <span class={bad ? 'bad' : 'good'}><b>{pct(l.rate)}%</b></span>
-      {plan && <button class="text-btn" onClick={() => go({ name: 'train', plan })}>{t('stats.trainLower')}</button>}
+      {plan && <button class="text-btn" onClick={() => go({ name: 'train', plan })}>{t('stats.trainShort')}</button>}
     </div>
   );
 }
@@ -439,14 +439,14 @@ function Leaving({ d }: { d: Data }) {
           {costly.map((g) => {
             const label = moveLabel(g.ply, g.played);
             const sub = `${g.line} ${g.ply % 2 ? `${Math.ceil(g.ply / 2)}. ` : ''}${g.played}`.trim(); // linha completa até ao lance
-            const p = { p: pct(g.l / g.n), move: label, expected: g.expected?.join(' / ') ?? '', n: g.n };
+            const p = { p: pct(g.l / g.n), move: san(label), expected: san(g.expected?.join(' / ') ?? ''), n: g.n };
             return g.mine
-              ? <Insight key={g.fen + g.played} text={t('stats.loseMine', p)} sub={sub} plan={{ kind: 'review', color: turnOf(g.fen), rootFen: g.fen, label: g.line || t('stats.startPos') }} />
+              ? <Insight key={g.fen + g.played} text={t('stats.loseMine', p)} sub={sub} plan={{ kind: 'review', color: turnOf(g.fen), rootFen: g.fen, label: g.line ? san(g.line) : t('stats.startPos') }} />
               : <Insight key={g.fen + g.played} text={t('stats.loseOpp', p)} sub={sub} label={t('stats.prepare')} action={() => go({ name: 'builder', fen: applyMove(g.fen, g.played)?.toFen ?? g.fen })} />;
           })}
           {habits.length > 0 && <h3 class="mini-title">{t('games.habits')}</h3>}
           {habits.map((g) => (
-            <Insight key={g.fen + g.played} text={t('games.habit', { move: moveLabel(g.ply, g.played), expected: g.expected?.join(' / ') ?? '', n: g.n })} sub={g.line || t('stats.startPos')} plan={{ kind: 'review', color: turnOf(g.fen), rootFen: g.fen, label: g.line || t('stats.startPos') }} />
+            <Insight key={g.fen + g.played} text={t('games.habit', { move: san(moveLabel(g.ply, g.played)), expected: san(g.expected?.join(' / ') ?? ''), n: g.n })} sub={g.line || t('stats.startPos')} plan={{ kind: 'review', color: turnOf(g.fen), rootFen: g.fen, label: g.line ? san(g.line) : t('stats.startPos') }} />
           ))}
         </>
       )}
@@ -483,7 +483,7 @@ function ErrorTypes({ rows }: { rows: ErrorType[] }) {
                 <div class="muted small">{t('stats.memorized', { memorized: r.memory.memorized, n: r.memory.total })}</div>
               </div>
               {r.trend && <span class={['bad', 'muted', 'good'][trendDir(r.trend) + 1]}><b>{trendText(r.trend, false)}</b></span>}
-              <button class="text-btn" onClick={() => go({ name: 'train', plan: { kind: 'mistakes', pattern: { category: r.category } } })}>{t('stats.trainLower')}</button>
+              <button class="text-btn" onClick={() => go({ name: 'train', plan: { kind: 'mistakes', pattern: { category: r.category } } })}>{t('stats.trainShort')}</button>
             </div>
           ))}
         </>
@@ -581,10 +581,10 @@ function Details({ d }: { d: Data }) {
       <ul class="list">
         {d.worst.map(({ card, edge }) => (
           <li key={card.key}>
-            <b>{card.errors}×</b> <code>{edge?.line ?? card.fen}</code>
+            <b>{card.errors}×</b> <code>{edge?.line ? san(edge.line) : card.fen}</code>
             <div class="small">
               <button class="link" onClick={() => go({ name: 'builder', fen: card.fen })}>{t('stats.view')}</button> ·{' '}
-              <button class="link" onClick={() => go({ name: 'train', plan: { kind: 'review', color: turnOf(card.fen), rootFen: card.fen, label: edge?.line } })}>{t('stats.trainLower')}</button>
+              <button class="link" onClick={() => go({ name: 'train', plan: { kind: 'review', color: turnOf(card.fen), rootFen: card.fen, label: edge?.line && san(edge.line) } })}>{t('stats.trainShort')}</button>
             </div>
           </li>
         ))}

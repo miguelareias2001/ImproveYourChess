@@ -3,12 +3,12 @@ import { useApp } from '../app';
 import { GameStats } from '../components/StatCards';
 import { LichessNeeded } from '../components/LichessNeeded';
 import { hasAccount, importLookup } from '../lib/autorep';
-import { lockedSync, syncing } from '../lib/autosync';
+import { lockedSync, syncing, watchSyncProgress } from '../lib/autosync';
 import { checkLichessToken } from '../lib/oauth';
 import { db } from '../lib/db';
 import { applyMove } from '../lib/fen';
 import { ignoreGap } from '../lib/store';
-import { t } from '../lib/i18n';
+import { san, t } from '../lib/i18n';
 import type { Gap, Settings } from '../lib/types';
 
 export function GamesView() {
@@ -16,8 +16,21 @@ export function GamesView() {
   const [cc, setCc] = useState(settings.chesscomUsername);
   const [li, setLi] = useState(settings.lichessUsername);
   const accounts = { ...settings, chesscomUsername: cc.trim(), lichessUsername: li.trim() };
-  const [games, setGames] = useState(0);
+  const [games, setGames] = useState<number | null>(null); // null: a contar (sem piscar "Importar")
   const [gaps, setGaps] = useState<Gap[]>([]);
+  const [progress, setProgress] = useState<string | null>(null); // sincronização em curso, também a automática
+
+  useEffect(() => {
+    let last = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // no máximo 4 vezes por segundo; o fim (null) aparece logo
+    const stop = watchSyncProgress((msg) => {
+      clearTimeout(timer);
+      const wait = msg === null ? 0 : 250 - (Date.now() - last);
+      if (wait <= 0) { last = Date.now(); setProgress(msg); } else timer = setTimeout(() => { last = Date.now(); setProgress(msg); }, wait);
+    });
+    return () => { stop(); clearTimeout(timer); };
+  }, []);
 
   useEffect(() => {
     (async () => {
@@ -37,6 +50,8 @@ export function GamesView() {
   }
 
   const lichess = !!settings.lichessToken;
+  const has = games === null ? !!settings.chesscomSyncedAt : games > 0; // antes de contar: já sincronizou alguma vez
+  const status = job ? `${job.label}: ${job.msg}` : progress;
 
   return (
     <div class="page">
@@ -46,8 +61,8 @@ export function GamesView() {
         <input placeholder={t('games.yourUsername')} value={cc} onInput={(e) => setCc((e.target as HTMLInputElement).value)} />
         <label class="label">{t('games.liUser')}</label>
         <input placeholder={t('games.yourUsername')} value={li} onInput={(e) => setLi((e.target as HTMLInputElement).value)} />
-        <button class="cta" onClick={sync} disabled={!!job || !navigator.onLine || !hasAccount(accounts)}>{games ? t('games.update') : t('games.import')}</button>
-        {job ? <p class="muted small">{job.label}: {job.msg}</p> : (
+        <button class="cta" onClick={sync} disabled={!!status || !navigator.onLine || !hasAccount(accounts)}>{status ? t('games.importingNow') : has ? t('games.update') : t('games.import')}</button>
+        {status ? <p class="muted small" role="status">{status}</p> : games !== null && (
           <p class="muted small">{games ? `${t('games.imported', { n: games })} ${t(lichess ? 'games.updateHint' : 'games.updateHintNoLichess')}` : t(lichess ? 'games.intro' : 'games.introNoLichess')}</p>
         )}
       </div>
@@ -61,7 +76,7 @@ export function GamesView() {
           <ul class="plain">
             {gaps.slice(0, 30).map((g) => (
               <li key={g.key}>
-                <span class="san-line">{g.line}</span> <span class="muted small">×{g.count}</span>
+                <span class="san-line">{san(g.line)}</span> <span class="muted small">×{g.count}</span>
                 <button class="text-btn" onClick={() => { const m = applyMove(g.fen, g.uci); go({ name: 'builder', fen: m?.toFen ?? g.fen }); }}>{t('games.prepare')}</button>
                 <button class="text-btn" onClick={async () => { await ignoreGap(g.key); bump(); }}>{t('games.ignore')}</button>
               </li>

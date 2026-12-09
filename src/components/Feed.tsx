@@ -6,7 +6,7 @@ import { START } from '../lib/fen';
 import { buildFeed, itemKey, type FeedItem } from '../lib/feed';
 import { insertMine, mineNow } from '../lib/feedInsert';
 import { hasAccount } from '../lib/autorep';
-import { date, t, type Key } from '../lib/i18n';
+import { date, san, t, type Key } from '../lib/i18n';
 import { explainMistake } from '../lib/mistakeExplain';
 import { focusRep, loadOverview, type Overview } from '../lib/overview';
 import { currentRating } from '../lib/play';
@@ -365,7 +365,7 @@ function Position({ item, settings, title, opp, lineTrainer, onPuzzle, onResult,
       setFen(r.edge.toFen);
       setLastMove(r.edge.uci);
       setArrows([]);
-      setMsg({ kind: 'ok', text: `✓ ${r.edge.san}` });
+      setMsg({ kind: 'ok', text: `✓ ${san(r.edge.san)}` });
       if (m) setNote(explainMistake(m));
       loop();
     } else if (r.kind === 'wrong') {
@@ -376,7 +376,7 @@ function Position({ item, settings, title, opp, lineTrainer, onPuzzle, onResult,
       firstTry.current = false;
       setNonce((n) => n + 1);
       setArrows([...r.expected.map((x) => ({ uci: x.uci, brush: 'green' as const })), ...(uci === '0000' ? [] : [{ uci, brush: 'red' as const }])]);
-      setMsg({ kind: 'bad', text: uci === '0000' ? t('train.itIs', { moves: r.expected.map((x) => x.san).join(t('train.or')) }) : t('train.wrong') });
+      setMsg({ kind: 'bad', text: uci === '0000' ? t('train.itIs', { moves: r.expected.map((x) => san(x.san)).join(t('train.or')) }) : t('train.wrong') });
       if (m) setNote(explainMistake(m));
     }
   }
@@ -403,7 +403,7 @@ function Position({ item, settings, title, opp, lineTrainer, onPuzzle, onResult,
         {msg && <div class={`msg ${msg.kind}`}>{msg.text}</div>}
         {note && <div class="note">💡 {note}</div>}
         {done && puzzle && <div class="feed-after small">{[`${t('feed.puzzleRating', { n: puzzle.p.rating })}`, motifName(puzzle.p)].filter(Boolean).join(' · ')}</div>}
-        {interactive && <button class="text-btn" onClick={() => onMove('0000')}>{t('train.dontKnow')}</button>}
+        {interactive && msg?.kind === 'info' && <button class="text-btn" onClick={() => onMove('0000')}>{t('train.dontKnow')}</button>}
         {done && <button class="cta big" onClick={onNext}>{t('train.next')}</button>}
         {done && <p class="muted small center feed-swipe">{t('feed.swipe')}</p>}
       </div>

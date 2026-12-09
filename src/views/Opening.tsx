@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { TopBar, useApp } from '../app';
 import { lichessLookup } from '../lib/autorep';
 import { buildCatalogRepertoire, CATALOG, catalogRepId } from '../lib/catalog';
-import { t } from '../lib/i18n';
+import { san, t } from '../lib/i18n';
 import { lessonMastery, type Lesson } from '../lib/lessons';
 import { loadOverview, type Overview } from '../lib/overview';
 import { exportPgn } from '../lib/repertoire';
@@ -142,7 +142,7 @@ export function OpeningView({ repId }: { repId: string }) {
                   </button>
                   <div class="node-label">
                     <b>{l.name}</b>
-                    <span class="muted small">{l.tail} · {t('opening.newMoves', { n: l.newKeys.length })}</span>
+                    <span class="muted small">{san(l.tail)} · {t('opening.newMoves', { n: l.newKeys.length })}</span>
                   </div>
                 </div>
               </div>
@@ -169,7 +169,7 @@ export function OpeningView({ repId }: { repId: string }) {
                   {g.lessons.map((l, j) => (
                     <li key={l.id} class={statuses[g.idx[j]]} onClick={() => go({ name: 'builder', repId, fen: l.edges[l.edges.length - 1].toFen })}>
                       <span class="dot" />
-                      <span class="san-line">{l.edges[l.edges.length - 1].line}</span>
+                      <span class="san-line">{san(l.edges[l.edges.length - 1].line)}</span>
                     </li>
                   ))}
                 </ul>

@@ -3,7 +3,7 @@ import { TopBar, useApp } from '../app';
 import { Board, type Arrow } from '../components/Board';
 import { analyzePosition, isBlunderNag, isDubiousNag } from '../lib/analysis';
 import { fmtEval, type Candidate } from '../lib/candidates';
-import { num, t } from '../lib/i18n';
+import { num, san, t } from '../lib/i18n';
 import { applyMove, START, turnOf } from '../lib/fen';
 import { moveKey, type RepGraph } from '../lib/repertoire';
 import { addMove, getRepMoves, listRepertoires, loadGraph, removeMoveSubtree, setMoveComment } from '../lib/store';
@@ -111,7 +111,7 @@ export function BuilderView(props: { repId?: string; fen?: string }) {
     if (!already) {
       const main = !inRep.some((e) => e.repIds.includes(rep.id));
       const { conflict } = await addMove(rep, { fen, uci: m.uci, san: m.san, toFen: m.toFen, comment: '', nags: [], main, ply: hist.length + 1, line: formatLine(root, [...hist.map((h) => h.san), m.san]) });
-      toast(conflict ? t('builder.addedConflict', { san: m.san }) : t('builder.added', { san: m.san, rep: rep.name }));
+      toast(conflict ? t('builder.addedConflict', { san: san(m.san) }) : t('builder.added', { san: san(m.san), rep: rep.name }));
       bump();
     }
     if (navigate) play(uci);
@@ -120,7 +120,7 @@ export function BuilderView(props: { repId?: string; fen?: string }) {
   async function remove(uci: string) {
     if (!rep) return;
     const e = inRep.find((x) => x.uci === uci);
-    if (!e || !confirm(t('builder.removeConfirm', { san: e.san, rep: rep.name }))) return;
+    if (!e || !confirm(t('builder.removeConfirm', { san: san(e.san), rep: rep.name }))) return;
     const n = await removeMoveSubtree(rep.id, fen, uci);
     toast(t('builder.removed', { n }));
     bump();
@@ -130,7 +130,7 @@ export function BuilderView(props: { repId?: string; fen?: string }) {
     if (!rep) return;
     const mv = (await getRepMoves(rep.id)).find((m) => m.key === moveKey(rep.id, fen, uci));
     if (!mv) return;
-    const c = prompt(t('builder.commentPrompt', { san: mv.san }), mv.comment);
+    const c = prompt(t('builder.commentPrompt', { san: san(mv.san) }), mv.comment);
     if (c === null) return;
     await setMoveComment(rep.id, fen, uci, c.trim());
     bump();
@@ -151,9 +151,9 @@ export function BuilderView(props: { repId?: string; fen?: string }) {
       <div class="nav-btns">
         <button onClick={() => setHist([])} disabled={!hist.length}>⏮</button>
         <button onClick={() => setHist(hist.slice(0, -1))} disabled={!hist.length}>◀</button>
-        <button onClick={() => go({ name: 'train', plan: { kind: 'review', repId: rep?.id, color, rootFen: fen, label: line || t('builder.start') } })} disabled={!rep}>{t('builder.reviewBranch')}</button>
+        <button onClick={() => go({ name: 'train', plan: { kind: 'review', repId: rep?.id, color, rootFen: fen, label: line ? san(line) : t('builder.start') } })} disabled={!rep}>{t('builder.reviewBranch')}</button>
       </div>
-      <div class="line">{line || t('builder.startPos')} {myTurn ? t('builder.yourTurn') : t('builder.oppTurn')}</div>
+      <div class="line">{line ? san(line) : t('builder.startPos')} {myTurn ? t('builder.yourTurn') : t('builder.oppTurn')}</div>
       {lastEdge?.comment && <div class="comment">💡 {lastEdge.comment}</div>}
 
       <div class="card">
@@ -162,7 +162,7 @@ export function BuilderView(props: { repId?: string; fen?: string }) {
         <ul class="moves">
           {inRep.map((e) => (
             <li key={e.uci}>
-              <button class="san" onClick={() => play(e.uci)}>{e.san}</button>
+              <button class="san" onClick={() => play(e.uci)}>{san(e.san)}</button>
               {!e.repIds.includes(repId ?? '') && <span class="tag">{t('builder.otherRep')}</span>}
               {myTurn && inRep.length > 1 && <span class="tag warn">{t('builder.conflict')}</span>}
               {!e.mine && isBlunderNag(e.nags) && <span class="tag bad">{t('builder.punish')}</span>}
@@ -191,7 +191,7 @@ export function BuilderView(props: { repId?: string; fen?: string }) {
             <tbody>
               {cands.slice(0, 12).map((c) => (
                 <tr key={c.uci} class={c.practical ? 'practical' : c.punish ? 'punish' : ''}>
-                  <td><button class="san" onClick={() => play(c.uci)}>{c.san}</button>{c.practical && ' ★'}{c.punish && ' ⚠'}</td>
+                  <td><button class="san" onClick={() => play(c.uci)}>{san(c.san)}</button>{c.practical && ' ★'}{c.punish && ' ⚠'}</td>
                   <td>{num(c.games)}<span class="muted small"> {pct(c.share)}</span></td>
                   <td>{c.games ? pct(c.winRate) : '—'}</td>
                   <td title={c.lossCp !== undefined ? t('builder.lossVsBest', { cp: c.lossCp }) : ''}>{fmtEval(c)}</td>

@@ -1,3 +1,4 @@
+import { namedOpening } from './chesscom';
 import { num, t } from './i18n';
 import { CATEGORY } from './mistakeExplain';
 import { isReady, worth } from './srs';
@@ -7,7 +8,7 @@ import type { Mistake, MistakeCategory } from './types';
 export interface PatternFilter { category: MistakeCategory; opening?: string }
 export interface Pattern extends PatternFilter { count: number; cost: number } // cost: soma do valor de treino (`worth`)
 
-const openingOf = (m: Mistake) => m.opening ?? '';
+const openingOf = (m: Mistake) => namedOpening(m.opening);
 
 /** Identifica o padrão. */
 const patternKey = (p: PatternFilter) => `${p.category}|${p.opening ?? ''}`;

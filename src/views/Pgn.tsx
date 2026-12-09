@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { TopBar, useApp } from '../app';
 import { START, type Color } from '../lib/fen';
-import { t } from '../lib/i18n';
+import { san, t } from '../lib/i18n';
 import type { Conflict } from '../lib/repertoire';
 import { createBuiltRepertoire, importPgn, listRepertoires, type ImportResult } from '../lib/store';
 import type { Repertoire } from '../lib/types';
@@ -19,7 +19,7 @@ function ConflictList({ conflicts, reps }: { conflicts: Conflict[]; reps: Map<st
       <ul>
         {conflicts.slice(0, 30).map((c) => (
           <li key={c.fen}>
-            <code>{c.line || t('pgn.startLine')}</code> → {c.moves.map((m) => `${m.san} [${m.repIds.map((id) => reps.get(id) ?? '?').join(', ')}]`).join(' vs ')}
+            <code>{c.line ? san(c.line) : t('pgn.startLine')}</code> → {c.moves.map((m) => `${san(m.san)} [${m.repIds.map((id) => reps.get(id) ?? '?').join(', ')}]`).join(' vs ')}
           </li>
         ))}
       </ul>

@@ -1,4 +1,5 @@
 import { useApp } from '../app';
+import { FullscreenButton } from '../components/FullscreenButton';
 import { SkillSheet } from '../components/SkillSheet';
 import { TrainingStats } from '../components/StatCards';
 import { ProSection, usePlan } from '../components/Pro';
@@ -50,15 +51,20 @@ export function ProfileView() {
     toast(t('profile.enginesDeleted'));
   }
 
+  const stepper = (what: string, value: number, step: number, put: (n: number) => void) => (
+    <div class="stepper">
+      <button onClick={() => put(Math.max(1, value - step))} aria-label={t('profile.less', { what })}>−</button>
+      <b>{value}</b>
+      <button onClick={() => put(value + step)} aria-label={t('profile.more', { what })}>+</button>
+    </div>
+  );
+
   return (
     <div class="page">
       <h1 class="page-title">{t('profile.title')}</h1>
-      <SkillSheet />
 
-      <h2 class="section-title">{t('profile.yourTraining')}</h2>
-      <TrainingStats />
-
-      <h2 class="section-title">{t('profile.accounts')}</h2>
+      {/* o que se procura numa primeira visita: contas, língua, cópia dos dados */}
+      <h2 class="section-title">{t('profile.setup')}</h2>
       <div class="card list">
         <div class="item">
           <div><b>Lichess</b><div class="muted small">{s.lichessToken ? t('profile.lichessOn') : t('profile.lichessOff')}</div></div>
@@ -70,17 +76,28 @@ export function ProfileView() {
           <div><b>{t('profile.games')}</b><div class="muted small">{[s.chesscomUsername && `Chess.com: ${s.chesscomUsername}`, s.lichessUsername && `Lichess: ${s.lichessUsername}`].filter(Boolean).join(' · ') || t('profile.noAccount')}</div></div>
           <span class="chev">›</span>
         </div>
+        <div class="item">
+          <div><b>{t('profile.language')}</b></div>
+          <select class="compact" aria-label={t('profile.language')} value={s.language} onChange={(e) => set({ language: (e.target as HTMLSelectElement).value as Settings['language'] })}>
+            {LANGUAGES.map(([v, l]) => <option key={v} value={v}>{l || t('profile.language.auto')}</option>)}
+          </select>
+        </div>
+        <SyncSection />
+        <div class="item" onClick={doExport}><b>{t('profile.export')}</b><span class="chev">›</span></div>
+        <label class="item"><b>{t('profile.restore')}</b><span class="chev">›</span><input type="file" accept="application/json,.json" hidden onChange={(e) => doImport((e.target as HTMLInputElement).files?.[0])} /></label>
       </div>
+
+      <h2 class="section-title">{t('profile.skills')}</h2>
+      <SkillSheet />
+
+      <h2 class="section-title">{t('profile.yourTraining')}</h2>
+      <TrainingStats />
 
       <h2 class="section-title">{t('profile.training')}</h2>
       <div class="card list">
         <div class="item">
           <div><b>{t('profile.newPerDay')}</b><div class="muted small">{t('profile.newPerDayHint')}</div></div>
-          <div class="stepper">
-            <button onClick={() => set({ newPerDay: Math.max(1, s.newPerDay - 2) })}>−</button>
-            <b>{s.newPerDay}</b>
-            <button onClick={() => set({ newPerDay: s.newPerDay + 2 })}>+</button>
-          </div>
+          {stepper(t('profile.newPerDay'), s.newPerDay, 2, (n) => set({ newPerDay: n }))}
         </div>
         <div class="item">
           <div><b>{t('profile.opponentSpeed')}</b></div>
@@ -92,19 +109,7 @@ export function ProfileView() {
           <div><b>{t('profile.blindMode')}</b><div class="muted small">{t('profile.blindModeHint')}</div></div>
           <input type="checkbox" class="switch" checked={s.blindMode} onChange={(e) => set({ blindMode: (e.target as HTMLInputElement).checked })} />
         </label>
-        <div class="item">
-          <div><b>{t('profile.language')}</b></div>
-          <select class="compact" aria-label={t('profile.language')} value={s.language} onChange={(e) => set({ language: (e.target as HTMLSelectElement).value as Settings['language'] })}>
-            {LANGUAGES.map(([v, l]) => <option key={v} value={v}>{l || t('profile.language.auto')}</option>)}
-          </select>
-        </div>
-      </div>
-
-      <h2 class="section-title">{t('profile.data')}</h2>
-      <div class="card list">
-        <SyncSection />
-        <div class="item" onClick={doExport}><b>{t('profile.export')}</b><span class="chev">›</span></div>
-        <label class="item"><b>{t('profile.restore')}</b><span class="chev">›</span><input type="file" accept="application/json,.json" hidden onChange={(e) => doImport((e.target as HTMLInputElement).files?.[0])} /></label>
+        <FullscreenButton row />
       </div>
 
       <ProSection />
@@ -114,11 +119,7 @@ export function ProfileView() {
         <div class="item" onClick={() => go({ name: 'params' })}><div><b>{t('profile.params')}</b><div class="muted small">{t('profile.paramsHint')}</div></div><span class="chev">›</span></div>
         <div class="item">
           <div><b>{t('profile.mistakesPerDay')}</b><div class="muted small">{t('profile.mistakesPerDayHint')}</div></div>
-          <div class="stepper">
-            <button onClick={() => set({ mistakesPerDay: Math.max(1, s.mistakesPerDay - 1) })}>−</button>
-            <b>{s.mistakesPerDay}</b>
-            <button onClick={() => set({ mistakesPerDay: s.mistakesPerDay + 1 })}>+</button>
-          </div>
+          {stepper(t('profile.mistakesPerDay'), s.mistakesPerDay, 1, (n) => set({ mistakesPerDay: n }))}
         </div>
         <div class="item" onClick={analyseNow}><div><b>{t('profile.analyseNow')}</b><div class="muted small">{t('profile.analyseNowHint')}</div></div><span class="chev">›</span></div>
         <div class="item" onClick={deleteEngines}><div><b>{t('profile.deleteEngines')}</b><div class="muted small">{t('profile.deleteEnginesHint')}</div></div><span class="chev">›</span></div>

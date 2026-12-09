@@ -4,11 +4,11 @@ import { Board, type Arrow } from '../components/Board';
 import { lichessLookup } from '../lib/autorep';
 import { pvScore } from '../lib/candidates';
 import { adoptMove } from '../lib/catalog';
-import { loadGameStats } from '../lib/chesscom';
+import { loadGameStats, namedOpening } from '../lib/chesscom';
 import { db } from '../lib/db';
 import { explain } from '../lib/explain';
 import { applyMove, START, turnOf, type Color } from '../lib/fen';
-import { date, t } from '../lib/i18n';
+import { date, san, t } from '../lib/i18n';
 import { buildLessons, nextLesson, recapLessons, type Lesson } from '../lib/lessons';
 import { cloudEval, explorer } from '../lib/lichess';
 import { explainMistake } from '../lib/mistakeExplain';
@@ -54,11 +54,11 @@ interface Ui {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** De onde vem o exercício: abertura e data da partida. */
-const origin = (m: Mistake) => `${t('train.origin', { date: date(m.endTime, { day: 'numeric', month: 'short', year: 'numeric' }) })}${m.opening ? ` · ${m.opening}` : ''}`;
+const origin = (m: Mistake) => `${t('train.origin', { date: date(m.endTime, { day: 'numeric', month: 'short', year: 'numeric' }) })}${namedOpening(m.opening) ? ` · ${m.opening}` : ''}`;
 const pawns = (cp: number) => `${cp >= 0 ? '+' : ''}${(cp / 100).toFixed(2)}`;
 const COLORS: Color[] = ['white', 'black'];
 /** Porquê dos lances da seta verde; com várias setas, diz de que lance é cada frase. */
-const why = (es: Edge[]) => es.map((e) => { const x = explain(e.fen, e.uci, e.comment); return x && es.length > 1 ? `${e.san}: ${x}` : x; }).filter(Boolean).join(' | ');
+const why = (es: Edge[]) => es.map((e) => { const x = explain(e.fen, e.uci, e.comment); return x && es.length > 1 ? `${san(e.san)}: ${x}` : x; }).filter(Boolean).join(' | ');
 
 async function lessonFor(repId: string, lessonId?: string): Promise<{ l: Lesson; lessons: Lesson[] } | undefined> {
   const rep = await (await db()).get('repertoires', repId);
@@ -70,7 +70,7 @@ async function lessonFor(repId: string, lessonId?: string): Promise<{ l: Lesson;
 
 /** Lição nova: com setas, de memória, 2-3 linhas antigas pelo meio (`recap`) e a nova outra vez, já com uns minutos de intervalo. */
 function lessonStages(repId: string, l: Lesson, replay: boolean, recap: Lesson[] = []): Stage[] {
-  const guided: Stage = { kind: 'guided', repId, lesson: l, intro: { title: l.name, text: `${l.tail}\n\n${t('train.guidedText', { n: l.newKeys.length })}` } };
+  const guided: Stage = { kind: 'guided', repId, lesson: l, intro: { title: l.name, text: `${san(l.tail)}\n\n${t('train.guidedText', { n: l.newKeys.length })}` } };
   const recall: Stage = { kind: 'recall', repId, lesson: l, intro: { title: replay ? l.name : t('train.recallTitle'), text: t(replay ? 'train.recallText' : 'train.recallSame') } };
   if (replay) return [recall];
   if (!recap.length) return [guided, recall];
@@ -270,12 +270,12 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
           patch({ interactive: true, arrows: [], line: origin(tr.mistake!), msg: { kind: 'info', text: t('train.findBest') } });
           return;
         }
-        const blunder = q.opponentBlunder ? `${t('train.punish', { san: q.opponentBlunder.san })} ` : '';
+        const blunder = q.opponentBlunder ? `${t('train.punish', { san: san(q.opponentBlunder.san) })} ` : '';
         const habit = q.isNew ? habitArrow(q.fen, q.expected) : undefined;
         const arrows: Arrow[] = q.isNew ? q.expected.map((x) => ({ uci: x.uci, brush: 'green' as const })) : [];
         if (habit) arrows.push({ uci: habit.uci, brush: 'red' });
         const text = q.isNew
-          ? habit ? t('train.habit', { habit: habit.san, best: q.expected[0].san }) : t('train.playArrow')
+          ? habit ? t('train.habit', { habit: san(habit.san), best: san(q.expected[0].san) }) : t('train.playArrow')
           : t(stage.kind === 'review' ? 'train.whatMove' : 'train.yourTurn');
         patch({ interactive: true, arrows, msg: { kind: q.isNew ? 'new' : 'info', text: blunder + text }, ...(q.isNew && { note: why(q.expected) }) });
         return; // espera pelo utilizador
@@ -337,7 +337,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
         note: m ? explainMistake(m) : e.comment,
         line: m ? uiRef.current.line : e.line,
         arrows: [],
-        msg: { kind: 'ok', text: habit ? t('train.okHabit', { san: e.san, habit: habit.san }) : `✓ ${e.san}` },
+        msg: { kind: 'ok', text: habit ? t('train.okHabit', { san: san(e.san), habit: san(habit.san) }) : `✓ ${san(e.san)}` },
       });
       loop(run.current.id);
     } else if (r.kind === 'wrong') {
@@ -347,7 +347,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
         interactive: true,
         nonce: uiRef.current.nonce + 1,
         arrows: [...r.expected.map((x) => ({ uci: x.uci, brush: 'green' as const })), ...(uci === '0000' ? [] : [{ uci, brush: 'red' as const }])],
-        msg: { kind: 'bad', text: uci === '0000' ? t('train.itIs', { moves: r.expected.map((x) => x.san).join(t('train.or')) }) : t('train.wrong') },
+        msg: { kind: 'bad', text: uci === '0000' ? t('train.itIs', { moves: r.expected.map((x) => san(x.san)).join(t('train.or')) }) : t('train.wrong') },
         note: m ? explainMistake(m) : why(r.expected),
       });
     }
@@ -357,20 +357,20 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
     const a = alt!;
     setAlt(null);
     firstTry.current = true; // não conta como erro: o teu lance também era bom
-    patch({ phase: 'play', interactive: true, nonce: uiRef.current.nonce + 1, arrows: [{ uci: a.exp.uci, brush: 'green' }], msg: { kind: 'new', text: t('train.playRep', { san: a.exp.san }) }, note: why([a.exp]) });
+    patch({ phase: 'play', interactive: true, nonce: uiRef.current.nonce + 1, arrows: [{ uci: a.exp.uci, brush: 'green' }], msg: { kind: 'new', text: t('train.playRep', { san: san(a.exp.san) }) }, note: why([a.exp]) });
   }
 
   async function adopt() {
     const a = alt!;
     const grows = !!settings.lichessToken && navigator.onLine;
-    if (!confirm(`${t('train.adoptConfirm', { played: a.playedSan, exp: a.exp.san })} ${grows ? t('train.adoptGrows', { played: a.playedSan }) : t('train.adoptManual')}`)) return;
+    if (!confirm(`${t('train.adoptConfirm', { played: san(a.playedSan), exp: san(a.exp.san) })} ${grows ? t('train.adoptGrows', { played: san(a.playedSan) }) : t('train.adoptManual')}`)) return;
     setAlt(null);
     patch({ phase: 'busy', interactive: false });
     const lookup = settings.lichessToken && navigator.onLine ? lichessLookup(settings) : undefined;
-    await runJob(t('train.adopting', { san: a.playedSan }), async (p) => {
+    await runJob(t('train.adopting', { san: san(a.playedSan) }), async (p) => {
       p(t('train.updatingRep'));
       await adoptMove(a.exp.repIds, a.fen, a.exp.uci, a.played, lookup);
-      return t('train.adopted', { san: a.playedSan });
+      return t('train.adopted', { san: san(a.playedSan) });
     });
     if (!run.current.alive) return;
     patch({ phase: 'play' });
@@ -448,24 +448,24 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
         {mistake && <div class="train-side">{t(mistake.color === 'white' ? 'feed.youWhite' : 'feed.youBlack')}</div>}
         {ui.msg && <div class={`msg ${ui.msg.kind}`}>{ui.msg.text}</div>}
         {ui.note && <div class="note">💡 {ui.note}</div>}
-        <div class="line">{ui.line}</div>
+        <div class="line">{ui.line && san(ui.line)}</div>
         {ui.phase === 'loading' && <p class="muted center">{t('train.preparing')}</p>}
         {ui.phase === 'busy' && <p class="muted center">{t('train.updatingRep')}</p>}
-        {ui.phase === 'play' && ui.interactive && <button class="text-btn" onClick={() => onUserMove('0000')}>{t('train.dontKnow')}</button>}
+        {ui.phase === 'play' && ui.interactive && ui.msg?.kind === 'info' && <button class="text-btn" onClick={() => onUserMove('0000')}>{t('train.dontKnow')}</button>}
         {ui.next && <button class="cta big" onClick={nextLine}>{t('train.next')}</button>}
         {ui.next && mistake && !ending(ui.fen, mistake.color) && <button class="ghost big" onClick={() => go({ name: 'play', fen: ui.fen, color: mistake.color, ply: mistake.ply + 1 })}>{t('train.continueMaia')}</button>}
       </div>
       {alt && (
         <div class="sheet-bg">
           <div class="sheet">
-            <h2>{t('train.altGood', { san: alt.playedSan })}</h2>
-            <p class="muted">{t('train.altAsk', { san: alt.playedSan })}</p>
+            <h2>{t('train.altGood', { san: san(alt.playedSan) })}</h2>
+            <p class="muted">{t('train.altAsk', { san: san(alt.playedSan) })}</p>
             <div class="evals">
-              <div><span>{t('train.yourMove')}</span><b>{alt.playedSan}</b><em>{pawns(alt.playedCp)}</em></div>
-              <div><span>{t('train.repertoire')}</span><b>{alt.exp.san}</b><em>{pawns(alt.expCp)}</em></div>
+              <div><span>{t('train.yourMove')}</span><b>{san(alt.playedSan)}</b><em>{pawns(alt.playedCp)}</em></div>
+              <div><span>{t('train.repertoire')}</span><b>{san(alt.exp.san)}</b><em>{pawns(alt.expCp)}</em></div>
             </div>
-            <button class="cta big" onClick={keepCourse}>{t('train.keep', { san: alt.exp.san })}</button>
-            <button class="ghost big" onClick={adopt}>{t('train.adopt', { san: alt.playedSan })}</button>
+            <button class="cta big" onClick={keepCourse}>{t('train.keep', { san: san(alt.exp.san) })}</button>
+            <button class="ghost big" onClick={adopt}>{t('train.adopt', { san: san(alt.playedSan) })}</button>
           </div>
         </div>
       )}

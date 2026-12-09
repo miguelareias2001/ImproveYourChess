@@ -79,7 +79,9 @@ atualizam-se ao abrir), `SYNC_REQUIRES_PRO=1`. Para testar localmente: `VITE_CHE
   indisponível. A Function guarda a resposta na Cache API do Cloudflare (chave da cache = SHA-256 da chave): ativa 24 h,
   inativa 5 min (quem renova não fica um dia no grátis). A chave fica nas definições e viaja na sincronização: os outros aparelhos validam-na
   sozinhos. Não vai nos backups exportados, e restaurar um backup mantém a chave deste aparelho. A última validação (`licence` no `kv`) é de cada aparelho.
-- **Grátis:** a experiência acabou e não há chave ativa (ou a chave foi revogada, ou ficou 30 dias sem validar).
+- **Grátis:** a experiência acabou e não há chave ativa (ou a chave foi revogada, ou ficou 30 dias sem validar). Uma chave
+  que ainda não se conseguiu confirmar (sem rede, Polar em baixo) aparece como "por confirmar", não como caducada. Quando o
+  plano muda (chave ativada), a procura de erros nas partidas por analisar retoma logo.
 
 **Grátis para sempre:** aberturas, catálogo, problemas, ronda do Hoje, ficha, estatísticas, PGN, backup e o
 diagnóstico das 20 partidas mais recentes (no total: as primeiras 20 analisadas), com treino de até 10 exercícios dos
@@ -125,8 +127,9 @@ isso aí escreve-se o código dentro da app.
 
 A app está em português e inglês. Por omissão segue a língua do navegador (português se começar por `pt`, senão
 inglês); Perfil → **Língua / Language** fixa uma delas (fica no backup). Trocar redesenha a app sem recarregar; datas e
-números seguem a língua ativa (`pt-PT` / `en-GB`). Os nomes de aberturas do Lichess/Chess.com e a notação dos lances não
-se traduzem. O manifest da PWA não pode mudar de língua e está em inglês.
+números seguem a língua ativa (`pt-PT` / `en-GB`). Os nomes de aberturas do Lichess/Chess.com não se traduzem. Os lances
+aparecem em notação portuguesa em PT (R, D, T, B, C) e inglesa em EN, sempre por `san()` em `src/lib/i18n.ts`, chamada
+uma única vez onde o lance entra no texto (`t()` não converte os parâmetros); a notação guardada e a dos PGN exportados é sempre a inglesa. O manifest da PWA não pode mudar de língua e está em inglês.
 
 Para acrescentar um texto:
 
@@ -195,7 +198,7 @@ Bibliotecas: `chess.js` (regras, BSD-2), `ts-fsrs`, `idb`, `preact`, `uqr`, `vit
 - **Problemas:** ~5 000 problemas da base do Lichess (CC0) em `public/puzzles.txt`, gerados por `scripts/puzzles.mjs`
   (populares, muito jogados e com rating estável; 50 por competência e escalão de 100 pontos). Descarregam-se uma vez e
   ficam offline. Cada problema resolvido ou falhado grava-se no store `puzzle`; os falhados viram cartões FSRS e voltam.
-- **Ficha** (separador 📈): seis competências — tática, cálculo, finais, aberturas, segurança das peças e gestão do tempo
+- **Perfil** (separador 👤): no topo, contas (Lichess e partidas), língua, sincronização e backup; depois a **ficha**, com seis competências — tática, cálculo, finais, aberturas, segurança das peças e gestão do tempo
   (problemas de tática com relógio de 15 s + 5 s por lance). Cada uma tem um rating tipo Elo que só mexe com a **primeira
   tentativa a um problema nunca visto** (revisões e teste de nível não contam); muito no início, depois estabiliza.
   Com menos de 5 problemas a barra é uma estimativa (às riscas). O número ao lado é a mudança em 30 dias; o rating
@@ -219,7 +222,7 @@ Bibliotecas: `chess.js` (regras, BSD-2), `ts-fsrs`, `idb`, `preact`, `uqr`, `vit
   das partidas e jogo contra o Maia — intervalos entre respostas, no máximo 2 min cada — com o rating por cima), precisão por semana, progresso do repertório, linhas mais
   fracas/fortes; das partidas, resultados por abertura e cor, **erros por tipo** (a mesma tendência por 10 partidas, com
   uma frase "estás a errar menos/mais"; cada tipo mostra quantos exercícios já sabes de cor — o FSRS prevê que os lembras
-  durante ≥ 21 dias — e **treinar** abre até 10 exercícios desse tipo, os novos e vencidos primeiro; é a única entrada para treinar um tipo de erro), onde sais da teoria (tu ou o adversário), treino × resultados e
+  durante ≥ 21 dias — e **Treinar** abre até 10 exercícios desse tipo, os novos e vencidos primeiro; é a única entrada para treinar um tipo de erro), onde sais da teoria (tu ou o adversário), treino × resultados e
   rating por ritmo. Cada métrica tem uma frase de leitura e, quando aponta um problema, um botão para treinar essa linha.
 - **Sincronização automática:** com username do Chess.com ou do Lichess, ao abrir a app ou voltar a ela (no máximo de 2 em 2 min) importa as
   partidas novas em segundo plano e recalcula desvios/lacunas contra o repertório atual — não o remonta (isso é o botão Atualizar).
@@ -261,13 +264,13 @@ Bibliotecas: `chess.js` (regras, BSD-2), `ts-fsrs`, `idb`, `preact`, `uqr`, `vit
 | RF-01..05 | ✅ |
 | RF-06 (C) | ✅ parcial: adicionar/remover lances e editar comentários no ecrã Construir |
 | RF-10..17 | ✅ (RF-17: modo cego no Perfil) |
-| RF-20..24 | ✅ (RF-24 usa o nome de abertura do Chess.com/ECO) |
+| RF-20..24 | ✅ (RF-24 usa o nome de abertura do Chess.com/Lichess; sem nome, o do catálogo que a partida segue) |
 | RF-30, RF-31 | ✅ |
 | RF-40..44, RF-46 | ✅ (avaliação de lances fora do multiPv via cloud eval da posição seguinte, até 6 por posição) |
 | RF-45 (C) | ✅ Stockfish 19 lite WASM no dispositivo (`src/lib/engine.ts`) |
 | RNF-01..05 | ✅ |
 | RNF-06 | ✅ ~2000 posições: importar ≈ 170 ms (desktop) / ≈ 600 ms (CPU 4× mais lento, telemóvel médio); o ecrã de importação mostra o tempo medido |
-| RNF-07 | ✅ toda a lógica em `src/lib` (sem Preact); ecrãs só apresentam. 181 testes |
+| RNF-07 | ✅ toda a lógica em `src/lib` (sem Preact); ecrãs só apresentam. 209 testes |
 | RNF-08 | ✅ Lichess: 1 pedido de cada vez, ≥250 ms entre pedidos, pausa de 60 s após 429; cache 30 dias. Chess.com: pedidos em série, todos os meses, passados em cache permanente, mês atual 10 min |
 
 ### Limitações conhecidas
