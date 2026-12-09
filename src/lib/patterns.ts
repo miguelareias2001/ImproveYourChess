@@ -81,5 +81,6 @@ export function trendText(tr: Trend, unit = true): string {
 export const trendDir = (t: Trend) => Math.sign(Math.round(t.before * 10) - Math.round(t.after * 10));
 
 export function patternTitle(p: PatternFilter): string {
-  return p.category === 'opening' ? t('patterns.opening', { name: p.opening || t('patterns.unnamed') }) : CATEGORY[p.category];
+  // sem `opening` é o tipo inteiro (botão Treinar de "Erros por tipo"), não uma abertura sem nome
+  return p.category === 'opening' && p.opening !== undefined ? t('patterns.opening', { name: p.opening || t('patterns.unnamed') }) : CATEGORY[p.category];
 }

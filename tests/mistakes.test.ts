@@ -97,6 +97,7 @@ describe('padrões que mais custam', () => {
       ['opening', 'Siciliana', 2], ['tactic', undefined, 2], ['hanging', undefined, 1],
     ]);
     expect(patternTitle(top[0])).toBe('Abertura: Siciliana');
+    expect(patternTitle({ category: 'opening' })).toBe(CATEGORY.opening); // o tipo inteiro (Erros por tipo)
   });
 
   it('um lance raro para o teu nível pesa menos', () => {
