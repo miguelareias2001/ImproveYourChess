@@ -463,13 +463,6 @@ button.link { background: none; border: none; color: var(--blue); padding: 0; mi
 .feed-deltas b.up, .skill-num em.up { color: var(--good); }
 .feed-deltas b.down, .skill-num em.down { color: var(--bad); }
 
-/* desafios contra o Maia */
-.hooks { display: grid; gap: 8px; margin: 6px 0; }
-.hook { flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 12px 14px; border: none; color: #fff; }
-.hook span { font-size: 13px; font-weight: 500; opacity: 0.9; }
-.hook.revenge { background: linear-gradient(150deg, #e5484d, #b3262b); }
-.hook.past { background: linear-gradient(150deg, #5b6cf0, #3a46b8); }
-
 /* ficha: as seis competências */
 .skills { display: flex; flex-direction: column; gap: 14px; min-height: 120px; }
 .skill { display: flex; flex-direction: column; gap: 5px; }

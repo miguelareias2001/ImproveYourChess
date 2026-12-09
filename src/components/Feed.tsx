@@ -16,7 +16,6 @@ import { allCards, allPuzzles, getPlacement, loadGraph, loadLastGame, logReview,
 import type { Mistake, PuzzleRecord, Settings } from '../lib/types';
 import { Board, type Arrow, type BoardFx } from './Board';
 import { fightFor, FightHud, hitBoss, loadFights, missBoss, type Fight } from './BossHud';
-import { Hooks } from './Hooks';
 
 type Sheet = Map<Skill, SkillRating>;
 
@@ -387,7 +386,7 @@ function Position({ item, settings, title, opp, fights, lineTrainer, onPuzzle, o
   );
 }
 
-/** Fim da ronda: o resultado, o que mudou na ficha, os desafios e o que fazer a seguir. */
+/** Fim da ronda: o resultado, o que mudou na ficha e o que fazer a seguir. */
 function Finish({ r, after, onMore }: { r: Round; after: Sheet; onMore: () => void }) {
   const { settings, go, tab } = useApp();
   const [o, setO] = useState<Overview | null>(null);
@@ -414,7 +413,6 @@ function Finish({ r, after, onMore }: { r: Round; after: Sheet; onMore: () => vo
           })}
         </ul>
       )}
-      <Hooks />
       {focus?.next && <button class="ghost big" onClick={() => go({ name: 'train', plan: { kind: 'lesson', repId: focus.rep.id } })}>{t('train.nextLine', { name: focus.next.name })}</button>}
       {noAccount && <button class="ghost big" onClick={() => tab({ name: 'games' })}>{t('feed.connect')}</button>}
       {o && !o.reps.length && <button class="ghost big" onClick={() => go({ name: 'add' })}>{t('feed.pickOpenings')}</button>}

@@ -1,6 +1,5 @@
 import { useApp } from '../app';
 import { BossPath } from '../components/BossPath';
-import { Hooks } from '../components/Hooks';
 import { SkillSheet } from '../components/SkillSheet';
 import { TrainingStats } from '../components/StatCards';
 import { SyncSection } from '../components/Sync';
@@ -53,10 +52,6 @@ export function ProfileView() {
     <div class="page">
       <h1 class="page-title">{t('profile.title')}</h1>
       <SkillSheet />
-
-      <h2 class="section-title">{t('hooks.title')}</h2>
-      <Hooks />
-      <p class="muted small">{t('hooks.hintSection')}</p>
 
       <BossPath />
 

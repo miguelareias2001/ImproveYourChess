@@ -136,7 +136,7 @@ Bibliotecas: `chess.js` (regras, BSD-2), `ts-fsrs`, `idb`, `preact`, `uqr`, `vit
   até 3 linhas das aberturas que venceram; o resto (pelo menos 3) são problemas novos das competências mais fracas da ficha,
   100 pontos abaixo do teu rating nessa competência. Um erro à primeira (ou "Não sei", ou o relógio a zero) conta como falhado
   e mostra a solução; depois "Seguinte" ou deslizar para cima. Exercícios de um padrão com chefe ativo mostram o chefe: acertar
-  à primeira parte um escudo. No fim: os dias da semana com treino, acertos à primeira, escudos partidos, o que mudou na ficha, os desafios e
+  à primeira parte um escudo. No fim: os dias da semana com treino, acertos à primeira, escudos partidos, o que mudou na ficha e
   **Mais 10** (sem repetir posições do dia).
 - **Problemas:** ~5 000 problemas da base do Lichess (CC0) em `public/puzzles.txt`, gerados por `scripts/puzzles.mjs`
   (populares, muito jogados e com rating estável; 50 por competência e escalão de 100 pontos). Descarregam-se uma vez e
@@ -147,10 +147,6 @@ Bibliotecas: `chess.js` (regras, BSD-2), `ts-fsrs`, `idb`, `preact`, `uqr`, `vit
   Com menos de 5 problemas a barra é uma estimativa (às riscas). O número ao lado é a mudança em 30 dias. O chefe que ataca
   essa competência aparece por baixo da barra. **Teste de nível** (na primeira vez): 10 problemas alternando competências, cada
   resposta mexe o alvo cada vez menos (400, 300, … 30); começa 300 acima do teu rating de partidas (ou em 1000).
-- **Desafios** (no fim da ronda e na Ficha), contra o Maia: **Vingança** — a derrota mais recente dos últimos 14 dias,
-  recomeçada no teu pior erro (que não seja de relógio), contra o rating do adversário; **Tu de há 3 meses** — uma partida
-  nova contra o teu rating da partida mais perto de há 90 dias (pelo menos 60). Ganhas se der mate ou se acabares com ≥ 3
-  peões de vantagem; uma vingança ganha não volta a aparecer.
 - **Abertura:** caminho de lições por frequência (a primeira por aprender está a laranja; as seguintes bloqueadas)
   e **Linhas que sei**, agrupadas por variante, com **Praticar** (jogar de memória as já aprendidas).
 - **Teoria que cresce:** quando falta ≤ 1 lição numa abertura automática ou do catálogo (e o Lichess está ligado), a app
@@ -245,8 +241,8 @@ incluindo a GPL e o link para o código do Stockfish; abre-se em Perfil → Avan
 ## Némesis — primeira expedição jogável
 
 O início dá acesso à **fortaleza das peças**, uma expedição de oito encontros contra **O Devorador**.
-Pode começar sem conta. O treino diário, o diagnóstico de nível, as aberturas, os chefes anteriores e
-os desafios contra o Maia continuam acessíveis. Há dois percursos, três vidas por tentativa,
+Pode começar sem conta. O treino diário, o diagnóstico de nível, as aberturas e os chefes
+anteriores continuam acessíveis. Há dois percursos, três vidas por tentativa,
 previsões de ameaças, defesas abertas, uma posição tranquila e um duelo em duas fases.
 Na segunda fase é preciso jogar também depois da resposta do adversário.
 

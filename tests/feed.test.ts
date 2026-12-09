@@ -1,10 +1,9 @@
 import { createEmptyCard } from 'ts-fsrs';
 import { describe, expect, it } from 'vitest';
 import { buildFeed, FEED_SIZE, itemKey } from '../src/lib/feed';
-import { pastSelf, revenge } from '../src/lib/hooks';
 import { parsePack, pickPuzzle, PuzzleSession, type Pack, type PackSkill, type Puzzle, type Skill } from '../src/lib/puzzles';
 import { placementRating, skillSheet, SKILLS, timeLimit, weakestFirst, type SkillRating } from '../src/lib/skills';
-import type { ChessComGameRecord, Mistake, PuzzleRecord } from '../src/lib/types';
+import type { Mistake, PuzzleRecord } from '../src/lib/types';
 
 const NOW = new Date('2026-10-05T12:00:00Z').getTime();
 const DAY = 86_400_000;
@@ -12,8 +11,8 @@ const DAY = 86_400_000;
 const puzzle = (id: string, skill: PackSkill, rating: number): Puzzle => ({ id, fen: '', moves: [], rating, skill, motif: '' });
 const pack = (): Pack => new Map((['tactic', 'calc', 'endgame', 'opening', 'safety'] as PackSkill[]).map((s) => [s, Array.from({ length: 30 }, (_, i) => puzzle(`${s}${i}`, s, 600 + i * 50))]));
 const rec = (id: string, skill: Skill, rating: number, ok: boolean, ts: number, extra: Partial<PuzzleRecord> = {}): PuzzleRecord => ({ id, skill, rating, ok, ts, ...extra });
-const mk = (key: string, gameUrl: string, loss: number, category: Mistake['category'] = 'tactic'): Mistake => ({
-  key, fen: '', lastMove: '', played: '', best: [], pv: [], reply: [], category, loss, hard: false,
+const mk = (key: string, gameUrl: string, loss: number): Mistake => ({
+  key, fen: '', lastMove: '', played: '', best: [], pv: [], reply: [], category: 'tactic', loss, hard: false,
   gameUrl, ply: 20, endTime: 0, opening: 'Italiana', color: 'white', card: createEmptyCard(new Date(NOW)), errors: 0,
 });
 const flat = (r: number) => new Map<Skill, SkillRating>(SKILLS.map((s) => [s, { rating: r, delta: 0, n: 10 }]));
@@ -105,24 +104,5 @@ describe('feed', () => {
     const due = rec('tactic3', 'tactic', 750, false, NOW - 5 * DAY, { card: createEmptyCard(new Date(NOW - DAY)) });
     const items = buildFeed({ ...base, puzzles: [due], lastGame: [], mistakes: [] });
     expect(items.find((i) => i.kind === 'puzzle' && i.review)).toMatchObject({ p: { id: 'tactic3' } });
-  });
-});
-
-describe('desafios', () => {
-  const g = (url: string, daysAgo: number, extra: Partial<ChessComGameRecord> = {}): ChessComGameRecord => ({
-    url, endTime: NOW - daysAgo * DAY, color: 'white', result: 'loss', opening: 'Italiana', lastBookLine: '', moves: [], rating: 1200, oppRating: 1300, ...extra,
-  });
-
-  it('vingança: a derrota mais recente por vingar com um erro que não é de relógio, no pior erro', () => {
-    const games = [g('a', 1), g('b', 2), g('c', 20), g('d', 0.5, { result: 'win' })];
-    const mistakes = [mk('a1', 'a', 3, 'time'), mk('b1', 'b', 1), mk('b2', 'b', 2), mk('c1', 'c', 1)];
-    expect(revenge(games, mistakes, new Set(), NOW)).toMatchObject({ game: { url: 'b' }, m: { key: 'b2' }, rating: 1300 });
-    expect(revenge(games, mistakes, new Set(['b']), NOW)).toBeNull();
-    expect(revenge([g('l', 1, { site: 'lichess', oppRating: 1800 })], [mk('l1', 'l', 1)], new Set(), NOW)!.rating).toBeLessThan(1800);
-  });
-
-  it('tu de há 3 meses: a partida mais perto de há 90 dias, com pelo menos 60', () => {
-    expect(pastSelf([g('a', 30), g('b', 85, { rating: 1050 }), g('c', 200, { rating: 900 })], NOW)).toEqual({ rating: 1050, months: 3 });
-    expect(pastSelf([g('a', 30)], NOW)).toBeNull();
   });
 });

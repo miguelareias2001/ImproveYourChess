@@ -42,9 +42,6 @@ export type TrainPlan =
 /** Uma posição do duelo com um chefe: `at` de `of`. */
 export interface Duel { key: string; at: number; of: number; p: PatternFilter }
 
-/** Desafio contra o Maia: vingar uma derrota (ao rating do adversário) ou tu de há uns meses (ao teu rating de então). */
-export type Vs = { kind: 'revenge'; rating: number; url: string } | { kind: 'past'; rating: number; months: number };
-
 export type Route =
   | { name: 'home' }
   | { name: 'expedition' }
@@ -54,7 +51,7 @@ export type Route =
   | { name: 'profile' }
   | { name: 'opening'; repId: string }
   | { name: 'train'; plan: TrainPlan }
-  | { name: 'play'; fen: string; color: Color; ply: number; duel?: Duel; vs?: Vs } // contra o Maia a partir desta posição
+  | { name: 'play'; fen: string; color: Color; ply: number; duel?: Duel } // contra o Maia a partir desta posição
   | { name: 'add'; color?: Color }
   | { name: 'builder'; repId?: string; fen?: string }
   | { name: 'pgn' }
@@ -260,7 +257,7 @@ export function App() {
       {route.name === 'profile' && <ProfileView />}
       {route.name === 'opening' && <OpeningView repId={route.repId} />}
       {route.name === 'train' && <TrainView key={route} plan={route.plan} />}
-      {route.name === 'play' && <PlayView key={route} fen={route.fen} color={route.color} ply={route.ply} duel={route.duel} vs={route.vs} />}
+      {route.name === 'play' && <PlayView key={route} fen={route.fen} color={route.color} ply={route.ply} duel={route.duel} />}
       {route.name === 'add' && <AddOpeningView color={route.color} />}
       {route.name === 'builder' && <BuilderView repId={route.repId} fen={route.fen} />}
       {route.name === 'pgn' && <PgnView />}

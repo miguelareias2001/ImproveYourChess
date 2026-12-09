@@ -312,12 +312,3 @@ export async function getPlacement(): Promise<number | undefined> {
 export async function setPlacement(rating: number) {
   await (await db()).put('kv', { rating, ts: Date.now() }, 'placement');
 }
-
-/** Partidas que já vingaste (url). */
-export async function avengedGames(): Promise<Set<string>> {
-  return new Set(((await (await db()).get('kv', 'avenged')) ?? []) as string[]);
-}
-
-export async function markAvenged(url: string) {
-  await (await db()).put('kv', [...(await avengedGames()), url], 'avenged');
-}
