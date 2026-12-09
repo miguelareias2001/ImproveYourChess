@@ -2,7 +2,9 @@ import { useEffect, useState } from 'preact/hooks';
 import { renderSVG } from 'uqr';
 import { useApp } from '../app';
 import { getSettings } from '../lib/db';
-import { formatSyncCode, getSyncState, joinSync, leaveSync, newSyncCode, parseSyncCode, syncLink, cloudSync } from '../lib/cloudsync';
+import { formatSyncCode, getSyncState, joinSync, leaveSync, newSyncCode, parseSyncCode, syncLink, cloudSync, deleteSyncData } from '../lib/cloudsync';
+import { syncUploadAllowed } from '../lib/licence';
+import { ProNote, usePlan } from './Pro';
 import { locale, t } from '../lib/i18n';
 
 /** Campo para ligar este aparelho com o código (ou o link) de outro. Recarrega a app com os dados juntos. */
@@ -40,9 +42,12 @@ export function SyncSection() {
   const [state, setState] = useState<{ code: string; at?: number } | null | undefined>(undefined);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const plan = usePlan();
   const reload = () => getSyncState().then(setState);
   useEffect(() => { reload(); }, []);
   if (state === undefined) return null;
+  // com o paywall ligado e sem Pro: este aparelho só recebe (o servidor só aceita envios com uma chave Pro)
+  const readOnly = !!plan && !syncUploadAllowed(plan) && <div class="sync-panel"><ProNote text={t('pro.lock.sync')} /></div>;
 
   async function run(fn: () => Promise<number | null>) {
     setBusy(true);
@@ -60,6 +65,21 @@ export function SyncSection() {
   async function create() {
     await run(() => joinSync(newSyncCode()));
     setOpen(true);
+  }
+
+  async function erase() {
+    if (!confirm(t('sync.deleteConfirm'))) return;
+    setBusy(true);
+    try {
+      await deleteSyncData();
+      toast(t('sync.deleted'));
+      setOpen(false);
+    } catch (e) {
+      toast(t('app.error', { msg: (e as Error).message }));
+    } finally {
+      setBusy(false);
+      reload();
+    }
   }
 
   async function leave() {
@@ -85,9 +105,10 @@ export function SyncSection() {
           <div><b>{t('sync.title')}</b><div class="muted small">{t('sync.offHint')}</div></div>
           <span class="chev">{open ? '⌄' : '›'}</span>
         </div>
+        {open && readOnly}
         {open && (
           <div class="sync-panel">
-            <button class="small-btn" disabled={busy} onClick={create}>{t('sync.create')}</button>
+            {!readOnly && <button class="small-btn" disabled={busy} onClick={create}>{t('sync.create')}</button>}
             <p class="muted small">{t('sync.haveCode')}</p>
             <SyncJoin />
           </div>
@@ -104,6 +125,7 @@ export function SyncSection() {
         <div><b>{t('sync.title')}</b><div class="muted small">{when ? t('sync.onHint', { when }) : t('sync.never')}</div></div>
         <button class="small-btn ghost" disabled={busy} onClick={() => run(cloudSync)}>{t('sync.now')}</button>
       </div>
+      {readOnly}
       <div class="item" onClick={() => setOpen(!open)}><b>{t('sync.showCode')}</b><span class="chev">{open ? '⌄' : '›'}</span></div>
       {open && (
         <div class="sync-panel">
@@ -116,6 +138,7 @@ export function SyncSection() {
           </div>
         </div>
       )}
+      <div class="item" onClick={busy ? undefined : erase}><div><b>{t('sync.delete')}</b><div class="muted small">{t('sync.deleteHint')}</div></div><span class="chev">›</span></div>
     </>
   );
 }

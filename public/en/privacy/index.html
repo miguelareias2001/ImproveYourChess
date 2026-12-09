@@ -40,7 +40,8 @@
     <li>the Chess.com and Lichess usernames you entered;</li>
     <li>your imported games (moves, clock times, result, opening, your rating and your opponent's, game link) and cached Lichess and Chess.com responses;</li>
     <li>your opening repertoires, the mistakes found in your games, exercises, the puzzles you solved, your review history and your skill sheet;</li>
-    <li>the app settings (language, exercises per day, etc.);</li>
+    <li>the app settings (language, exercises per day, etc.), including the Pro licence key, if you pasted one;</li>
+    <li>the date your Pro trial started and the result of the last licence key check;</li>
     <li>your Lichess access token, if you signed in with Lichess.</li>
   </ul>
   <p>During “Sign in with Lichess” the app briefly keeps a random verification code in <code>localStorage</code>; it deletes it when Lichess answers. The service worker caches the app files and the analysis engines so they work offline. The app asks the browser not to evict this data when space runs low.</p>
@@ -70,10 +71,11 @@
   <p>Only if you turn on Profile → Sync devices:</p>
   <ul>
     <li>Your device creates a random 26-character code. From the code, your device derives an identifier (SHA-256 hash) and an AES-GCM encryption key. The code and the key are never sent.</li>
-    <li>The server only receives the identifier and a block compressed and encrypted on your device with that key. The block contains your repertoires, cards and review history, imported games, mistakes and exercises, solved puzzles and settings, including your Chess.com and Lichess usernames. It does not contain the Lichess token.</li>
+    <li>The server only receives the identifier and a block compressed and encrypted on your device with that key. The block contains your repertoires, cards and review history, imported games, mistakes and exercises, solved puzzles and settings, including your Chess.com and Lichess usernames, the Pro licence key (so your other devices activate on their own) and the trial start date. It does not contain the Lichess token.</li>
+    <li>With the Pro plan switched on, to store a new block your device also sends the licence key, which the server checks with Polar (see section 7). Reading the block needs no key.</li>
     <li>Without the code we cannot read the content. Anyone with your code can: keep it private.</li>
     <li>The block is stored in Cloudflare Workers KV, in the Cloudflare Pages service that hosts the site, up to 20 MB per code. Each sync replaces the previous block.</li>
-    <li>Retention: <!-- TODO-FOUNDER: set a retention period for sync blocks and how to request deletion. Today the app has no button to delete the block from the server ("Disconnect this device" only disconnects locally) and the server never deletes blocks on its own. -->today blocks have no automatic expiry: they stay on the server until you ask for them to be deleted, using the contact in section 1. Turning sync off on a device does not delete the block from the server.</li>
+    <li>Retention: <!-- TODO-FOUNDER: decide whether abandoned blocks get an automatic expiry. -->blocks have no automatic expiry: they stay on the server until you delete them. Profile → Sync devices → <strong>Delete the data on the server</strong> deletes the block immediately; only the identifier (hash) remains, marked as deleted, so other devices with the same code do not upload the data again. Turning sync off on a device does not delete the block from the server. You can also ask for deletion using the contact in section 1.</li>
   </ul>
   <p>Legal basis: performing the service you asked for when you turned on sync.</p>
 
@@ -81,10 +83,11 @@
   <p>The site and the app are served by Cloudflare (Cloudflare Pages). Like any web server, Cloudflare processes your IP address and technical request data (browser, time, page) to deliver the files and protect the service from abuse. We use no cookies, analytics or advertising. <!-- TODO-FOUNDER: confirm in the Cloudflare dashboard that Web Analytics is off for the project, or say here that it is on; state whether there is a data processing agreement (DPA) with Cloudflare and the basis for transfers outside the EEA --></p>
 
   <h2>7. Payments</h2>
-  <p>The core of the app is free and involves no payment. If you buy the Pro plan, the sale is handled by a reseller (merchant of record), which takes care of payment, VAT and the invoice under its own privacy policy; card details stay with the reseller and never pass through us. <!-- TODO-FOUNDER: reseller name and link to its policy; what data we receive from it (e.g. email and purchase status) and how long we keep it for tax purposes --></p>
+  <p>The core of the app is free and involves no payment. If you buy the Pro plan, the sale is handled by a reseller (merchant of record), which takes care of payment, VAT and the invoice under its own privacy policy; card details stay with the reseller and never pass through us. The reseller is <a href="https://polar.sh/legal/privacy-policy">Polar</a>. <!-- TODO-FOUNDER: what data we receive from Polar (e.g. email and purchase status) and how long we keep it for tax purposes --></p>
+  <p><strong>Licence key.</strong> After the purchase, Polar gives you a licence key. When you paste it into the app, and then at most once a day, the app sends the key to our Cloudflare function (<code>/api/licence</code>), which asks Polar whether it is active and answers only “active” or “not active”. The key is not written to our logs; Polar's answer is cached by Cloudflare for up to 24 hours, stored under a hash of the key rather than the key itself. Polar receives the key and our organisation identifier and links the check to your purchase. We send Polar none of your training data. Legal basis: performance of the contract (the Pro plan you bought).</p>
 
   <h2>8. Your rights</h2>
-  <p>Under the GDPR you can ask to access, correct, delete, restrict or port your data, and object to its processing. Since almost all data lives only on your device, you can exercise most of these rights yourself: export a backup (portability) or clear the site data in your browser (deletion). For the sync block, contact us at the email in section 1. You also have the right to complain to your country's data protection authority (in Portugal, the CNPD).</p>
+  <p>Under the GDPR you can ask to access, correct, delete, restrict or port your data, and object to its processing. Since almost all data lives only on your device, you can exercise most of these rights yourself: export a backup (portability) or clear the site data in your browser (deletion). For the sync block, use the <strong>Delete the data on the server</strong> button (section 5) or contact us at the email in section 1. Purchase data is held by Polar: ask Polar or us. You also have the right to complain to your country's data protection authority (in Portugal, the CNPD).</p>
 
   <h2>9. Children</h2>
   <p>The app does not ask for your age or any identifying data. Using Lichess and Chess.com is subject to those services' age rules. <!-- TODO-FOUNDER: minimum age to buy/use, if any --></p>

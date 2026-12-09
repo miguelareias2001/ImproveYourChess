@@ -16,6 +16,7 @@ import { DEFAULT_START, PLACEMENT_STEPS, placementRating, placementSkill, placem
 import { allCards, allPuzzles, getPlacement, loadGraph, loadLastGame, logReview, mistakesToday, newIntroducedToday, putCard, recordPuzzle, setPlacement, startOfToday } from '../lib/store';
 import type { Mistake, PuzzleRecord, Settings } from '../lib/types';
 import { Board, type Arrow } from './Board';
+import { ProNote, usePlan } from './Pro';
 
 /** A ronda de hoje: fica enquanto a app está aberta (sair do Hoje e voltar continua onde ias). */
 interface Round {
@@ -413,6 +414,7 @@ function Position({ item, settings, title, opp, lineTrainer, onPuzzle, onResult,
 /** Fim da ronda: o resultado e o que fazer a seguir. */
 function Finish({ r, onMore }: { r: Round; onMore: () => void }) {
   const { settings, go, tab } = useApp();
+  const plan = usePlan();
   const [o, setO] = useState<Overview | null>(null);
   useEffect(() => { loadOverview().then(setO); }, []);
   const days = t('train.weekdays').split(' ');
@@ -429,6 +431,7 @@ function Finish({ r, onMore }: { r: Round; onMore: () => void }) {
       </div>
       {focus?.next && <button class="ghost big" onClick={() => go({ name: 'train', plan: { kind: 'lesson', repId: focus.rep.id } })}>{t('train.nextLine', { name: focus.next.name })}</button>}
       {noAccount && <button class="ghost big" onClick={() => tab({ name: 'games' })}>{t('feed.connect')}</button>}
+      {!noAccount && plan?.kind === 'free' && <ProNote text={t('pro.lock.mistakes')} />}
       {o && !o.reps.length && <button class="ghost big" onClick={() => go({ name: 'add' })}>{t('feed.pickOpenings')}</button>}
       <button class="cta big" onClick={onMore}>{t('feed.more')}</button>
     </div>

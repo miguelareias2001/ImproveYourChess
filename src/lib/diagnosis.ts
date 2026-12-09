@@ -1,6 +1,7 @@
 import { analyseGame, acceptedShare, DIAGNOSIS_V, HARD_SHARE, type Evaluate, type IsHard } from './diagnose';
 import { db, getSettings } from './db';
 import { stockfish } from './engine';
+import { diagnosisLimit, isPro, startTrial } from './licence';
 import type { EngineLine } from './uci';
 import { chessComScale, humanPolicy } from './play';
 import { createEmptyCard } from 'ts-fsrs';
@@ -26,16 +27,20 @@ function hardFor(g: ChessComGameRecord, s: Settings): IsHard {
  * O Stockfish corre noutro fio, por isso o ecrã não congela. Cada partida grava-se à parte:
  * se a app fechar a meio, continua onde ficou. null se já houver uma análise em curso.
  * Enquanto `paused()` (a treinar ou a jogar), espera: o motor e o processador ficam para ti.
+ * No plano grátis (ver `licence.ts`) analisa só até haver 20 partidas analisadas.
  */
 export async function analyseGames(onProgress: (done: number, total: number, found: number) => void, limit = 100, paused = () => false): Promise<{ games: number; found: number } | null> {
   if (busy) return null;
   busy = true;
   try {
     const d = await db();
-    const todo = (await d.getAll('games'))
-      .filter((g) => g.moves && (g.analysed ?? 0) < DIAGNOSIS_V)
+    const games = (await d.getAll('games')).filter((g) => g.moves);
+    const done = games.filter((g) => (g.analysed ?? 0) >= DIAGNOSIS_V).length;
+    const todo = games
+      .filter((g) => (g.analysed ?? 0) < DIAGNOSIS_V)
       .sort((a, b) => b.endTime - a.endTime)
-      .slice(0, limit);
+      .slice(0, diagnosisLimit(limit, done, await isPro()));
+    if (todo.length) await startTrial(); // a experiência do Pro conta a partir da primeira análise
     const s = await getSettings();
     const sf = stockfish();
     // as partidas repetem posições (aberturas): cada uma avalia-se uma vez por análise

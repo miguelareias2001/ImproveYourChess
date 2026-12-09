@@ -1,6 +1,7 @@
 import { cleanSettings, reviveDates } from './backup';
-import { db, quiet, RETIRED_KV, writeCount } from './db';
+import { db, getSettings, quiet, RETIRED_KV, writeCount } from './db';
 import { t } from './i18n';
+import { currentPlan, syncUploadAllowed } from './licence';
 import type { Settings } from './types';
 
 /**
@@ -94,6 +95,9 @@ export function merge(local: Snapshot, remote: Snapshot): Merge {
 
   const kv = new Map(kvR);
   for (const [k, v] of kvL) kv.set(k, v); // o resto (resumo das partidas…): o deste aparelho, senão o do outro
+  // a experiência do Pro conta desde a primeira análise em qualquer aparelho: não recomeça noutro
+  const trial = [kvL.get('trialStart'), kvR.get('trialStart')].filter((x): x is number => typeof x === 'number');
+  if (trial.length) kv.set('trialStart', Math.min(...trial));
   kv.set('tombstones', [...tomb].sort(([a], [b]) => (a < b ? -1 : 1)));
   const sL = kvL.get('settings') as Partial<Settings> | undefined;
   const sR = kvR.get('settings') as Partial<Settings> | undefined;
@@ -106,6 +110,9 @@ export function merge(local: Snapshot, remote: Snapshot): Merge {
 }
 
 // ---- base de dados
+
+/** Chaves `kv` que ficam só neste aparelho. */
+const LOCAL_KV = ['sync', 'imported', 'licence'];
 
 /** Lê os dados deste aparelho, junta os do outro e grava o resultado, tudo numa transação. */
 async function mergeIntoDb(remote: Snapshot): Promise<{ merged: Snapshot; changed: number }> {
@@ -120,8 +127,8 @@ async function mergeIntoDb(remote: Snapshot): Promise<{ merged: Snapshot; change
   const keys = (await tx.objectStore('kv').getAllKeys()) as string[];
   const vals = await tx.objectStore('kv').getAll();
   const settings = vals[keys.indexOf('settings')] as Settings | undefined;
-  // `imported` diz que partidas já entraram no resumo deste aparelho (`gameStats`)
-  local.kv = keys.map((k, i): [string, unknown] => [k, k === 'settings' ? shared(vals[i] as Settings) : vals[i]]).filter(([k]) => k !== 'sync' && k !== 'imported');
+  // `imported` diz que partidas já entraram no resumo deste aparelho (`gameStats`); `licence`: cada aparelho valida a chave
+  local.kv = keys.map((k, i): [string, unknown] => [k, k === 'settings' ? shared(vals[i] as Settings) : vals[i]]).filter(([k]) => !LOCAL_KV.includes(k));
 
   const { merged, put, del, kvPut } = merge(local, remote);
   const ops: Promise<unknown>[] = [];
@@ -232,14 +239,19 @@ export async function cloudSync(now = Date.now): Promise<number | null> {
   try {
     const { id, key } = await secrets(st.code);
     const res = await fetch(endpoint(id), { cache: 'no-store' });
+    if (res.status === 410) { await setSyncState(null); throw new Error(t('sync.gone')); } // apagados noutro aparelho
     // sem a Function (p. ex. vite preview) o pedido cai na página da app: tratar como servidor em falta
     const bad = !res.ok ? res.status !== 404 : res.headers.get('Content-Type')?.includes('text/html');
     if (bad) throw new Error(t('sync.server', { status: res.ok ? 503 : res.status }));
     const remote = res.ok ? await unseal(key, await res.arrayBuffer()) : null;
     const { merged, changed } = await mergeIntoDb(remote ?? EMPTY);
     const body = canon(merged);
-    if (!remote || body !== canon(remote)) {
-      const up = await fetch(endpoint(id), { method: 'PUT', body: await seal(key, body), headers: { 'Content-Type': 'application/octet-stream' } });
+    // sem Pro (com o paywall ligado) este aparelho só recebe: o servidor só aceita envios com uma chave Pro
+    if ((!remote || body !== canon(remote)) && syncUploadAllowed(await currentPlan(now()))) {
+      const licence = (await getSettings()).licenceKey.trim();
+      const up = await fetch(endpoint(id), { method: 'PUT', body: await seal(key, body), headers: { 'Content-Type': 'application/octet-stream', ...(licence && { 'X-Licence-Key': licence }) } });
+      if (up.status === 402) throw new Error(t('sync.needsPro'));
+      if (up.status === 410) { await setSyncState(null); throw new Error(t('sync.gone')); }
       if (!up.ok) throw new Error(t('sync.server', { status: up.status }));
     }
     await setSyncState({ ...st, at: now() });
@@ -272,3 +284,16 @@ export async function joinSync(code: string): Promise<number | null> {
 
 /** Desliga este aparelho (os dados ficam cá e no servidor). */
 export const leaveSync = () => setSyncState(null);
+
+/**
+ * Apaga do servidor os dados deste código (pedido de eliminação) e desliga este aparelho. Os dados deste
+ * aparelho ficam; os outros aparelhos ligados ao mesmo código desligam-se na próxima sincronização.
+ */
+export async function deleteSyncData(): Promise<void> {
+  const st = await getSyncState();
+  if (!st) return;
+  const { id } = await secrets(st.code);
+  const res = await fetch(endpoint(id), { method: 'DELETE' });
+  if (!res.ok || res.headers.get('Content-Type')?.includes('text/html')) throw new Error(t('sync.server', { status: res.ok ? 503 : res.status }));
+  await setSyncState(null);
+}

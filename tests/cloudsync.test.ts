@@ -1,8 +1,8 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { onRequest } from '../functions/api/sync/[id]';
-import { autoCloudSync, cloudSync, getSyncState, joinSync, merge, newSyncCode, parseSyncCode, type Snapshot } from '../src/lib/cloudsync';
+import { autoCloudSync, cloudSync, deleteSyncData, getSyncState, joinSync, merge, newSyncCode, parseSyncCode, type Snapshot } from '../src/lib/cloudsync';
 import { db, getSettings, resetDbHandle, saveSettings } from '../src/lib/db';
 import { START } from '../src/lib/fen';
 import { gradeCard } from '../src/lib/srs';
@@ -11,17 +11,25 @@ import { allCards, deleteRepertoire, importPgn, listRepertoires, logReview, putC
 // servidor falso: guarda o último bloco enviado para cada id
 const server = new Map<string, ArrayBuffer>();
 let puts = 0;
+const putHeaders: Headers[] = [];
 vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
   const id = url.split('/').pop()!;
+  const data = server.get(id);
+  if (data?.byteLength === 0) return new Response('deleted', { status: 410 });
   if (init?.method === 'PUT') {
     puts++;
+    putHeaders.push(new Headers(init.headers));
     server.set(id, await new Response(init.body).arrayBuffer());
     return new Response(null, { status: 204 });
   }
-  const data = server.get(id);
+  if (init?.method === 'DELETE') {
+    server.set(id, new ArrayBuffer(0));
+    return new Response(null, { status: 204 });
+  }
   return data ? new Response(data) : new Response('not found', { status: 404 });
 });
 afterAll(() => vi.unstubAllGlobals());
+afterEach(() => vi.unstubAllEnvs());
 
 /** Muda de aparelho: cada um tem a sua base de dados. */
 const devices = new Map<string, IDBFactory>();
@@ -159,8 +167,54 @@ describe('sincronização entre aparelhos', () => {
     expect((await onRequest({ request: req('PUT', new Uint8Array([1, 2, 3])), env, params: { id } })).status).toBe(204);
     const got = await onRequest({ request: req('GET'), env, params: { id } });
     expect(new Uint8Array(await got.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
-    expect((await onRequest({ request: req('DELETE'), env, params: { id } })).status).toBe(405);
+    expect((await onRequest({ request: req('POST'), env, params: { id } })).status).toBe(405);
     expect((await onRequest({ request: req('GET'), env, params: { id: 'x' } })).status).toBe(400);
     expect((await onRequest({ request: req('GET'), env: {}, params: { id } })).status).toBe(503);
+  });
+
+  it('experiência do Pro: a data mais antiga vence e não recomeça noutro aparelho', () => {
+    const base = { v: 1, stores: { repertoires: [], repMoves: [], cards: [], reviews: [], gaps: [], games: [], mistake: [], puzzle: [] } };
+    const local: Snapshot = { ...base, kv: [['trialStart', 500]] };
+    const remote: Snapshot = { ...base, kv: [['trialStart', 300]] };
+    expect(new Map(merge(local, remote).merged.kv).get('trialStart')).toBe(300);
+    expect(new Map(merge({ ...base, kv: [] }, remote).kvPut).get('trialStart')).toBe(300);
+    expect(new Map(merge(remote, local).merged.kv).get('trialStart')).toBe(300);
+  });
+
+  it('paywall ligado sem Pro: este aparelho só recebe; com Pro envia com a chave; a chave viaja nas definições', async () => {
+    vi.stubEnv('VITE_CHECKOUT_URL', 'https://buy.polar.sh/x');
+    device('pro-a');
+    await importPgn({ text: '1. c4 *', name: 'Inglesa', color: 'white' });
+    await saveSettings({ ...(await getSettings()), licenceKey: 'IYC-KEY-123456' });
+    await (await db()).put('kv', { key: 'IYC-KEY-123456', pro: true, until: Date.now() + 86_400_000, checkedAt: Date.now() }, 'licence');
+    const code = newSyncCode();
+    const before = puts;
+    await joinSync(code);
+    expect(puts).toBe(before + 1);
+    expect(putHeaders.at(-1)!.get('X-Licence-Key')).toBe('IYC-KEY-123456');
+
+    device('trial-b'); // experiência: lê, não envia
+    await importPgn({ text: '1. d4 *', name: 'Dama', color: 'white' });
+    await joinSync(code);
+    expect(puts).toBe(before + 1);
+    expect((await listRepertoires()).map((r) => r.name).sort()).toEqual(['Dama', 'Inglesa']);
+    expect((await getSettings()).licenceKey).toBe('IYC-KEY-123456'); // ativa-se sozinho quando validar
+    expect(await (await db()).get('kv', 'licence')).toBeUndefined(); // a validação é de cada aparelho
+  });
+
+  it('apagar os dados do servidor desliga este aparelho e os outros na sincronização seguinte', async () => {
+    device('del-a');
+    await importPgn({ text: '1. e4 c5 *', name: 'Siciliana', color: 'white' });
+    const code = newSyncCode();
+    await joinSync(code);
+    device('del-b');
+    await joinSync(code);
+    device('del-a');
+    await deleteSyncData();
+    expect(await getSyncState()).toBeNull();
+    expect(await listRepertoires()).toHaveLength(1); // os dados deste aparelho ficam
+    device('del-b');
+    await expect(cloudSync()).rejects.toThrow('apagados');
+    expect(await getSyncState()).toBeNull();
   });
 });

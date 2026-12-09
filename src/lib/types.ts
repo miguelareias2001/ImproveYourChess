@@ -179,6 +179,7 @@ export interface Settings {
   onboarded: boolean;
   focusRepId?: string; // abertura de onde vem a lição do "Treino de hoje"
   language: 'auto' | 'pt' | 'en'; // auto: a língua do navegador
+  licenceKey: string; // chave do Pro (Polar); viaja na sincronização para os outros aparelhos ativarem sozinhos
   updatedAt?: number; // última mudança de uma definição partilhada entre aparelhos
 }
 
@@ -200,4 +201,5 @@ export const DEFAULT_SETTINGS: Settings = {
   lichessUsername: '',
   onboarded: false,
   language: 'auto',
+  licenceKey: '',
 };
