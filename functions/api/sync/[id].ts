@@ -5,11 +5,12 @@
  *
  * GET: livre. PUT: com SYNC_REQUIRES_PRO=1 (e POLAR_ORG_ID), só com uma chave Pro no cabeçalho X-Licence-Key; sem
  * essa variável, livre. Liga-se por último, depois de publicado o build com VITE_CHECKOUT_URL: as apps antigas não
- * enviam a chave. Se a Polar não responder, uma chave com formato válido passa (o bloco é cifrado; não se bloqueia quem pagou).
+ * enviam a chave. Se a Polar não responder (em baixo, 429, outro 4xx), só passa uma chave já confirmada como Pro nos
+ * últimos 30 dias (não se bloqueia quem pagou; uma chave inventada não aproveita a falha).
  * DELETE: apaga os dados (pedido de eliminação). Fica no lugar um registo vazio: o código deixa de funcionar
  * (410) em todos os aparelhos, para que outro aparelho ligado não volte a enviar os dados apagados.
  */
-import { KEY_RE, validateKey, type LicenceEnv } from '../licence';
+import { KEY_RE, lastKnownPro, validateKey, type LicenceEnv } from '../licence';
 
 interface KV {
   get(key: string, type: 'arrayBuffer'): Promise<ArrayBuffer | null>;
@@ -37,7 +38,7 @@ export async function onRequest({ request, env, params }: Ctx): Promise<Response
       const key = request.headers.get('X-Licence-Key')?.trim() ?? '';
       if (!KEY_RE.test(key)) return new Response('pro required', { status: 402 });
       const v = await validateKey(env, key);
-      if (v && !v.pro) return new Response('pro required', { status: 402 }); // v null: Polar sem resposta, deixa passar
+      if (v ? !v.pro : !(await lastKnownPro(key))) return new Response(v ? 'pro required' : 'licence server unavailable', { status: v ? 402 : 503 });
     }
     const body = await request.arrayBuffer();
     if (body.byteLength > MAX) return new Response('too large', { status: 413 });
