@@ -37,8 +37,10 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,txt}'], // txt: o livro de aberturas (src/lib/book.ts) e os problemas (src/lib/puzzles.ts)
-        globIgnores: ['engine/**'],
+        // as páginas estáticas do site (apresentação, privacidade, termos) não entram na app: vêm sempre da rede
+        globIgnores: ['engine/**', 'pt/**', 'en/**', 'site/**', 'robots.txt'],
         navigateFallback: 'index.html',
+        navigateFallbackDenylist: [/^\/(pt|en)(\/|$)/],
         // Motores (Stockfish, Maia e o WebAssembly do onnxruntime): descarregados só quando são precisos, depois sempre da cache.
         runtimeCaching: [{ urlPattern: /\/engine\/|\.wasm$/, handler: 'CacheFirst', options: { cacheName: engineCache, cacheableResponse: { statuses: [200] } } }],
       },

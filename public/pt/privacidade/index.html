@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Política de privacidade — Improve Your Chess</title>
+<meta name="description" content="Que dados a Improve Your Chess guarda, onde ficam e para onde vão: quase tudo fica no teu aparelho.">
+<meta name="theme-color" content="#f4f3f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e131b" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="https://improveyourchess.pages.dev/pt/privacidade/">
+<link rel="alternate" hreflang="pt" href="https://improveyourchess.pages.dev/pt/privacidade/">
+<link rel="alternate" hreflang="en" href="https://improveyourchess.pages.dev/en/privacy/">
+<link rel="alternate" hreflang="x-default" href="https://improveyourchess.pages.dev/en/privacy/">
+<link rel="icon" href="../../icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../site/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Saltar para o conteúdo</a>
+<header class="wrap top">
+  <a class="logo" href="../">Improve<span>Your</span>Chess</a>
+  <nav aria-label="Principal">
+    <a href="../../en/privacy/" hreflang="en" lang="en" title="English">EN</a>
+    <a class="btn btn-primary btn-small" href="../../">Abrir a app</a>
+  </nav>
+</header>
+
+<main id="main" class="legal">
+  <h1>Política de privacidade</h1>
+  <p class="updated">Última atualização: 9 de dezembro de 2026</p>
+
+  <p><strong>Em resumo:</strong> a Improve Your Chess não tem contas, nem anúncios, nem cookies, nem ferramentas de estatística ou rastreio. As tuas partidas, exercícios e progresso ficam guardados no teu aparelho. A app fala diretamente com o Lichess e o Chess.com para ir buscar as tuas partidas e dados de aberturas. Só se ligares a sincronização entre aparelhos é que um bloco de dados cifrado no teu aparelho fica no nosso servidor, e nós não o conseguimos ler.</p>
+
+  <h2>1. Quem é o responsável</h2>
+  <p>A Improve Your Chess é um projeto de um programador individual em Portugal, que é o responsável pelo tratamento dos dados. <!-- TODO-FOUNDER: nome legal (pessoa ou empresa), NIF/número de registo e morada --></p>
+  <p>Contacto para questões de privacidade: <!-- TODO-FOUNDER: email de contacto para privacidade --><span class="todo">[email por preencher]</span>.</p>
+
+  <h2>2. O que fica no teu aparelho</h2>
+  <p>A app guarda os dados no armazenamento do navegador (IndexedDB) do aparelho onde a usas. Nada disto nos é enviado:</p>
+  <ul>
+    <li>os utilizadores do Chess.com e do Lichess que escreveste;</li>
+    <li>as tuas partidas importadas (lances, tempos de relógio, resultado, abertura, o teu rating e o do adversário, link da partida) e as respostas do Lichess e do Chess.com guardadas em cache;</li>
+    <li>os repertórios de aberturas, os erros encontrados nas tuas partidas, os exercícios, os problemas que resolveste, o histórico de revisões e a tua ficha de competências;</li>
+    <li>as definições da app (língua, número de exercícios por dia, etc.);</li>
+    <li>o token de acesso do Lichess, se entraste com o Lichess.</li>
+  </ul>
+  <p>Durante o “Entrar com Lichess” a app guarda por momentos, no <code>localStorage</code>, um código aleatório de verificação; apaga-o quando o Lichess responde. O service worker guarda em cache os ficheiros da app e os motores de análise para funcionarem sem rede. A app pede ao navegador que não apague estes dados por falta de espaço.</p>
+  <p>Podes apagar tudo a qualquer momento nas definições do teu navegador (apagar os dados do site) ou desinstalando a app. Em Perfil → Exportar backup podes guardar uma cópia de segurança em JSON; esse ficheiro fica contigo e não inclui o token do Lichess.</p>
+
+  <h2>3. Pedidos ao Lichess e ao Chess.com</h2>
+  <p>A app liga-se diretamente, a partir do teu aparelho, a estes serviços. Nós não somos intermediários e não recebemos estes dados. Como em qualquer ligação, esses serviços veem o teu endereço IP e o pedido feito.</p>
+  <div class="table-scroll">
+  <table>
+    <thead><tr><th>Serviço</th><th>O que a app pede</th><th>Quando</th></tr></thead>
+    <tbody>
+      <tr><td><code>api.chess.com</code></td><td>As partidas públicas do utilizador do Chess.com que indicaste.</td><td>Ao importar e ao abrir a app (partidas novas).</td></tr>
+      <tr><td><code>lichess.org</code></td><td>As partidas do utilizador do Lichess que indicaste; avaliações de posições (cloud eval); o início de sessão OAuth, o nome da tua conta e a revogação do token quando desligas.</td><td>Ao importar, ao montar repertórios, no treino, ao analisar e ao entrar ou sair do Lichess.</td></tr>
+      <tr><td><code>explorer.lichess.ovh</code></td><td>Estatísticas de aberturas (Opening Explorer) para as posições que estás a estudar, com o teu token do Lichess.</td><td>Só com o Lichess ligado: ao montar repertórios, ao analisar partidas e ao jogar contra o Maia nos primeiros lances.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>O tratamento destes pedidos pelo Lichess e pelo Chess.com segue as políticas de privacidade deles.</p>
+
+  <h3>Entrar com Lichess</h3>
+  <p>Ligar o Lichess é opcional: sem ele, a app importa e analisa as tuas partidas na mesma, mas não monta repertórios de aberturas. “Entrar com Lichess” usa OAuth 2.0 com PKCE e não pede nenhuma permissão: o token só dá acesso a dados públicos e serve para consultar o Opening Explorer, que exige sessão iniciada. A app nunca vê a tua palavra-passe do Lichess. O token fica só neste aparelho: não vai para a sincronização nem para as cópias de segurança. Ao desligar o Lichess na app, o token é revogado no próprio Lichess.</p>
+
+  <h2>4. A análise corre no teu aparelho</h2>
+  <p>O Stockfish e o modelo Maia-2 correm no teu aparelho. Os ficheiros dos motores são descarregados do nosso site na primeira análise; as tuas partidas e posições não são enviadas para análise a nenhum servidor nosso.</p>
+
+  <h2>5. Sincronização entre aparelhos (opcional)</h2>
+  <p>Só se ativares Perfil → Sincronizar aparelhos:</p>
+  <ul>
+    <li>O teu aparelho cria um código aleatório de 26 letras e algarismos. Do código saem, no aparelho, um identificador (hash SHA-256) e uma chave de cifra AES-GCM. O código e a chave nunca são enviados.</li>
+    <li>O servidor recebe apenas o identificador e um bloco comprimido e cifrado no teu aparelho com essa chave. O bloco contém os teus repertórios, cartões e histórico de revisões, partidas importadas, erros e exercícios, problemas resolvidos e definições, incluindo os utilizadores do Chess.com e do Lichess. Não contém o token do Lichess.</li>
+    <li>Sem o código, nós não conseguimos ler o conteúdo. Quem tiver o teu código consegue: não o partilhes.</li>
+    <li>O bloco é guardado no Cloudflare Workers KV, no serviço Cloudflare Pages onde o site está alojado, com até 20 MB por código. Cada sincronização substitui o bloco anterior.</li>
+    <li>Conservação: <!-- TODO-FOUNDER: definir prazo de conservação dos blocos de sincronização e como se pedem para apagar. Hoje a app não tem botão para apagar o bloco do servidor (Desligar este aparelho só desliga localmente) e o servidor não apaga blocos sozinho. -->hoje os blocos não têm prazo automático: ficam no servidor até pedires que sejam apagados, pelo contacto da secção 1. Desligar a sincronização num aparelho não apaga o bloco do servidor.</li>
+  </ul>
+  <p>Base legal: execução do serviço que pediste ao ativar a sincronização.</p>
+
+  <h2>6. Alojamento</h2>
+  <p>O site e a app são servidos pela Cloudflare (Cloudflare Pages). Como qualquer servidor web, a Cloudflare processa o teu endereço IP e dados técnicos do pedido (navegador, hora, página) para entregar os ficheiros e proteger o serviço contra abusos. Nós não usamos cookies, nem ferramentas de estatística, nem publicidade. <!-- TODO-FOUNDER: confirmar no painel da Cloudflare que o Web Analytics está desligado para o projeto, ou acrescentar aqui que está ligado; indicar se há acordo de tratamento de dados (DPA) com a Cloudflare e a base para transferências fora do EEE --></p>
+
+  <h2>7. Pagamentos</h2>
+  <p>O núcleo da app é gratuito e não envolve pagamentos. Se comprares o plano Pro, a venda é feita por um revendedor (merchant of record), que trata do pagamento, do IVA e da fatura segundo a política de privacidade dele; os dados do cartão ficam com o revendedor e não passam por nós. <!-- TODO-FOUNDER: nome do revendedor e ligação para a política dele; que dados recebemos dele (por ex. email e estado da compra) e prazo de conservação para efeitos fiscais --></p>
+
+  <h2>8. Os teus direitos</h2>
+  <p>Ao abrigo do RGPD podes pedir acesso, retificação, eliminação, limitação ou portabilidade dos teus dados e opor-te ao tratamento. Como quase todos os dados estão só no teu aparelho, consegues exercer a maioria destes direitos sozinho: exportar uma cópia de segurança (portabilidade) ou apagar os dados do site no navegador (eliminação). Para o bloco de sincronização, contacta-nos pelo email da secção 1. Tens também o direito de apresentar queixa à autoridade de controlo do teu país (em Portugal, a CNPD).</p>
+
+  <h2>9. Crianças</h2>
+  <p>A app não pede a idade nem dados de identificação. O uso do Lichess e do Chess.com está sujeito às regras de idade desses serviços. <!-- TODO-FOUNDER: idade mínima para comprar/usar, se aplicável --></p>
+
+  <h2>10. Alterações</h2>
+  <p>Se esta política mudar, a data no topo é atualizada. Mudanças importantes serão indicadas nesta página.</p>
+</main>
+
+<footer>
+  <div class="wrap">
+    <a href="../">Improve Your Chess</a>
+    <nav aria-label="Rodapé">
+      <a href="./" aria-current="page">Privacidade</a>
+      <a href="../termos/">Termos</a>
+      <a href="../../licenses.txt">Licenças de terceiros</a>
+      <a href="../../en/privacy/" hreflang="en" lang="en">English</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

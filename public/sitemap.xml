@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://improveyourchess.pages.dev/pt/</loc>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://improveyourchess.pages.dev/pt/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://improveyourchess.pages.dev/en/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://improveyourchess.pages.dev/en/"/>
+  </url>
+  <url>
+    <loc>https://improveyourchess.pages.dev/en/</loc>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://improveyourchess.pages.dev/pt/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://improveyourchess.pages.dev/en/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://improveyourchess.pages.dev/en/"/>
+  </url>
+  <url>
+    <loc>https://improveyourchess.pages.dev/pt/privacidade/</loc>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://improveyourchess.pages.dev/pt/privacidade/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://improveyourchess.pages.dev/en/privacy/"/>
+  </url>
+  <url>
+    <loc>https://improveyourchess.pages.dev/en/privacy/</loc>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://improveyourchess.pages.dev/pt/privacidade/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://improveyourchess.pages.dev/en/privacy/"/>
+  </url>
+  <url>
+    <loc>https://improveyourchess.pages.dev/pt/termos/</loc>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://improveyourchess.pages.dev/pt/termos/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://improveyourchess.pages.dev/en/terms/"/>
+  </url>
+  <url>
+    <loc>https://improveyourchess.pages.dev/en/terms/</loc>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://improveyourchess.pages.dev/pt/termos/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://improveyourchess.pages.dev/en/terms/"/>
+  </url>
+</urlset>

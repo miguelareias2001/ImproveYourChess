@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://improveyourchess.pages.dev/sitemap.xml
