@@ -145,6 +145,8 @@ Bibliotecas: `chess.js` (regras, BSD-2), `ts-fsrs`, `idb`, `preact`, `uqr`, `vit
   Com menos de 5 problemas a barra é uma estimativa (às riscas). O número ao lado é a mudança em 30 dias; o rating
   não aparece depois de cada problema nem no fim da ronda. **Teste de nível** (na primeira vez): 10 problemas alternando competências, cada
   resposta mexe o alvo cada vez menos (400, 300, … 30); começa 300 acima do teu rating de partidas (ou em 1000).
+  Os exercícios das tuas partidas passam à frente do teste assim que a análise os encontra (antes de começar ou entre dois
+  problemas) e, numa ronda já começada sem nenhum, entram até 3 a seguir à posição em que vais. Cada posição diz com que cor jogas.
 - **Abertura:** caminho de lições por frequência (a primeira por aprender está a laranja; as seguintes bloqueadas)
   e **Linhas que sei**, agrupadas por variante, com **Praticar** (jogar de memória as já aprendidas).
 - **Teoria que cresce:** quando falta ≤ 1 lição numa abertura automática ou do catálogo (e o Lichess está ligado), a app
@@ -165,7 +167,13 @@ Bibliotecas: `chess.js` (regras, BSD-2), `ts-fsrs`, `idb`, `preact`, `uqr`, `vit
   rating por ritmo. Cada métrica tem uma frase de leitura e, quando aponta um problema, um botão para treinar essa linha.
 - **Sincronização automática:** com username do Chess.com ou do Lichess, ao abrir a app ou voltar a ela (no máximo de 2 em 2 min) importa as
   partidas novas em segundo plano e recalcula desvios/lacunas contra o repertório atual — não o remonta (isso é o botão Atualizar).
-  Sem rede ou com erro, falha em silêncio e tenta na próxima vez.
+  Sem rede não tenta. Se falhar (nome de utilizador que não existe, site em baixo), aparece um aviso com o que fazer
+  (tocar abre Partidas) e tenta na próxima vez; o mesmo aviso só aparece uma vez por sessão.
+- **Primeira importação em duas fases:** com a base ainda sem partidas, a app descarrega e grava primeiro as 30 mais
+  recentes de cada conta (o mês mais recente do Chess.com; `max=30` no Lichess, fora da cache) e a procura de erros começa
+  logo nelas; o histórico continua em segundo plano (com o Lichess ligado, a montagem dos repertórios também vem depois) e,
+  quando acaba, a análise continua nas partidas que chegaram. Medido num perfil novo em desktop: primeiro exercício de
+  uma partida tua em ~3 s (Chess.com, 9 889 partidas) e ~9 s (Lichess, 1000 partidas), antes 70 s e 56 s.
 - **Erros nas tuas partidas:** depois de cada sincronização (e em Perfil → Avançado → **Analisar partidas agora**), o Stockfish
   do dispositivo vê as 100 partidas mais recentes ainda por analisar. Passagem rápida (20 mil nós por posição); cada lance teu
   que perde ≥ 0,2 de probabilidade de ganhar (escala −1..1 do Lichess) é confirmado com 3 linhas a 200 mil nós. Não contam os
@@ -203,7 +211,7 @@ Bibliotecas: `chess.js` (regras, BSD-2), `ts-fsrs`, `idb`, `preact`, `uqr`, `vit
 | RF-45 (C) | ✅ Stockfish 19 lite WASM no dispositivo (`src/lib/engine.ts`) |
 | RNF-01..05 | ✅ |
 | RNF-06 | ✅ ~2000 posições: importar ≈ 170 ms (desktop) / ≈ 600 ms (CPU 4× mais lento, telemóvel médio); o ecrã de importação mostra o tempo medido |
-| RNF-07 | ✅ toda a lógica em `src/lib` (sem Preact); ecrãs só apresentam. 169 testes |
+| RNF-07 | ✅ toda a lógica em `src/lib` (sem Preact); ecrãs só apresentam. 181 testes |
 | RNF-08 | ✅ Lichess: 1 pedido de cada vez, ≥250 ms entre pedidos, pausa de 60 s após 429; cache 30 dias. Chess.com: pedidos em série, todos os meses, passados em cache permanente, mês atual 10 min |
 
 ### Limitações conhecidas

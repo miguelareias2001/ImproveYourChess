@@ -5,6 +5,11 @@ import type { CacheEntry } from './types';
 export class RateLimitedError extends Error {}
 /** 401: o token do Lichess expirou ou foi revogado. */
 export class UnauthorizedError extends Error {}
+/** 404 da conta: o nome de utilizador não existe nesse site. */
+export class UserNotFoundError extends Error {
+  readonly site: 'chesscom' | 'lichess';
+  constructor(message: string, site: 'chesscom' | 'lichess') { super(message); this.site = site; }
+}
 
 export const isOnline = () => typeof navigator === 'undefined' || navigator.onLine !== false;
 

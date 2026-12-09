@@ -4,6 +4,8 @@ import { loadGameStats } from '../lib/chesscom';
 import { db } from '../lib/db';
 import { START } from '../lib/fen';
 import { buildFeed, itemKey, type FeedItem } from '../lib/feed';
+import { insertMine, mineNow } from '../lib/feedInsert';
+import { hasAccount } from '../lib/autorep';
 import { date, t, type Key } from '../lib/i18n';
 import { explainMistake } from '../lib/mistakeExplain';
 import { focusRep, loadOverview, type Overview } from '../lib/overview';
@@ -25,6 +27,8 @@ interface Round {
   seen: Set<string>; // itens das rondas anteriores de hoje
 }
 let round: Round | null = null;
+/** Exercícios das tuas partidas já metidos no teste de nível ou numa ronda a meio (não voltam a entrar assim hoje). */
+const shownMine = new Set<string>();
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const saveMistake = async (m: Mistake, correct: boolean, wasNew: boolean) => { await (await db()).put('mistake', m); await logReview(m.key, correct, wasNew, 'mistake'); };
@@ -40,6 +44,7 @@ export function Feed() {
   const [r, setR] = useState<Round | null>(() => (round?.day === startOfToday() ? round : null));
   const [opp, setOpp] = useState(new Map<string, Map<string, number>>());
   const [gameRating, setGameRating] = useState<number | undefined>();
+  const [mine, setMine] = useState<Mistake[]>([]); // exercícios das tuas partidas que podem entrar já
   const drill = useRef<DrillSession | null>(null);
 
   const load = async () => {
@@ -65,6 +70,24 @@ export function Feed() {
   useEffect(() => { setBusy(active || !!placing); return () => setBusy(false); }, [active, placing]);
 
   const update = (x: Round) => { round = x; setR({ ...x }); };
+
+  // a análise acabou de encontrar erros teus: entram já, sem esperar pelo fim do teste de nível nem pela ronda seguinte
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const [last, today] = await Promise.all([loadLastGame(), mistakesToday(settings.mistakesPerDay)]);
+      if (alive) setMine(mineNow(last?.todo ?? [], today, shownMine));
+    })();
+    return () => { alive = false; };
+  }, [dataVersion]);
+  useEffect(() => {
+    // ronda por começar: a reconstrução já os traz
+    if (!r || r.day !== startOfToday() || (r.i === 0 && r.total === 0)) return;
+    const items = insertMine(r.items, r.i, mine.filter((m) => !r.seen.has(m.key)));
+    if (!items) return;
+    for (const m of mine) shownMine.add(m.key);
+    update({ ...r, items });
+  }, [mine]);
 
   async function newRound(seen: Set<string>) {
     if (!sheet || pack === undefined || start === null) return;
@@ -98,7 +121,12 @@ export function Feed() {
 
   if (pack === undefined || !sheet || start === null) return <div class="card feed-card"><p class="muted center">{t('feed.loading')}</p></div>;
 
-  if (placing) return <Placement pack={pack} start={placementStart(gameRating)} settings={settings} onPuzzle={onPuzzle} onDone={async (rating) => { await setPlacement(rating); setStart(rating); }} />;
+  if (placing) {
+    return (
+      <Placement pack={pack} start={placementStart(gameRating)} settings={settings} onPuzzle={onPuzzle} onDone={async (rating) => { await setPlacement(rating); setStart(rating); }}
+        mine={mine} onMine={(m) => { shownMine.add(m.key); setMine((x) => x.filter((y) => y.key !== m.key)); }} />
+    );
+  }
 
   if (!r) return <div class="card feed-card"><p class="muted center">{t('feed.loading')}</p></div>;
 
@@ -138,10 +166,26 @@ export function Feed() {
   );
 }
 
-/** Teste de nível: 10 problemas; cada resposta sobe ou desce o seguinte, cada vez menos. */
-function Placement({ pack, start, settings, onPuzzle, onDone }: { pack: Pack; start: number; settings: Settings; onPuzzle: (p: Puzzle, s: Skill, ok: boolean, placement: boolean) => Promise<void>; onDone: (rating: number) => void }) {
+interface PlacementProps {
+  pack: Pack;
+  start: number;
+  settings: Settings;
+  onPuzzle: (p: Puzzle, s: Skill, ok: boolean, placement: boolean) => Promise<void>;
+  onDone: (rating: number) => void;
+  mine: Mistake[]; // exercícios das tuas partidas por mostrar
+  onMine: (m: Mistake) => void;
+}
+
+/**
+ * Teste de nível: 10 problemas; cada resposta sobe ou desce o seguinte, cada vez menos.
+ * Os exercícios das tuas partidas passam à frente assim que existem (antes de começar ou entre dois problemas).
+ */
+function Placement({ pack, start, settings, onPuzzle, onDone, mine, onMine }: PlacementProps) {
   const [answers, setAnswers] = useState<boolean[]>([]);
   const [intro, setIntro] = useState(true);
+  const [extra, setExtra] = useState<Mistake | null>(null);
+  // antes de começar o teste entram logo; a meio, só quando acaba o problema em que estás
+  useEffect(() => { if (intro && !extra && mine.length) setExtra(mine[0]); }, [mine, intro]);
   const seen = useRef(new Set<string>());
   const rating = placementRating(start, answers);
   const finished = answers.length >= PLACEMENT_STEPS.length;
@@ -153,11 +197,27 @@ function Placement({ pack, start, settings, onPuzzle, onDone }: { pack: Pack; st
   }, [answers.length]);
   const result = useRef<boolean | null>(null);
 
+  if (extra) {
+    return (
+      <div class="feed">
+        <Position
+          key={extra.key}
+          item={{ kind: 'mistake', m: extra }}
+          settings={settings}
+          onPuzzle={async () => undefined}
+          onNext={() => { onMine(extra); setExtra(mine.find((m) => m.key !== extra.key) ?? null); }}
+        />
+        <p class="muted small center">{t(intro ? 'placement.mineBefore' : 'placement.mineBetween')}</p>
+      </div>
+    );
+  }
+
   if (intro) {
     return (
       <div class="card feed-card hero">
         <h2>{t('placement.title')}</h2>
         <p class="muted">{t('placement.text', { n: PLACEMENT_STEPS.length })}</p>
+        {hasAccount(settings) && <p class="muted small">{t('placement.mineSoon')}</p>}
         <button class="cta big" onClick={() => setIntro(false)}>{t('placement.start')}</button>
         <button class="text-btn" onClick={() => onDone(start)}>{t('placement.skip')}</button>
       </div>
@@ -181,7 +241,7 @@ function Placement({ pack, start, settings, onPuzzle, onDone }: { pack: Pack; st
         settings={settings}
         title={t('placement.step', { i: answers.length + 1, n: PLACEMENT_STEPS.length })}
         onPuzzle={(p, s, ok) => { result.current = ok; return onPuzzle(p, s, ok, true); }}
-        onNext={() => { const ok = result.current ?? false; result.current = null; setAnswers((a) => [...a, ok]); }}
+        onNext={() => { const ok = result.current ?? false; result.current = null; setAnswers((a) => [...a, ok]); if (mine.length) setExtra(mine[0]); }}
       />
       <button class="text-btn" onClick={() => onDone(rating)}>{t('placement.skip')}</button>
     </div>
@@ -328,6 +388,7 @@ function Position({ item, settings, title, opp, lineTrainer, onPuzzle, onResult,
     <div class="feed-card card">
       <div class="feed-head">
         <span class={`feed-kind ${item.kind}`}>{head}</span>
+        {fen && <span class="feed-side">{t(orientation === 'white' ? 'feed.youWhite' : 'feed.youBlack')}</span>}
         {clock !== null && !done && <span class={clock <= 5 ? 'feed-clock low' : 'feed-clock'}>{clock}s</span>}
       </div>
       <div class="feed-board">
