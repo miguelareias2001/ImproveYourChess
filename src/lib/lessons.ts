@@ -1,4 +1,4 @@
-import { t } from './i18n';
+import { san, t } from './i18n';
 import { cardKey, type Edge, type RepGraph } from './repertoire';
 import { isNew, scheduler, State } from './srs';
 import type { SrsCard, Variant } from './types';
@@ -48,7 +48,7 @@ function branchName(graph: RepGraph, edges: Edge[]): string {
     const e = edges[i];
     if (e.mine || graph.edges(e.fen)[0] === e) continue;
     const n = Math.ceil(e.ply / 2);
-    return t('lessons.against', { move: `${e.ply % 2 ? `${n}.` : `${n}...`}${e.san}` });
+    return t('lessons.against', { move: san(`${e.ply % 2 ? `${n}.` : `${n}...`}${e.san}`) });
   }
   return t('lessons.mainLine');
 }

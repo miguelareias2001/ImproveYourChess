@@ -439,14 +439,14 @@ function Leaving({ d }: { d: Data }) {
           {costly.map((g) => {
             const label = moveLabel(g.ply, g.played);
             const sub = `${g.line} ${g.ply % 2 ? `${Math.ceil(g.ply / 2)}. ` : ''}${g.played}`.trim(); // linha completa até ao lance
-            const p = { p: pct(g.l / g.n), move: label, expected: g.expected?.join(' / ') ?? '', n: g.n };
+            const p = { p: pct(g.l / g.n), move: san(label), expected: san(g.expected?.join(' / ') ?? ''), n: g.n };
             return g.mine
               ? <Insight key={g.fen + g.played} text={t('stats.loseMine', p)} sub={sub} plan={{ kind: 'review', color: turnOf(g.fen), rootFen: g.fen, label: g.line ? san(g.line) : t('stats.startPos') }} />
               : <Insight key={g.fen + g.played} text={t('stats.loseOpp', p)} sub={sub} label={t('stats.prepare')} action={() => go({ name: 'builder', fen: applyMove(g.fen, g.played)?.toFen ?? g.fen })} />;
           })}
           {habits.length > 0 && <h3 class="mini-title">{t('games.habits')}</h3>}
           {habits.map((g) => (
-            <Insight key={g.fen + g.played} text={t('games.habit', { move: moveLabel(g.ply, g.played), expected: g.expected?.join(' / ') ?? '', n: g.n })} sub={g.line || t('stats.startPos')} plan={{ kind: 'review', color: turnOf(g.fen), rootFen: g.fen, label: g.line ? san(g.line) : t('stats.startPos') }} />
+            <Insight key={g.fen + g.played} text={t('games.habit', { move: san(moveLabel(g.ply, g.played)), expected: san(g.expected?.join(' / ') ?? ''), n: g.n })} sub={g.line || t('stats.startPos')} plan={{ kind: 'review', color: turnOf(g.fen), rootFen: g.fen, label: g.line ? san(g.line) : t('stats.startPos') }} />
           ))}
         </>
       )}

@@ -1414,7 +1414,7 @@ export function setLang(l: Lang) {
 export function t(key: Key, params?: Record<string, string | number>): string {
   let s = DICTS[lang][key];
   if (params?.n !== undefined && s.includes('|')) s = s.split('|')[params.n === 1 ? 0 : 1];
-  return params ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in params ? san(String(params[k])) : m)) : s;
+  return params ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in params ? String(params[k]) : m)) : s;
 }
 
 const PIECE_PT: Record<string, string> = { K: 'R', Q: 'D', R: 'T', B: 'B', N: 'C' };
@@ -1422,7 +1422,8 @@ const PIECE_PT: Record<string, string> = { K: 'R', Q: 'D', R: 'T', B: 'B', N: 'C
 /**
  * Lances (SAN) para mostrar: um lance ("Qh4#") ou um texto com lances ("1.e4 e5 2.Nf3"). Em português as peças
  * passam a R, D, T, B, C; em inglês fica igual. Só para mostrar: a notação guardada e a dos PGN não muda.
- * Os parâmetros de `t()` passam por aqui.
+ * Chama-se uma única vez, onde o lance entra num texto ou no ecrã (`t()` não converte os parâmetros): uma segunda
+ * passagem estragava o rei (R → T).
  */
 export function san(text: string, l: Lang = lang): string {
   if (l !== 'pt') return text;

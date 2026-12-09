@@ -376,7 +376,7 @@ function Position({ item, settings, title, opp, lineTrainer, onPuzzle, onResult,
       firstTry.current = false;
       setNonce((n) => n + 1);
       setArrows([...r.expected.map((x) => ({ uci: x.uci, brush: 'green' as const })), ...(uci === '0000' ? [] : [{ uci, brush: 'red' as const }])]);
-      setMsg({ kind: 'bad', text: uci === '0000' ? t('train.itIs', { moves: r.expected.map((x) => x.san).join(t('train.or')) }) : t('train.wrong') });
+      setMsg({ kind: 'bad', text: uci === '0000' ? t('train.itIs', { moves: r.expected.map((x) => san(x.san)).join(t('train.or')) }) : t('train.wrong') });
       if (m) setNote(explainMistake(m));
     }
   }

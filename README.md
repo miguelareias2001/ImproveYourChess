@@ -128,8 +128,8 @@ isso aí escreve-se o código dentro da app.
 A app está em português e inglês. Por omissão segue a língua do navegador (português se começar por `pt`, senão
 inglês); Perfil → **Língua / Language** fixa uma delas (fica no backup). Trocar redesenha a app sem recarregar; datas e
 números seguem a língua ativa (`pt-PT` / `en-GB`). Os nomes de aberturas do Lichess/Chess.com não se traduzem. Os lances
-aparecem em notação portuguesa em PT (R, D, T, B, C) e inglesa em EN, sempre por `san()` em `src/lib/i18n.ts` (os
-parâmetros de `t()` passam por lá); a notação guardada e a dos PGN exportados é sempre a inglesa. O manifest da PWA não pode mudar de língua e está em inglês.
+aparecem em notação portuguesa em PT (R, D, T, B, C) e inglesa em EN, sempre por `san()` em `src/lib/i18n.ts`, chamada
+uma única vez onde o lance entra no texto (`t()` não converte os parâmetros); a notação guardada e a dos PGN exportados é sempre a inglesa. O manifest da PWA não pode mudar de língua e está em inglês.
 
 Para acrescentar um texto:
 
@@ -270,7 +270,7 @@ Bibliotecas: `chess.js` (regras, BSD-2), `ts-fsrs`, `idb`, `preact`, `uqr`, `vit
 | RF-45 (C) | ✅ Stockfish 19 lite WASM no dispositivo (`src/lib/engine.ts`) |
 | RNF-01..05 | ✅ |
 | RNF-06 | ✅ ~2000 posições: importar ≈ 170 ms (desktop) / ≈ 600 ms (CPU 4× mais lento, telemóvel médio); o ecrã de importação mostra o tempo medido |
-| RNF-07 | ✅ toda a lógica em `src/lib` (sem Preact); ecrãs só apresentam. 208 testes |
+| RNF-07 | ✅ toda a lógica em `src/lib` (sem Preact); ecrãs só apresentam. 209 testes |
 | RNF-08 | ✅ Lichess: 1 pedido de cada vez, ≥250 ms entre pedidos, pausa de 60 s após 429; cache 30 dias. Chess.com: pedidos em série, todos os meses, passados em cache permanente, mês atual 10 min |
 
 ### Limitações conhecidas

@@ -24,11 +24,12 @@ export function GamesView() {
     let last = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     // no máximo 4 vezes por segundo; o fim (null) aparece logo
-    return watchSyncProgress((msg) => {
+    const stop = watchSyncProgress((msg) => {
       clearTimeout(timer);
       const wait = msg === null ? 0 : 250 - (Date.now() - last);
       if (wait <= 0) { last = Date.now(); setProgress(msg); } else timer = setTimeout(() => { last = Date.now(); setProgress(msg); }, wait);
     });
+    return () => { stop(); clearTimeout(timer); };
   }, []);
 
   useEffect(() => {

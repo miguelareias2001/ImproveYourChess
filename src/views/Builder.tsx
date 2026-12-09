@@ -111,7 +111,7 @@ export function BuilderView(props: { repId?: string; fen?: string }) {
     if (!already) {
       const main = !inRep.some((e) => e.repIds.includes(rep.id));
       const { conflict } = await addMove(rep, { fen, uci: m.uci, san: m.san, toFen: m.toFen, comment: '', nags: [], main, ply: hist.length + 1, line: formatLine(root, [...hist.map((h) => h.san), m.san]) });
-      toast(conflict ? t('builder.addedConflict', { san: m.san }) : t('builder.added', { san: m.san, rep: rep.name }));
+      toast(conflict ? t('builder.addedConflict', { san: san(m.san) }) : t('builder.added', { san: san(m.san), rep: rep.name }));
       bump();
     }
     if (navigate) play(uci);
@@ -120,7 +120,7 @@ export function BuilderView(props: { repId?: string; fen?: string }) {
   async function remove(uci: string) {
     if (!rep) return;
     const e = inRep.find((x) => x.uci === uci);
-    if (!e || !confirm(t('builder.removeConfirm', { san: e.san, rep: rep.name }))) return;
+    if (!e || !confirm(t('builder.removeConfirm', { san: san(e.san), rep: rep.name }))) return;
     const n = await removeMoveSubtree(rep.id, fen, uci);
     toast(t('builder.removed', { n }));
     bump();
@@ -130,7 +130,7 @@ export function BuilderView(props: { repId?: string; fen?: string }) {
     if (!rep) return;
     const mv = (await getRepMoves(rep.id)).find((m) => m.key === moveKey(rep.id, fen, uci));
     if (!mv) return;
-    const c = prompt(t('builder.commentPrompt', { san: mv.san }), mv.comment);
+    const c = prompt(t('builder.commentPrompt', { san: san(mv.san) }), mv.comment);
     if (c === null) return;
     await setMoveComment(rep.id, fen, uci, c.trim());
     bump();

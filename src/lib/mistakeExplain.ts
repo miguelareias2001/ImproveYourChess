@@ -1,7 +1,7 @@
 import { materialSwing } from './diagnose';
 import { explain } from './explain';
 import { applyMove, uciToSan } from './fen';
-import { t } from './i18n';
+import { san, t } from './i18n';
 import type { Mistake, MistakeCategory } from './types';
 
 /** Nome de cada tipo de erro, em linguagem simples (getters: o texto sai na língua ativa quando é lido). */
@@ -31,12 +31,13 @@ function mates(fen: string, line: string[]): boolean {
 
 /** Explicação depois de responderes: o que o teu lance da partida deixava e o que o melhor lance fazia (factos do motor). */
 export function explainMistake(m: Mistake): string {
-  const san = (uci: string) => uciToSan(m.fen, uci) ?? uci;
-  const played = san(m.played);
-  const best = san(m.best[0]);
+  const move = (uci: string) => san(uciToSan(m.fen, uci) ?? uci); // na notação da língua ativa
+  const played = move(m.played);
+  const best = move(m.best[0]);
   const parts: string[] = [];
   const answer = applyMove(m.fen, m.played);
-  const replySan = answer && m.reply[0] ? uciToSan(answer.toFen, m.reply[0]) : null;
+  const reply = answer && m.reply[0] ? uciToSan(answer.toFen, m.reply[0]) : null;
+  const replySan = reply && san(reply);
   const lost = -materialSwing(m.fen, [m.played, ...m.reply], m.color);
   if (mates(m.fen, [m.played, ...m.reply])) parts.push(replySan ? t('mistakeExplain.matedFrom', { played, reply: replySan }) : t('mistakeExplain.mated', { played }));
   else if (lost >= 1 && replySan) parts.push(t('mistakeExplain.lost', { played, reply: replySan, amount: amount(lost) }));
