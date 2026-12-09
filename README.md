@@ -90,7 +90,9 @@ pop-ups.
 
 **Sincronização paga, imposta no servidor:** com `SYNC_REQUIRES_PRO=1` (e `POLAR_ORG_ID`), o `PUT` de
 `functions/api/sync/[id].ts` exige uma chave ativa no cabeçalho `X-Licence-Key` (402 sem ela); o `GET` fica livre. Se a
-Polar não responder, uma chave com formato válido passa: o bloco é cifrado e não se bloqueia quem pagou. Sem contas, o servidor não consegue
+Polar não responder (em baixo, 429 ou outro 4xx que não 404), só passa uma chave que o servidor já confirmou como Pro
+nos últimos 30 dias (registo na Cache API, apagado quando a Polar a dá como inativa): quem pagou não fica bloqueado e
+uma chave inventada não aproveita a falha. Uma chave nunca confirmada recebe 503. Sem contas, o servidor não consegue
 confirmar uma experiência: por isso, na experiência e no plano grátis, a sincronização é **só de leitura** — o aparelho
 liga-se a um código e recebe os dados dos outros, mas não envia os seus. Assim ninguém perde dados (recuperar noutro
 aparelho é sempre possível) e só quem tem Pro escreve no servidor.

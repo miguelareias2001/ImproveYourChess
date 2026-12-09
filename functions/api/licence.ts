@@ -19,9 +19,17 @@ export interface Verdict { pro: boolean; checkedAt: number }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const edgeCache = (): Cache | undefined => (globalThis as any).caches?.default;
 
-async function cacheKey(key: string): Promise<Request> {
+async function cacheKey(key: string, kind = ''): Promise<Request> {
   const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`iyc-licence:${key}`)));
-  return new Request(`https://licence.cache/${[...h].map((b) => b.toString(16).padStart(2, '0')).join('')}`);
+  return new Request(`https://licence.cache/${kind}${[...h].map((b) => b.toString(16).padStart(2, '0')).join('')}`);
+}
+
+/**
+ * Esta chave foi confirmada como Pro nos últimos 30 dias? Serve só para não bloquear quem pagou quando a Polar não
+ * responde: uma chave nunca confirmada (ou que a Polar deu como inativa depois) não passa assim.
+ */
+export async function lastKnownPro(key: string): Promise<boolean> {
+  return !!(await edgeCache()?.match(await cacheKey(key, 'ok/')));
 }
 
 /**
@@ -56,6 +64,9 @@ export async function validateKey(env: LicenceEnv, key: string, now = Date.now()
   }
   const v: Verdict = { pro, checkedAt: now };
   await cache?.put(ck, new Response(JSON.stringify(v), { headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${pro ? CACHE_S : CACHE_NEG_S}` } }));
+  const ok = await cacheKey(key, 'ok/');
+  if (pro) await cache?.put(ok, new Response('1', { headers: { 'Cache-Control': `max-age=${OFFLINE / 1000}` } }));
+  else await cache?.delete(ok);
   return v;
 }
 

@@ -195,7 +195,7 @@ describe('validação da chave na app', () => {
 /** Cache API mínima (a do Cloudflare é `caches.default`). */
 function fakeCache() {
   const m = new Map<string, Response>();
-  vi.stubGlobal('caches', { default: { match: async (r: Request) => m.get(r.url)?.clone(), put: async (r: Request, res: Response) => void m.set(r.url, res) } });
+  vi.stubGlobal('caches', { default: { match: async (r: Request) => m.get(r.url)?.clone(), put: async (r: Request, res: Response) => void m.set(r.url, res), delete: async (r: Request) => m.delete(r.url) } });
   return m;
 }
 
@@ -253,6 +253,7 @@ describe('Function api/licence', () => {
     await licenceFn({ request: post(JSON.stringify({ key: KEY })), env });
     expect(f).toHaveBeenCalledTimes(1);
     const [[url, res]] = [...cache];
+    for (const u of cache.keys()) expect(u).not.toContain(KEY);
     expect(url).not.toContain(KEY);
     expect(res.headers.get('Cache-Control')).toBe('max-age=86400');
     polar(() => new Response('{}', { status: 404 }));
@@ -278,12 +279,24 @@ describe('Function api/sync: PUT pago e DELETE', () => {
     expect((await syncFn({ request: req('PUT', { 'X-Licence-Key': 'REVOKED-KEY-1' }, new Uint8Array([1])), env: e, params: { id } })).status).toBe(402);
     expect((await syncFn({ request: req('PUT', { 'X-Licence-Key': KEY }, new Uint8Array([1, 2])), env: e, params: { id } })).status).toBe(204);
     expect((await syncFn({ request: req('GET'), env: e, params: { id } })).status).toBe(200);
-    // Polar em baixo: uma chave com formato válido passa; sem chave continua a não passar
-    polar(() => new Response('', { status: 503 }));
-    expect((await syncFn({ request: req('PUT', { 'X-Licence-Key': 'OTHER-KEY-01' }, new Uint8Array([1])), env: e, params: { id } })).status).toBe(204);
-    polar(() => { throw new Error('network'); });
-    expect((await syncFn({ request: req('PUT', { 'X-Licence-Key': 'OTHER-KEY-02' }, new Uint8Array([1])), env: e, params: { id } })).status).toBe(204);
+    // Polar sem resposta (em baixo, rede, 429, 422): só passa uma chave já confirmada como Pro; inventadas não
+    const cache = fakeCache(); // a confirmação de 24 h expirou, a de "já foi Pro" (30 dias) não
+    polar(() => granted());
+    await syncFn({ request: req('PUT', { 'X-Licence-Key': KEY }, new Uint8Array([1])), env: e, params: { id } });
+    for (const [u] of [...cache]) if (!u.includes('/ok/')) cache.delete(u);
+    for (const down of [() => new Response('', { status: 503 }), () => { throw new Error('network'); }, () => new Response('', { status: 429 }), () => new Response('{}', { status: 422 })]) {
+      polar(down);
+      expect((await syncFn({ request: req('PUT', { 'X-Licence-Key': KEY }, new Uint8Array([1])), env: e, params: { id } })).status).toBe(204);
+      expect((await syncFn({ request: req('PUT', { 'X-Licence-Key': 'MADE-UP-KEY-1' }, new Uint8Array([1])), env: e, params: { id } })).status).toBe(503);
+    }
     expect((await syncFn({ request: req('PUT', {}, new Uint8Array([1])), env: e, params: { id } })).status).toBe(402);
+    // revogada depois: deixa de valer mesmo com a Polar em baixo a seguir
+    polar(() => new Response(JSON.stringify({ status: 'revoked' })));
+    for (const [u] of [...cache]) if (!u.includes('/ok/')) cache.delete(u);
+    expect((await syncFn({ request: req('PUT', { 'X-Licence-Key': KEY }, new Uint8Array([1])), env: e, params: { id } })).status).toBe(402);
+    polar(() => new Response('', { status: 503 }));
+    for (const [u] of [...cache]) if (!u.includes('/ok/')) cache.delete(u); // passaram os 5 min da resposta negativa
+    expect((await syncFn({ request: req('PUT', { 'X-Licence-Key': KEY }, new Uint8Array([1])), env: e, params: { id } })).status).toBe(503);
   });
 
   it('sem SYNC_REQUIRES_PRO (mesmo com POLAR_ORG_ID): PUT como sempre, sem chave', async () => {
