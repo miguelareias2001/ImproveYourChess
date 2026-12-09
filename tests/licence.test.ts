@@ -6,6 +6,7 @@ import { onRequest as licenceFn } from '../functions/api/licence';
 import { onRequest as syncFn } from '../functions/api/sync/[id]';
 import { db, getSettings, resetDbHandle, saveSettings } from '../src/lib/db';
 import { checkLicence, currentPlan, diagnosisLimit, FREE_MISTAKES, isPro, onPlanChange, planFor, refreshLicence, startTrial, trainable, type LicenceCheck } from '../src/lib/licence';
+import { insertMine, mineNow } from '../src/lib/feedInsert';
 import { loadLastGame, mistakesToday } from '../src/lib/store';
 import type { Mistake } from '../src/lib/types';
 
@@ -109,6 +110,22 @@ describe('limites do plano grátis', () => {
     expect((await loadLastGame())!.todo).toHaveLength(FREE_MISTAKES);
     await d.put('kv', Date.now(), 'trialStart'); // na experiência: todos
     expect(await mistakesToday(100)).toHaveLength(12);
+  });
+
+  it('exercícios inseridos numa ronda a meio respeitam o limite de 10 começados', async () => {
+    fresh();
+    vi.stubEnv('VITE_CHECKOUT_URL', 'https://buy.polar.sh/x');
+    const d = await db();
+    await d.put('kv', Date.now() - 30 * DAY, 'trialStart');
+    for (let i = 0; i < 9; i++) await d.put('mistake', { ...mk(`old|${i}`, 0.5, 2), endTime: Date.now() - 10 * DAY });
+    for (let i = 0; i < 5; i++) await d.put('mistake', { ...mk(`g|${i}`, 0.5 + i / 100, 0), endTime: Date.now() - DAY });
+    await d.put('games', { url: 'g', endTime: Date.now() - DAY, moves: 'e4', analysed: 99 } as never);
+    const [last, today] = await Promise.all([loadLastGame(), mistakesToday(100)]);
+    const mine = mineNow(last?.todo ?? [], today, new Set());
+    const fresh_ = mine.filter((m) => m.card.reps === 0);
+    expect(fresh_).toHaveLength(1); // 9 começados: só cabe mais 1 novo
+    const items = insertMine([{ kind: 'line' } as never, { kind: 'line' } as never], 0, fresh_)!;
+    expect(items.filter((x) => x.kind === 'mistake')).toHaveLength(1);
   });
 });
 
