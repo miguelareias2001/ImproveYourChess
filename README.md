@@ -79,7 +79,9 @@ atualizam-se ao abrir), `SYNC_REQUIRES_PRO=1`. Para testar localmente: `VITE_CHE
   indisponível. A Function guarda a resposta na Cache API do Cloudflare (chave da cache = SHA-256 da chave): ativa 24 h,
   inativa 5 min (quem renova não fica um dia no grátis). A chave fica nas definições e viaja na sincronização: os outros aparelhos validam-na
   sozinhos. Não vai nos backups exportados, e restaurar um backup mantém a chave deste aparelho. A última validação (`licence` no `kv`) é de cada aparelho.
-- **Grátis:** a experiência acabou e não há chave ativa (ou a chave foi revogada, ou ficou 30 dias sem validar).
+- **Grátis:** a experiência acabou e não há chave ativa (ou a chave foi revogada, ou ficou 30 dias sem validar). Uma chave
+  que ainda não se conseguiu confirmar (sem rede, Polar em baixo) aparece como "por confirmar", não como caducada. Quando o
+  plano muda (chave ativada), a procura de erros nas partidas por analisar retoma logo.
 
 **Grátis para sempre:** aberturas, catálogo, problemas, ronda do Hoje, ficha, estatísticas, PGN, backup e o
 diagnóstico das 20 partidas mais recentes (no total: as primeiras 20 analisadas), com treino de até 10 exercícios dos
@@ -268,7 +270,7 @@ Bibliotecas: `chess.js` (regras, BSD-2), `ts-fsrs`, `idb`, `preact`, `uqr`, `vit
 | RF-45 (C) | ✅ Stockfish 19 lite WASM no dispositivo (`src/lib/engine.ts`) |
 | RNF-01..05 | ✅ |
 | RNF-06 | ✅ ~2000 posições: importar ≈ 170 ms (desktop) / ≈ 600 ms (CPU 4× mais lento, telemóvel médio); o ecrã de importação mostra o tempo medido |
-| RNF-07 | ✅ toda a lógica em `src/lib` (sem Preact); ecrãs só apresentam. 181 testes |
+| RNF-07 | ✅ toda a lógica em `src/lib` (sem Preact); ecrãs só apresentam. 208 testes |
 | RNF-08 | ✅ Lichess: 1 pedido de cada vez, ≥250 ms entre pedidos, pausa de 60 s após 429; cache 30 dias. Chess.com: pedidos em série, todos os meses, passados em cache permanente, mês atual 10 min |
 
 ### Limitações conhecidas

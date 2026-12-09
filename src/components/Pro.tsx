@@ -23,11 +23,16 @@ export function usePlan(): Plan | undefined {
 
 /** Onde uma coisa é Pro: uma frase honesta e o caminho para o Perfil → Plano. Nada de pop-ups. */
 export function ProNote({ text }: { text: string }) {
-  const { tab } = useApp();
+  const { tab, route } = useApp();
+  // já no Perfil (p. ex. na sincronização): o ecrã não volta a abrir, por isso vai direto à secção
+  const see = () => {
+    if (route.name === 'profile') document.getElementById('pro')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    else { requestProFocus(); tab({ name: 'profile' }); }
+  };
   return (
     <div class="note pro-note">
       <p>{text}</p>
-      <button class="small-btn" onClick={() => { requestProFocus(); tab({ name: 'profile' }); }}>{t('pro.see')}</button>
+      <button class="small-btn" onClick={see}>{t('pro.see')}</button>
     </div>
   );
 }
@@ -50,7 +55,7 @@ function status(p: Plan): [string, string] {
   switch (p.kind) {
     case 'trial': return p.started ? [t('pro.trial', { n: p.daysLeft }), t('pro.trialHint')] : [t('pro.trialNotStarted'), t('pro.trialNotStartedHint')];
     case 'pro': return [t('pro.active'), t('pro.activeHint', { date: date(p.until, { day: 'numeric', month: 'long', year: 'numeric' }) })];
-    case 'free': return [t('pro.free'), p.lapsed ? t('pro.lapsedHint') : t('pro.freeHint')];
+    case 'free': return [t('pro.free'), p.key === 'lapsed' ? t('pro.lapsedHint') : p.key === 'unconfirmed' ? t('pro.unconfirmedHint') : t('pro.freeHint')];
     default: return ['', ''];
   }
 }

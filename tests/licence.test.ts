@@ -35,7 +35,7 @@ describe('isPro / estado do plano', () => {
     expect(planFor({ paywall: true, key: '', now: NOW })).toEqual({ kind: 'trial', daysLeft: 14, started: false });
     expect(planFor({ paywall: true, key: '', trialStart: NOW, now: NOW })).toEqual({ kind: 'trial', daysLeft: 14, started: true });
     expect(planFor({ paywall: true, key: '', trialStart: NOW - 13.5 * DAY, now: NOW })).toEqual({ kind: 'trial', daysLeft: 1, started: true });
-    expect(planFor({ paywall: true, key: '', trialStart: NOW - 14 * DAY, now: NOW })).toEqual({ kind: 'free', lapsed: false });
+    expect(planFor({ paywall: true, key: '', trialStart: NOW - 14 * DAY, now: NOW })).toEqual({ kind: 'free', key: 'none' });
   });
 
   it('chave válida: Pro, também depois da experiência e sem rede até `until`', () => {
@@ -45,9 +45,11 @@ describe('isPro / estado do plano', () => {
 
   it('`until` expirado sem rede, chave revogada ou validação de outra chave: grátis', () => {
     const old = NOW - 40 * DAY;
-    expect(planFor({ paywall: true, key: KEY, trialStart: old, check: check({ until: NOW - 1 }), now: NOW })).toEqual({ kind: 'free', lapsed: true });
-    expect(planFor({ paywall: true, key: KEY, trialStart: old, check: check({ pro: false, until: 0 }), now: NOW })).toEqual({ kind: 'free', lapsed: true });
-    expect(planFor({ paywall: true, key: 'OUTRA-CHAVE-123', trialStart: old, check: check(), now: NOW }).kind).toBe('free');
+    expect(planFor({ paywall: true, key: KEY, trialStart: old, check: check({ until: NOW - 1 }), now: NOW })).toEqual({ kind: 'free', key: 'lapsed' });
+    expect(planFor({ paywall: true, key: KEY, trialStart: old, check: check({ pro: false, until: 0 }), now: NOW })).toEqual({ kind: 'free', key: 'lapsed' });
+    // chave que ainda não se conseguiu confirmar (Polar em baixo): grátis, mas não se diz que deixou de estar ativa
+    expect(planFor({ paywall: true, key: 'OUTRA-CHAVE-123', trialStart: old, check: check(), now: NOW })).toEqual({ kind: 'free', key: 'unconfirmed' });
+    expect(planFor({ paywall: true, key: KEY, trialStart: old, now: NOW })).toEqual({ kind: 'free', key: 'unconfirmed' });
     // revogada durante a experiência: a experiência continua
     expect(planFor({ paywall: true, key: KEY, trialStart: NOW - DAY, check: check({ pro: false }), now: NOW }).kind).toBe('trial');
   });
@@ -57,7 +59,7 @@ describe('isPro / estado do plano', () => {
     await (await db()).put('kv', NOW - 30 * DAY, 'trialStart');
     expect(await isPro(NOW)).toBe(true);
     vi.stubEnv('VITE_CHECKOUT_URL', 'https://buy.polar.sh/x');
-    expect(await currentPlan(NOW)).toEqual({ kind: 'free', lapsed: false });
+    expect(await currentPlan(NOW)).toEqual({ kind: 'free', key: 'none' });
     await saveSettings({ ...(await getSettings()), licenceKey: KEY });
     await (await db()).put('kv', check(), 'licence');
     expect(await currentPlan(NOW)).toEqual({ kind: 'pro', until: NOW + 10 * DAY });
@@ -186,7 +188,7 @@ describe('validação da chave na app', () => {
     await refreshLicence(NOW + 2 * DAY, revoked);
     expect(revoked).toHaveBeenCalledTimes(1);
     await (await db()).put('kv', NOW - 30 * DAY, 'trialStart');
-    expect(await currentPlan(NOW + 2 * DAY)).toEqual({ kind: 'free', lapsed: true });
+    expect(await currentPlan(NOW + 2 * DAY)).toEqual({ kind: 'free', key: 'lapsed' });
   });
 });
 

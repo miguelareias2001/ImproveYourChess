@@ -24,7 +24,11 @@ export type Plan =
   | { kind: 'off' } // paywall desligado: tudo como sempre
   | { kind: 'trial'; daysLeft: number; started: boolean }
   | { kind: 'pro'; until: number }
-  | { kind: 'free'; lapsed: boolean }; // lapsed: há uma chave, mas deixou de estar ativa (ou ficou 30 dias sem validar)
+  /**
+   * key: 'lapsed' = a chave deste aparelho deixou de estar ativa (ou ficou 30 dias sem validar);
+   * 'unconfirmed' = há uma chave que ainda não se conseguiu confirmar (sem rede, Polar em baixo).
+   */
+  | { kind: 'free'; key: 'none' | 'lapsed' | 'unconfirmed' };
 
 export const checkoutUrl = () => (import.meta.env.VITE_CHECKOUT_URL as string | undefined) || '';
 export const portalUrl = () => (import.meta.env.VITE_PORTAL_URL as string | undefined) || '';
@@ -38,7 +42,7 @@ export function planFor(x: { paywall: boolean; key: string; trialStart?: number;
   if (x.trialStart === undefined) return { kind: 'trial', daysLeft: TRIAL_DAYS, started: false };
   const left = Math.ceil((x.trialStart + TRIAL_DAYS * DAY - x.now) / DAY);
   if (left > 0) return { kind: 'trial', daysLeft: Math.min(TRIAL_DAYS, left), started: true };
-  return { kind: 'free', lapsed: !!key };
+  return { kind: 'free', key: !key ? 'none' : x.check?.key === key ? 'lapsed' : 'unconfirmed' };
 }
 
 /** As funções Pro estão disponíveis (paywall desligado, experiência ou Pro)? */

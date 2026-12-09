@@ -7,7 +7,7 @@ import type { Color } from './lib/fen';
 import { autoSync } from './lib/autosync';
 import { autoCloudSync, getSyncState, joinSync, parseSyncCode } from './lib/cloudsync';
 import { analyseGames } from './lib/diagnosis';
-import { refreshLicence } from './lib/licence';
+import { onPlanChange, refreshLicence } from './lib/licence';
 import { UnauthorizedError } from './lib/http';
 import { pruneLichessCache } from './lib/lichess';
 import type { PatternFilter } from './lib/patterns';
@@ -216,6 +216,9 @@ export function App() {
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [settings?.onboarded]);
+
+  // o plano mudou (chave ativada, experiência começou): a análise das partidas novas retoma já, sem esperar por reabrir a app
+  useEffect(() => (settings?.onboarded ? onPlanChange(() => { diagnose(); }) : undefined), [settings?.onboarded]);
 
   // sincronização entre aparelhos ao abrir a app, ao voltar a ela e ao sair (para levar o treino feito);
   // antes, a chave do Pro revalida-se (no máximo uma vez por dia, só com o paywall ligado)
