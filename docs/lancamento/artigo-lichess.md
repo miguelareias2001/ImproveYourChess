@@ -51,7 +51,7 @@ Even with winning chances, not every flagged move is worth your time. Three filt
 2. Skip positions that were already lost. If you were at -5, finding the best defence is nice, but it isn't what decided the game.
 3. Skip moves that still leave you clearly winning. Converting more cleanly is a skill, but it's a different one.
 
-What's left is usually a short list per game: the one or two moments where the game actually turned.
+What's left is a much shorter list per game: the moments where the game actually turned.
 
 [MEDIR: nas tuas últimas 50 partidas, quantos lances sobram por partida depois destes filtros. Ex.: "In my last 50 rapid games that left me with X moments per game, out of Y the analysis board flagged."]
 
@@ -66,7 +66,7 @@ For each of those moments, write down what kind of mistake it was. A small fixed
 - Time: you had almost no time on the clock.
 - Everything else: middlegame judgement.
 
-After 20 or 30 games a pattern usually appears. Most players are surprised by which category is on top.
+After 20 or 30 games you can count which category comes up most often in your games.
 
 [MEDIR: a tua distribuição por tipo nas mesmas 50 partidas, com uma frase honesta sobre o que te surpreendeu. Se não te surpreendeu nada, diz isso.]
 
@@ -88,5 +88,5 @@ One last trick: after you find the right move, play the position out against som
 
 ---
 
-I'm [o teu utilizador], a developer from Portugal. I got tired of doing the steps above by hand, so I built a small app that does them for your Chess.com and Lichess games on your own device: improveyourchess.pages.dev/en/ (not affiliated with Lichess).
+I'm [o teu utilizador], a developer from Portugal. I built a small app that does the steps above for your Chess.com and Lichess games on your own device: improveyourchess.pages.dev/en/ (not affiliated with Lichess).
 ```

@@ -36,8 +36,8 @@ Cumprimentos,
 
 | Tempo | No ecrã | Voz |
 |---|---|---|
-| 0:00–0:08 | Uma posição de uma partida tua em que perdeste. | "Esta é uma partida minha. Perdi-a neste lance. E já tinha perdido outras exatamente da mesma maneira." |
-| 0:08–0:20 | Tu ou o título "Improve Your Chess". | "Os problemas de xadrez são bons, mas são os erros de outras pessoas. Eu queria treinar os meus. Por isso fiz esta app." |
+| 0:00–0:08 | Uma posição de uma partida tua em que perdeste. | "Esta é uma partida minha. Perdi-a neste lance." [MEDIR: só acrescenta "e já tinha perdido outras da mesma maneira" se for verdade nas tuas partidas.] |
+| 0:08–0:20 | Tu ou o título "Improve Your Chess". | "Os problemas de xadrez são bons, mas são os erros de outras pessoas. Esta app treina os teus." |
 | 0:20–0:40 | Abrir a app, "Começar", "Continuar sem Lichess", escrever o utilizador do Chess.com, "Treinar os meus erros". | "Escreves o teu utilizador do Chess.com ou do Lichess. Não há conta nem palavra-passe. A app vai buscar as tuas partidas públicas." |
 | 0:40–1:00 | Aparece o primeiro exercício "Das tuas partidas". Mostra o contador "A procurar erros nas partidas". | "O Stockfish corre no teu telemóvel e procura os lances que te custaram mais. Em poucos segundos aparece o primeiro: uma posição tua, e tens de encontrar o lance que não viste na partida." |
 | 1:00–1:20 | Responder mal ou "Não sei"; mostrar as setas e a frase "Na partida jogaste…". | "Se falhas, a app mostra-te o lance certo e diz-te o que o teu lance deixava. E este exercício volta: amanhã, daqui a uns dias, daqui a umas semanas, até deixares de o errar." |

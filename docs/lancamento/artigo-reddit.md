@@ -23,12 +23,14 @@ u/[o teu utilizador]
 
 ## Versão r/chess
 
-**Título:** I stopped doing random puzzles and drilled only my own blunders for [MEDIR: N] weeks. Here's the routine.
+**Título:** A free routine for drilling your own blunders with spaced repetition
+
+(Só se já o tiveres feito e medido: "I drilled only my own blunders for [MEDIR: N] weeks. Here's the routine.")
 
 ```
-Like a lot of people, I did puzzles every day and still lost games the same way: the same kind of hanging piece, the same endgame I didn't know how to hold. At some point I realised that the puzzles were training somebody else's mistakes.
+[MEDIR: uma ou duas frases sobre a tua experiência com problemas e partidas, só se forem verdade. Se não tiveres, apaga este parágrafo.]
 
-So I tried something different: take my own games, pull out only the moments where the game actually turned, and drill those positions with spaced repetition until I stopped getting them wrong. This is the routine, with free tools.
+Puzzles train somebody else's mistakes. The idea here is different: take your own games, pull out only the moments where the game actually turned, and drill those positions with spaced repetition until you stop getting them wrong. This is the routine, with free tools.
 
 **Step 1: find the moments that mattered**
 
@@ -40,7 +42,7 @@ Run the Lichess computer analysis on your games (you can import Chess.com games 
 
 The trick is to judge by how much your winning chances dropped, not by centipawns. -3 to -6 doesn't matter much; +0.5 to -1.5 does.
 
-[MEDIR: quantos momentos destes por partida encontraste em média.]
+[MEDIR: quantos momentos destes por partida encontraste em média, ou apaga.]
 
 **Step 2: label each one**
 
@@ -54,9 +56,9 @@ One card per position: the FEN (or a screenshot) on the front, the best move and
 
 **Step 4: review on a schedule**
 
-1 day, 3 days, 1 week, 3 weeks. Miss it and the card starts again. Ten minutes a day was enough for me.
+1 day, 3 days, 1 week, 3 weeks. Miss it and the card starts again. [MEDIR: quantos minutos por dia te levou, ou apaga.]
 
-**What I noticed**
+**What I noticed** (apaga esta secção se não o fizeste tu)
 
 [MEDIR: o que mudou de facto. Coisas observáveis, não rating: por exemplo, se o tipo de erro mais comum apareceu menos nas partidas seguintes, quantas cartas passaram a "sei de cor", quanto tempo por dia levou. Se o rating mudou, não o atribuas ao método: há demasiadas outras causas.]
 
@@ -70,7 +72,7 @@ What didn't work: [MEDIR: uma coisa honesta que não resultou, por exemplo carta
 
 ---
 
-Doing steps 1 to 3 by hand got tedious, so I built an app that does them on your own device for Chess.com and Lichess games: improveyourchess.pages.dev/en/ (no account needed; not affiliated with either site). Happy to answer questions about the routine either way.
+I built an app that does steps 1 to 3 on your own device for Chess.com and Lichess games: improveyourchess.pages.dev/en/ (no account needed; not affiliated with either site). Happy to answer questions about the routine either way.
 ```
 
 ## Versão r/chessbeginners (mais curta)
@@ -85,7 +87,7 @@ If you keep losing games the same way, try this for a few weeks:
 3. Save that position with the right move and one sentence on why your move was bad.
 4. Try it again tomorrow, in 3 days, in a week. Set it up on a board and find the move without help. Miss it, start again.
 
-That's it. You'll quickly see that most of your losses come from a few kinds of mistake (for many beginners, pieces left undefended), and the positions you practise are exactly the ones you reach in your own games.
+That's it. You'll quickly see that most of your losses come from a few kinds of mistake (often pieces left undefended), and the positions you practise are exactly the ones you reach in your own games.
 
 [MEDIR: uma frase tua sobre o que notaste ao fazê-lo, ou apaga.]
 
