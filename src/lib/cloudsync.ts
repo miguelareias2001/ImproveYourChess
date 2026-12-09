@@ -1,5 +1,5 @@
 import { cleanSettings, reviveDates } from './backup';
-import { db, quiet, writeCount } from './db';
+import { db, quiet, RETIRED_KV, writeCount } from './db';
 import { t } from './i18n';
 import type { Settings } from './types';
 
@@ -10,13 +10,13 @@ import type { Settings } from './types';
  */
 
 /** Lojas sincronizadas (a cache da internet fica em cada aparelho; `kv` à parte). */
-const STORES = ['repertoires', 'repMoves', 'cards', 'reviews', 'gaps', 'games', 'mistake', 'boss', 'puzzle'] as const;
+const STORES = ['repertoires', 'repMoves', 'cards', 'reviews', 'gaps', 'games', 'mistake', 'puzzle'] as const;
 type SyncStore = (typeof STORES)[number];
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = Record<string, any>;
 export interface Snapshot { v: number; stores: Record<SyncStore, Row[]>; kv: [string, unknown][] }
 const VERSION = 1;
-const EMPTY: Snapshot = { v: VERSION, stores: { repertoires: [], repMoves: [], cards: [], reviews: [], gaps: [], games: [], mistake: [], boss: [], puzzle: [] }, kv: [] };
+const EMPTY: Snapshot = { v: VERSION, stores: { repertoires: [], repMoves: [], cards: [], reviews: [], gaps: [], games: [], mistake: [], puzzle: [] }, kv: [] };
 
 const KEY: Record<SyncStore, (r: Row) => string> = {
   repertoires: (r) => r.id,
@@ -26,7 +26,6 @@ const KEY: Record<SyncStore, (r: Row) => string> = {
   gaps: (r) => r.key,
   games: (r) => r.url,
   mistake: (r) => r.key,
-  boss: (r) => r.key,
   puzzle: (r) => r.id,
 };
 
@@ -41,7 +40,6 @@ const NEWER: Record<Exclude<SyncStore, 'repMoves'>, (other: Row, mine: Row) => b
   reviews: () => false,
   gaps: (b, a) => gt([b.lastSeen, b.count], [a.lastSeen, a.count]),
   games: (b, a) => (b.analysed ?? 0) > (a.analysed ?? 0),
-  boss: (b, a) => b.updatedAt > a.updatedAt, // legado dos chefes: continua a passar entre aparelhos até à limpeza final
   puzzle: (b, a) => !!b.card && (!a.card || gt(srsRank(b), srsRank(a))), // a primeira tentativa não muda; só a revisão
 };
 /** Data de um registo que se pode apagar: só volta se for mais recente do que a eliminação. */
@@ -63,7 +61,8 @@ export interface Merge {
 /** Junta os dados deste aparelho com os do outro, registo a registo. */
 export function merge(local: Snapshot, remote: Snapshot): Merge {
   const kvL = new Map(local.kv);
-  const kvR = new Map(remote.kv);
+  // um aparelho com a app antiga ainda envia os dados dos jogos retirados: não voltam a entrar nem a sair (stores desconhecidos, como `boss`, já ficam de fora)
+  const kvR = new Map(remote.kv.filter(([k]) => !RETIRED_KV.includes(k)));
   const tomb = new Map<string, number>();
   for (const [k, ts] of [...((kvR.get('tombstones') ?? []) as [string, number][]), ...((kvL.get('tombstones') ?? []) as [string, number][])]) tomb.set(k, Math.max(ts, tomb.get(k) ?? 0));
 

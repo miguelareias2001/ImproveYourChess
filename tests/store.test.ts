@@ -81,21 +81,17 @@ describe('dados que crescem', () => {
     expect(Array.isArray(s.ratings)).toBe(true);
   });
 
-  it('um backup antigo com a expedição e as posições vistas restaura sem erros', async () => {
+  it('um backup antigo com os jogos retirados restaura sem erros e sem os trazer de volta; o som sai', async () => {
     const json = JSON.parse(await exportBackup());
-    json.kv = [...json.kv, ['nemesis', { version: 1, seen: ['a'] }], ['seen-positions', ['x']]];
-    await importBackup(JSON.stringify(json));
-    expect(await (await db()).get('kv', 'seen-positions')).toEqual(['x']);
-  });
-
-  it('um backup antigo com chefes e som restaura sem erros: os chefes ficam na base, o som sai', async () => {
-    const json = JSON.parse(await exportBackup());
+    expect(json).not.toHaveProperty('boss');
     json.boss = [{ key: 'tactic|', duel: [true], updatedAt: 1 }];
-    json.kv = [['settings', { blindMode: true, sound: false }]];
+    json.kv = [['settings', { blindMode: true, sound: false }], ['placement', { done: true }], ['nemesis', { version: 1, seen: ['a'] }], ['seen-positions', ['x']], ['avenged', ['g1']]];
     await importBackup(JSON.stringify(json));
-    expect(await (await db()).get('boss', 'tactic|')).toMatchObject({ duel: [true] });
+    const d = await db();
+    expect(d.objectStoreNames.contains('boss' as never)).toBe(false);
+    expect((await d.getAllKeys('kv')).sort()).toEqual(['placement', 'settings']);
     expect(await getSettings()).not.toHaveProperty('sound');
-    await (await db()).put('kv', { blindMode: true, sound: true }, 'settings'); // gravado por uma versão antiga
+    await d.put('kv', { blindMode: true, sound: true }, 'settings'); // gravado por uma versão antiga
     expect(await getSettings()).toMatchObject({ blindMode: true });
   });
 

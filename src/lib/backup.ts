@@ -1,4 +1,4 @@
-import { db, getSettings, groupByRep, STORES, type StoreName } from './db';
+import { db, getSettings, groupByRep, RETIRED_KV, STORES, type StoreName } from './db';
 import { t } from './i18n';
 import { DEFAULT_SETTINGS, type RepMove, type Settings } from './types';
 
@@ -67,7 +67,8 @@ export async function importBackup(json: string): Promise<void> {
   for (const s of STORES) {
     if (s === 'cache') continue;
     if (s === 'kv') {
-      for (const [k, v] of (data.kv ?? []) as [string, unknown][]) if (k !== 'sync') ops.push(tx.objectStore('kv').put(k === 'settings' ? { ...cleanSettings(v), lichessToken } : v, k));
+      // `sync` é deste aparelho; os jogos retirados (e o store `boss`, que já não existe) de backups antigos não voltam
+      for (const [k, v] of (data.kv ?? []) as [string, unknown][]) if (k !== 'sync' && !RETIRED_KV.includes(k)) ops.push(tx.objectStore('kv').put(k === 'settings' ? { ...cleanSettings(v), lichessToken } : v, k));
       if (sync) ops.push(tx.objectStore('kv').put(sync, 'sync'));
       continue;
     }

@@ -111,7 +111,7 @@ describe('sincronização entre aparelhos', () => {
   });
 
   it('definições: fica a mudança mais recente, o resto é de cada aparelho', () => {
-    const base = { v: 1, stores: { repertoires: [], repMoves: [], cards: [], reviews: [], gaps: [], games: [], mistake: [], boss: [], puzzle: [] } };
+    const base = { v: 1, stores: { repertoires: [], repMoves: [], cards: [], reviews: [], gaps: [], games: [], mistake: [], puzzle: [] } };
     const local: Snapshot = { ...base, kv: [['settings', { newPerDay: 10, onboarded: true, updatedAt: 200 }], ['gameStats', 'L']] };
     const remote: Snapshot = { ...base, kv: [['settings', { newPerDay: 20, onboarded: false, updatedAt: 100 }], ['gameStats', 'R'], ['other', 1]] };
     const kv = new Map(merge(local, remote).merged.kv);
@@ -122,26 +122,26 @@ describe('sincronização entre aparelhos', () => {
     expect(kv2.get('settings')).toMatchObject({ newPerDay: 10, onboarded: true });
   });
 
-  it('chaves antigas (nemesis, seen-positions) passam como qualquer outra', () => {
-    const base = { v: 1, stores: { repertoires: [], repMoves: [], cards: [], reviews: [], gaps: [], games: [], mistake: [], boss: [], puzzle: [] } };
-    const local: Snapshot = { ...base, kv: [['nemesis', { version: 1, seen: ['a'] }], ['seen-positions', ['x']]] };
-    const remote: Snapshot = { ...base, kv: [['nemesis', { version: 1, seen: ['b'] }], ['seen-positions', 'estragado']] };
-    const kv = new Map(merge(local, remote).merged.kv);
-    expect(kv.get('nemesis')).toEqual({ version: 1, seen: ['a'] });
-    expect(kv.get('seen-positions')).toEqual(['x']);
-  });
-
-  it('store legado boss (chefes antigos): continua a juntar-se sem erros, fica o mais recente', () => {
-    const empty = { repertoires: [], repMoves: [], cards: [], reviews: [], gaps: [], games: [], mistake: [], puzzle: [] };
-    const local: Snapshot = { v: 1, kv: [], stores: { ...empty, boss: [{ key: 'tactic|', duel: [true], updatedAt: 200 }, { key: 'hanging|', duel: [], updatedAt: 50 }] } };
-    const remote: Snapshot = { v: 1, kv: [], stores: { ...empty, boss: [{ key: 'tactic|', duel: [], updatedAt: 100 }, { key: 'hanging|', duel: [false], updatedAt: 90 }] } };
-    const boss = new Map(merge(local, remote).merged.stores.boss.map((b) => [b.key, b]));
-    expect(boss.get('tactic|')!.duel).toEqual([true]);
-    expect(boss.get('hanging|')!.duel).toEqual([false]);
+  it('um aparelho com a app antiga (store boss, chaves dos jogos retirados) não rebenta nem os traz de volta', () => {
+    const base = { repertoires: [], repMoves: [], cards: [], reviews: [], gaps: [], games: [], mistake: [], puzzle: [] };
+    const local: Snapshot = { v: 1, kv: [['settings', { newPerDay: 10, updatedAt: 1 }]], stores: { ...base, cards: [{ key: 'c1', card: { reps: 1 } }] } };
+    const remote = {
+      v: 1,
+      kv: [['nemesis', { version: 1, seen: ['b'] }], ['seen-positions', ['x']], ['avenged', ['g1']], ['tombstones', [['boss|tactic|', 5]]], ['placement', { done: true }]],
+      stores: { ...base, boss: [{ key: 'tactic|', duel: [true], updatedAt: 200 }] },
+    } as unknown as Snapshot;
+    const { merged, put, kvPut } = merge(local, remote);
+    const kv = new Map(merged.kv);
+    for (const k of ['nemesis', 'seen-positions', 'avenged']) expect(kv.has(k)).toBe(false);
+    expect(kvPut.map(([k]) => k).sort()).toEqual(['placement', 'tombstones']);
+    expect(kv.get('placement')).toEqual({ done: true });
+    expect(merged.stores).not.toHaveProperty('boss');
+    expect(put).not.toHaveProperty('boss');
+    expect(merged.stores.cards).toHaveLength(1);
   });
 
   it('problemas: a primeira tentativa não muda; fica a revisão mais recente', () => {
-    const empty = { repertoires: [], repMoves: [], cards: [], reviews: [], gaps: [], games: [], mistake: [], boss: [] };
+    const empty = { repertoires: [], repMoves: [], cards: [], reviews: [], gaps: [], games: [], mistake: [] };
     const card = (reps: number) => ({ last_review: new Date(reps * 1000), reps });
     const local: Snapshot = { v: 1, kv: [], stores: { ...empty, puzzle: [{ id: 'a', ok: true, ts: 1 }, { id: 'b', ok: false, ts: 1, card: card(2) }] } };
     const remote: Snapshot = { v: 1, kv: [], stores: { ...empty, puzzle: [{ id: 'a', ok: true, ts: 1 }, { id: 'b', ok: false, ts: 1, card: card(3) }] } };

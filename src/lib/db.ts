@@ -13,19 +13,20 @@ interface ChessDB extends DBSchema {
   cache: { key: string; value: CacheEntry<unknown> };
   kv: { key: string; value: unknown };
   mistake: { key: string; value: Mistake };
-  /** Legado dos chefes (já não usado): os dados ficam até à limpeza final, que apaga este store. */
-  boss: { key: string; value: { key: string; updatedAt: number } };
   puzzle: { key: string; value: PuzzleRecord };
 }
 
-export const STORES = ['repertoires', 'repMoves', 'cards', 'reviews', 'gaps', 'games', 'cache', 'kv', 'mistake', 'boss', 'puzzle'] as const;
+export const STORES = ['repertoires', 'repMoves', 'cards', 'reviews', 'gaps', 'games', 'cache', 'kv', 'mistake', 'puzzle'] as const;
 export type StoreName = (typeof STORES)[number];
+
+/** Chaves `kv` dos jogos retirados (Némesis, desafios): apagadas na v6 e recusadas se vierem de um backup ou aparelho antigo. */
+export const RETIRED_KV = ['nemesis', 'seen-positions', 'avenged'];
 
 let dbp: Promise<IDBPDatabase<ChessDB>> | null = null;
 
 export function db(): Promise<IDBPDatabase<ChessDB>> {
   if (!dbp) {
-    dbp = openDB<ChessDB>('improveyourchess', 5, {
+    dbp = openDB<ChessDB>('improveyourchess', 6, {
       async upgrade(d, oldVersion, _newVersion, tx) {
         if (oldVersion < 1) {
           d.createObjectStore('repertoires', { keyPath: 'id' });
@@ -48,8 +49,13 @@ export function db(): Promise<IDBPDatabase<ChessDB>> {
           }
         }
         if (oldVersion < 3) d.createObjectStore('mistake', { keyPath: 'key' });
-        if (oldVersion < 4) d.createObjectStore('boss', { keyPath: 'key' });
+        // v4 criava o store `boss` (chefes), apagado na v6
         if (oldVersion < 5) d.createObjectStore('puzzle', { keyPath: 'id' });
+        if (oldVersion < 6) {
+          const raw = d as unknown as IDBPDatabase;
+          if (raw.objectStoreNames.contains('boss')) raw.deleteObjectStore('boss');
+          for (const k of RETIRED_KV) await tx.objectStore('kv').delete(k);
+        }
       },
     }).then((d) => { countWrites(d); return d; });
   }
