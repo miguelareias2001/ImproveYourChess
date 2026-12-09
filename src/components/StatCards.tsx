@@ -8,7 +8,7 @@ import { date, num, t, type Key } from '../lib/i18n';
 import { buildLessons, lessonLearned, type Lesson } from '../lib/lessons';
 import { RepGraph, type Edge } from '../lib/repertoire';
 import { CATEGORY } from '../lib/mistakeExplain';
-import { patternTrend, trendDir, trendText, type Trend } from '../lib/patterns';
+import { patternMemory, patternTrend, trendDir, trendText, type Trend } from '../lib/patterns';
 import { activeCardKeys } from '../lib/srs';
 import {
   departures, lineErrorRates, matchRepertoire, moveLabel, ratingSeries, repertoireProgress,
@@ -27,6 +27,9 @@ const seriesLabel = (x: RatingSeries) => `${timeClass(x.timeClass)}${x.site ? ' 
 
 interface RepLessons { rep: Repertoire; lessons: Lesson[] }
 
+/** Um tipo de erro: a tendência nas partidas (com partidas analisadas que cheguem) e quantos exercícios já sabes de cor. */
+interface ErrorType { category: MistakeCategory; trend?: Trend; memory: { memorized: number; total: number } }
+
 interface Data {
   // treino
   weeks: WeekAccuracy[];
@@ -39,7 +42,7 @@ interface Data {
   dep: Departures;
   impact: { trained: Tally; untrained: Tally };
   ratings: RatingSeries[];
-  errors: { category: MistakeCategory; trend: Trend }[];
+  errors: ErrorType[];
   reps: RepLessons[];
   cards: Map<string, SrsCard>;
   // detalhes
@@ -72,7 +75,7 @@ async function load(newLeft: number): Promise<Data> {
     dep: departures(games),
     impact: trainingImpact(games, cardList),
     ratings,
-    errors: errorTrends(mistakes, games.filter((g) => (g.analysed ?? 0) >= DIAGNOSIS_V)),
+    errors: errorTypes(mistakes, games.filter((g) => (g.analysed ?? 0) >= DIAGNOSIS_V)),
     reps,
     cards,
     rows: (['white', 'black'] as Color[]).map((color) => ({ color, ...sum[color] })),
@@ -80,11 +83,15 @@ async function load(newLeft: number): Promise<Data> {
   };
 }
 
-/** Tendência de cada tipo de erro que aparece nas partidas comparadas, os mais frequentes agora primeiro. */
-function errorTrends(mistakes: Mistake[], analysed: { url: string; endTime: number }[]) {
+/** Cada tipo de erro com exercícios: os mais frequentes agora primeiro (sem tendência, os que têm mais exercícios). */
+function errorTypes(mistakes: Mistake[], analysed: { url: string; endTime: number }[]): ErrorType[] {
   return (Object.keys(CATEGORY) as MistakeCategory[])
-    .flatMap((category) => { const trend = patternTrend(mistakes, analysed, { category }); return trend && trend.before + trend.after > 0 ? [{ category, trend }] : []; })
-    .sort((a, b) => b.trend.after - a.trend.after);
+    .map((category) => {
+      const trend = patternTrend(mistakes, analysed, { category });
+      return { category, trend: trend && trend.before + trend.after > 0 ? trend : undefined, memory: patternMemory(mistakes, { category }) };
+    })
+    .filter((r) => r.memory.total > 0)
+    .sort((a, b) => (b.trend?.after ?? -1) - (a.trend?.after ?? -1) || b.memory.total - a.memory.total);
 }
 
 /** Último cálculo, partilhado pelos separadores: só se repete quando os dados, as definições ou o dia mudam. */
@@ -445,23 +452,26 @@ function Leaving({ d }: { d: Data }) {
   );
 }
 
-function ErrorTypes({ rows }: { rows: { category: MistakeCategory; trend: Trend }[] }) {
-  const total: Trend | undefined = rows.length ? rows.reduce((a, r) => ({ ...a, before: a.before + r.trend.before, after: a.after + r.trend.after }), { ...rows[0].trend, before: 0, after: 0 }) : undefined;
-  const rising = [...rows].sort((a, b) => (b.trend.after - b.trend.before) - (a.trend.after - a.trend.before))[0];
+function ErrorTypes({ rows }: { rows: ErrorType[] }) {
+  const { go } = useApp();
+  const trends = rows.flatMap((r) => (r.trend ? [{ category: r.category, trend: r.trend }] : []));
+  const total: Trend | undefined = trends.length ? trends.reduce((a, r) => ({ ...a, before: a.before + r.trend.before, after: a.after + r.trend.after }), { ...trends[0].trend, before: 0, after: 0 }) : undefined;
+  const rising = [...trends].sort((a, b) => (b.trend.after - b.trend.before) - (a.trend.after - a.trend.before))[0];
   const dir = total && trendDir(total);
   return (
     <div class="card">
-      <div class="stat-head"><h2>{t('stats.errorTypes')}</h2><span class="muted small">{t('stats.per10')}</span></div>
-      {!total ? <Empty text={t('stats.errorTypesEmpty')} /> : (
+      <div class="stat-head"><h2>{t('stats.errorTypes')}</h2>{total && <span class="muted small">{t('stats.per10')}</span>}</div>
+      {!rows.length ? <Empty text={t('stats.errorTypesEmpty')} /> : (
         <>
-          <Insight
-            text={t('stats.errorTrend', { n: total.games, trend: trendText(total), verdict: dir! > 0 ? t('stats.fewerErrors') : dir! < 0 ? t('stats.moreErrors', { cat: CATEGORY[rising.category].toLowerCase() }) : t('stats.sameErrors') })}
-            plan={dir! < 0 ? { kind: 'mistakes', pattern: { category: rising.category } } : undefined}
-          />
+          {total && <Insight text={t('stats.errorTrend', { n: total.games, trend: trendText(total), verdict: dir! > 0 ? t('stats.fewerErrors') : dir! < 0 ? t('stats.moreErrors', { cat: CATEGORY[rising.category].toLowerCase() }) : t('stats.sameErrors') })} />}
           {rows.map((r) => (
             <div class="line-row" key={r.category}>
-              <div class="grow">{CATEGORY[r.category]}</div>
-              <span class={['bad', 'muted', 'good'][trendDir(r.trend) + 1]}><b>{trendText(r.trend, false)}</b></span>
+              <div class="grow">
+                {CATEGORY[r.category]}
+                <div class="muted small">{t('stats.memorized', { memorized: r.memory.memorized, n: r.memory.total })}</div>
+              </div>
+              {r.trend && <span class={['bad', 'muted', 'good'][trendDir(r.trend) + 1]}><b>{trendText(r.trend, false)}</b></span>}
+              <button class="text-btn" onClick={() => go({ name: 'train', plan: { kind: 'mistakes', pattern: { category: r.category } } })}>{t('stats.trainLower')}</button>
             </div>
           ))}
         </>

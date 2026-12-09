@@ -2,7 +2,7 @@ import { createEmptyCard, State } from 'ts-fsrs';
 import { describe, expect, it } from 'vitest';
 import { applyMove, START } from '../src/lib/fen';
 import { CATEGORY, explainMistake } from '../src/lib/mistakeExplain';
-import { patternDetail, patternQueue, patternTitle, patternTrend, topPatterns, trendDir, trendText } from '../src/lib/patterns';
+import { patternMemory, patternQueue, patternTitle, patternTrend, topPatterns, trendDir, trendText } from '../src/lib/patterns';
 import { MistakeSession } from '../src/lib/session';
 import { interleave, mistakeQueue } from '../src/lib/srs';
 import type { Mistake } from '../src/lib/types';
@@ -97,7 +97,6 @@ describe('padrões que mais custam', () => {
       ['opening', 'Siciliana', 2], ['tactic', undefined, 2], ['hanging', undefined, 1],
     ]);
     expect(patternTitle(top[0])).toBe('Abertura: Siciliana');
-    expect(patternDetail(top[1])).toBe('2 erros: o melhor lance ganhava material ou dava mate.');
   });
 
   it('um lance raro para o teu nível pesa menos', () => {
@@ -121,5 +120,15 @@ describe('padrões que mais custam', () => {
     const later = mk('t3', 'tactic', 0.9, new Date('2026-12-01'));
     expect(patternQueue([...list, later], { category: 'tactic' }, now).map((m) => m.key)).toEqual(['t1', 't2', 't3']);
     expect(patternQueue(list, { category: 'opening', opening: 'Siciliana' }, now).map((m) => m.key)).toEqual(['o2', 'o3']);
+  });
+
+  it('memorizados: estabilidade FSRS de pelo menos 21 dias; desce se esqueceres', () => {
+    const st = (key: string, stability?: number, category: Mistake['category'] = 'tactic'): Mistake =>
+      ({ ...mk(key, category, 1), card: stability === undefined ? createEmptyCard(now) : { ...createEmptyCard(now), state: State.Review, stability, reps: 3 } });
+    const mine = [st('a', 30), st('b', 21), st('c', 10), st('d'), st('h', 40, 'hanging')];
+    expect(patternMemory(mine, { category: 'tactic' })).toEqual({ memorized: 2, total: 4 });
+    mine[0] = st('a', 3); // falhou: a memória encolheu
+    expect(patternMemory(mine, { category: 'tactic' })).toEqual({ memorized: 1, total: 4 });
+    expect(patternMemory(mine, { category: 'endgame' })).toEqual({ memorized: 0, total: 0 });
   });
 });

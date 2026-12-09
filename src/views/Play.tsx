@@ -1,29 +1,22 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { useApp, type Duel } from '../app';
-import { Board, type BoardFx } from '../components/Board';
-import { BossHud } from '../components/BossHud';
-import { type BossCategory, type Mood } from '../components/BossArt';
+import { useApp } from '../app';
+import { Board } from '../components/Board';
 import { FullscreenButton } from '../components/FullscreenButton';
-import { DUEL_LIMIT, DUEL_PLIES, duelLife, duelReaction, duelStatus, duelWon } from '../lib/boss';
 import { db } from '../lib/db';
 import { stockfish } from '../lib/engine';
 import { applyMove, turnOf, type Color } from '../lib/fen';
 import { t } from '../lib/i18n';
-import { bossName } from '../lib/patterns';
 import { setMaiaProgress, warmMaia } from '../lib/maiaClient';
-import { currentRating, ending, endingText, humanPolicy, pickMove, type Ending } from '../lib/play';
-import { sfx } from '../lib/sfx';
-import { logReview, recordDuel } from '../lib/store';
+import { currentRating, ending, endingText, humanPolicy, pickMove } from '../lib/play';
+import { logReview } from '../lib/store';
 
 const DEFAULT_RATING = 1200;
-/** Nós do motor nas avaliações ao vivo do duelo (a final usa mais). */
-const LIVE_NODES = 30000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const MB = 1 << 20;
 
 /** Avaliação do Stockfish para ti (centipeões; mate = ±10000); sem lances (fim da partida): undefined. */
-async function evalFor(fen: string, me: Color, nodes = 200000): Promise<{ cp: number; mate?: number } | undefined> {
-  const [l] = await stockfish().analyse(fen, { nodes });
+async function evalFor(fen: string, me: Color): Promise<{ cp: number; mate?: number } | undefined> {
+  const [l] = await stockfish().analyse(fen, { nodes: 200000 });
   if (!l) return undefined;
   const sign = turnOf(fen) === me ? 1 : -1;
   return { cp: sign * l.cp, mate: l.mate === undefined ? undefined : sign * l.mate };
@@ -34,31 +27,22 @@ function evalText(e: { cp: number; mate?: number }): string {
   return t('play.finalEval', { eval: `${e.cp >= 0 ? '+' : ''}${(e.cp / 100).toFixed(1)}` });
 }
 
-/** Avaliação de uma partida acabada, para ti. */
-const ENDING_CP: Record<Ending, number> = { win: 10000, loss: -10000, stalemate: 0, material: 0 };
-
 /**
  * Joga contra o Maia (um humano do teu rating) a partir de uma posição: fim de uma lição ou de um exercício.
- * Num duelo com um chefe, a partida pára aos 20 meios-lances e o Stockfish decide se a posição foi ganha.
  */
-export function PlayView({ fen: start, color, ply: startPly, duel }: { fen: string; color: Color; ply: number; duel?: Duel }) {
+export function PlayView({ fen: start, color, ply: startPly }: { fen: string; color: Color; ply: number }) {
   const { settings, back, bump } = useApp();
   const [fen, setFen] = useState(start);
   const [lastMove, setLastMove] = useState<string>();
   const [thinking, setThinking] = useState(false);
   const [error, setError] = useState('');
-  const [end, setEnd] = useState<{ text: string; eval: string; verdict?: string } | null>(null);
+  const [end, setEnd] = useState<{ text: string; eval: string } | null>(null);
   const rating = useRef<Promise<number>>();
   const ply = useRef(startPly);
   const game = useRef(0); // muda ao recomeçar ou sair: respostas atrasadas do Maia são ignoradas
 
   rating.current ??= (async () => currentRating(await (await db()).getAll('games')) ?? DEFAULT_RATING)();
-  const best = useRef<Promise<number | undefined>>(); // avaliação do melhor lance na posição do duelo
-  if (duel) best.current ??= evalFor(start, color).then((e) => e?.cp).catch(() => undefined);
   const [shown, setShown] = useState<number>();
-  const [fight, setFight] = useState<{ life: number; mood: Mood; say: string; shake: number }>({ life: 0.5, mood: 'taunt', say: t('boss.duelSay'), shake: 0 });
-  const [fx, setFx] = useState<BoardFx>();
-  const lastCp = useRef<number>(); // avaliação da última posição (para ti), para o chefe reagir ao teu lance
 
   useEffect(() => {
     rating.current!.then((r) => setShown(r));
@@ -97,29 +81,8 @@ export function PlayView({ fen: start, color, ply: startPly, duel }: { fen: stri
     setFen(m.toFen);
     setLastMove(m.uci);
     const e = ending(m.toFen, color);
-    if (duel && !e) live(m.toFen, turnOf(from) === color ? m.uci : undefined, id);
-    const timeUp = !e && !!duel && ply.current - startPly >= DUEL_PLIES;
     if (e) finish(endingText(e), m.toFen, false);
-    if (timeUp) finish(t('boss.duelTime', { n: DUEL_PLIES / 2 }), m.toFen, true);
-    return e || timeUp ? null : m.toFen;
-  }
-
-  /** Barra de vida do chefe: avalia a posição ao vivo; depois de um lance teu (`mine`), o chefe reage. */
-  async function live(at: string, mine: string | undefined, id: number) {
-    const [start, e] = [await best.current, await evalFor(at, color, LIVE_NODES).catch(() => undefined)];
-    if (start === undefined || !e || id !== game.current) return;
-    const reaction = mine ? duelReaction(lastCp.current ?? start, e.cp) : 'even';
-    lastCp.current = e.cp;
-    if (mine && reaction !== 'even') {
-      sfx(reaction === 'good' ? 'hit' : 'miss', settings.sound);
-      setFx({ uci: mine, kind: reaction === 'good' ? 'hit' : 'miss', id: Date.now() });
-    }
-    setFight((f) => ({
-      life: duelLife(start, e.cp),
-      mood: reaction === 'good' ? 'hit' : reaction === 'bad' ? 'taunt' : f.mood,
-      say: reaction === 'good' ? t('boss.duelGood') : reaction === 'bad' ? t('boss.duelBad') : f.say,
-      shake: f.shake + (reaction === 'good' ? 1 : 0),
-    }));
+    return e ? null : m.toFen;
   }
 
   async function reply(from: string, id: number) {
@@ -145,24 +108,10 @@ export function PlayView({ fen: start, color, ply: startPly, duel }: { fen: stri
     const id = game.current;
     setEnd({ text, eval: '' });
     bump();
-    if (!withEval && !duel) return;
-    const e = withEval ? await evalFor(at, color).catch(() => undefined) : undefined;
+    if (!withEval) return;
+    const e = await evalFor(at, color).catch(() => undefined);
     if (id !== game.current) return;
-    setEnd({ text, eval: e ? evalText(e) : '', verdict: duel ? await duelVerdict(at, e?.cp) : undefined });
-  }
-
-  /** Regista a posição do duelo como ganha ou perdida; devolve a frase do resultado. */
-  async function duelVerdict(at: string, cp: number | undefined): Promise<string> {
-    const ended = ending(at, color);
-    const [from, to] = [await best.current, ended ? ENDING_CP[ended] : cp];
-    if (from === undefined || to === undefined) return t('boss.duelNoEval');
-    const won = duelWon(from, to);
-    const b = await recordDuel(duel!.key, won, duel!.of);
-    bump();
-    sfx(won ? 'win' : 'lose', settings.sound);
-    if (b.defeatedAt) return t('boss.defeatedNow');
-    if (duelStatus(b.duel, duel!.of) === 'lost') return t('boss.duelLost');
-    return t(won ? 'boss.positionWon' : 'boss.positionLost');
+    setEnd({ text, eval: e ? evalText(e) : '' });
   }
 
   const myTurn = turnOf(fen) === color;
@@ -170,35 +119,25 @@ export function PlayView({ fen: start, color, ply: startPly, duel }: { fen: stri
     <div class="train">
       <div class="train-top">
         <button class="icon" onClick={back} aria-label={t('train.exit')}>✕</button>
-        <div class="stage-title">{duel ? t('boss.duelTitle', { at: duel.at + 1, of: duel.of }) : t('play.title')}{shown ? ` · ${shown}` : ''}</div>
+        <div class="stage-title">{t('play.title')}{shown ? ` · ${shown}` : ''}</div>
         <FullscreenButton />
       </div>
-      {duel && (
-        <BossHud category={duel.p.category as BossCategory} name={bossName(duel.p)} mood={fight.mood} say={fight.say} shake={fight.shake}>
-          <div class="life duel-life" role="meter" aria-label={t('boss.lifeLabel')} aria-valuenow={Math.round(fight.life * 100)} aria-valuemin={0} aria-valuemax={100}>
-            <div style={{ width: `${fight.life * 100}%` }} />
-            <i class="limit" style={{ left: `${DUEL_LIMIT * 100}%` }} title={t('boss.duelLimit')} />
-          </div>
-        </BossHud>
-      )}
       <div class="train-board">
-        <Board fen={fen} orientation={color} interactive={!end && myTurn && !thinking} onMove={onMove} lastMove={lastMove} blind={settings.blindMode} fx={fx} />
+        <Board fen={fen} orientation={color} interactive={!end && myTurn && !thinking} onMove={onMove} lastMove={lastMove} blind={settings.blindMode} />
       </div>
       <div class="train-info">
         {end ? (
           <>
             <div class="msg info">{end.text}</div>
             {end.eval && <div class="note">{end.eval}</div>}
-            {end.verdict && <div class="msg new">{end.verdict}</div>}
-            {!duel && <button class="cta big" onClick={restart}>{t('play.again')}</button>}
-            <button class={duel ? 'cta big' : 'ghost big'} onClick={back}>{t('train.finish')}</button>
+            <button class="cta big" onClick={restart}>{t('play.again')}</button>
+            <button class="ghost big" onClick={back}>{t('train.finish')}</button>
           </>
         ) : (
           <>
             {error ? <div class="msg bad">{error}</div> : <p class="muted center">{thinking ? waiting : myTurn ? t('train.yourTurn') : ''}</p>}
-            <p class="muted small center">{duel ? t('boss.duelHint', { n: DUEL_PLIES / 2 }) : t('play.hint')}</p>
-            {/* no duelo não se acaba antes dos 20 meios-lances (seria uma vitória sem jogar); sair pelo ✕ não conta */}
-            {!duel && <button class="text-btn" onClick={() => finish(t('play.over'), fen, true)}>{t('play.end')}</button>}
+            <p class="muted small center">{t('play.hint')}</p>
+            <button class="text-btn" onClick={() => finish(t('play.over'), fen, true)}>{t('play.end')}</button>
           </>
         )}
       </div>

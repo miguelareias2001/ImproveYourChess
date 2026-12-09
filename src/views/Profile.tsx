@@ -1,5 +1,4 @@
 import { useApp } from '../app';
-import { BossPath } from '../components/BossPath';
 import { SkillSheet } from '../components/SkillSheet';
 import { TrainingStats } from '../components/StatCards';
 import { SyncSection } from '../components/Sync';
@@ -53,8 +52,6 @@ export function ProfileView() {
       <h1 class="page-title">{t('profile.title')}</h1>
       <SkillSheet />
 
-      <BossPath />
-
       <h2 class="section-title">{t('profile.yourTraining')}</h2>
       <TrainingStats />
 
@@ -91,10 +88,6 @@ export function ProfileView() {
         <label class="item">
           <div><b>{t('profile.blindMode')}</b><div class="muted small">{t('profile.blindModeHint')}</div></div>
           <input type="checkbox" class="switch" checked={s.blindMode} onChange={(e) => set({ blindMode: (e.target as HTMLInputElement).checked })} />
-        </label>
-        <label class="item">
-          <div><b>{t('profile.sound')}</b><div class="muted small">{t('profile.soundHint')}</div></div>
-          <input type="checkbox" class="switch" checked={s.sound} onChange={(e) => set({ sound: (e.target as HTMLInputElement).checked })} />
         </label>
         <div class="item">
           <div><b>{t('profile.language')}</b></div>

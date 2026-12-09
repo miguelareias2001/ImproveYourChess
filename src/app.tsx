@@ -35,10 +35,7 @@ export type TrainPlan =
   | { kind: 'lesson'; repId: string; lessonId?: string } // sem lessonId: a próxima
   | { kind: 'review'; color?: Color; repId?: string; rootFen?: string; label?: string }
   | { kind: 'practice'; repId: string; lessonIds: string[]; label: string }
-  | { kind: 'mistakes'; pattern: PatternFilter; boss?: boolean }; // exercícios dos erros de um padrão das tuas partidas (boss: só os novos e vencidos)
-
-/** Uma posição do duelo com um chefe: `at` de `of`. */
-export interface Duel { key: string; at: number; of: number; p: PatternFilter }
+  | { kind: 'mistakes'; pattern: PatternFilter }; // exercícios dos erros de um padrão das tuas partidas
 
 export type Route =
   | { name: 'home' }
@@ -47,7 +44,7 @@ export type Route =
   | { name: 'profile' }
   | { name: 'opening'; repId: string }
   | { name: 'train'; plan: TrainPlan }
-  | { name: 'play'; fen: string; color: Color; ply: number; duel?: Duel } // contra o Maia a partir desta posição
+  | { name: 'play'; fen: string; color: Color; ply: number } // contra o Maia a partir desta posição
   | { name: 'add'; color?: Color }
   | { name: 'builder'; repId?: string; fen?: string }
   | { name: 'pgn' }
@@ -79,7 +76,7 @@ export const AppCtx = createContext<Ctx>(null as unknown as Ctx);
 export const useApp = () => useContext(AppCtx);
 
 const TABS: { route: Route; label: Key; icon: string }[] = [
-  { route: { name: 'home' }, label: 'app.tab.home', icon: '⚔️' },
+  { route: { name: 'home' }, label: 'app.tab.home', icon: '☀️' },
   { route: { name: 'openings' }, label: 'app.tab.openings', icon: '♞' },
   { route: { name: 'games' }, label: 'app.tab.games', icon: '♟' },
   { route: { name: 'profile' }, label: 'app.tab.profile', icon: '📈' },
@@ -251,7 +248,7 @@ export function App() {
       {route.name === 'profile' && <ProfileView />}
       {route.name === 'opening' && <OpeningView repId={route.repId} />}
       {route.name === 'train' && <TrainView key={route} plan={route.plan} />}
-      {route.name === 'play' && <PlayView key={route} fen={route.fen} color={route.color} ply={route.ply} duel={route.duel} />}
+      {route.name === 'play' && <PlayView key={route} fen={route.fen} color={route.color} ply={route.ply} />}
       {route.name === 'add' && <AddOpeningView color={route.color} />}
       {route.name === 'builder' && <BuilderView repId={route.repId} fen={route.fen} />}
       {route.name === 'pgn' && <PgnView />}

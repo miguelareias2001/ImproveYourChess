@@ -41,7 +41,7 @@ const NEWER: Record<Exclude<SyncStore, 'repMoves'>, (other: Row, mine: Row) => b
   reviews: () => false,
   gaps: (b, a) => gt([b.lastSeen, b.count], [a.lastSeen, a.count]),
   games: (b, a) => (b.analysed ?? 0) > (a.analysed ?? 0),
-  boss: (b, a) => b.updatedAt > a.updatedAt,
+  boss: (b, a) => b.updatedAt > a.updatedAt, // legado dos chefes: continua a passar entre aparelhos até à limpeza final
   puzzle: (b, a) => !!b.card && (!a.card || gt(srsRank(b), srsRank(a))), // a primeira tentativa não muda; só a revisão
 };
 /** Data de um registo que se pode apagar: só volta se for mais recente do que a eliminação. */

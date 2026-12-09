@@ -10,12 +10,10 @@ import { focusRep, loadOverview, type Overview } from '../lib/overview';
 import { currentRating } from '../lib/play';
 import { pickPuzzle, puzzlePack, PuzzleSession, solverMoves, type Pack, type Puzzle, type Skill } from '../lib/puzzles';
 import { DrillSession, MistakeSession, type Trainer } from '../lib/session';
-import { sfx } from '../lib/sfx';
 import { DEFAULT_START, PLACEMENT_STEPS, placementRating, placementSkill, placementStart, skillSheet, timeLimit } from '../lib/skills';
 import { allCards, allPuzzles, getPlacement, loadGraph, loadLastGame, logReview, mistakesToday, newIntroducedToday, putCard, recordPuzzle, setPlacement, startOfToday } from '../lib/store';
 import type { Mistake, PuzzleRecord, Settings } from '../lib/types';
-import { Board, type Arrow, type BoardFx } from './Board';
-import { fightFor, FightHud, hitBoss, loadFights, missBoss, type Fight } from './BossHud';
+import { Board, type Arrow } from './Board';
 
 /** A ronda de hoje: fica enquanto a app está aberta (sair do Hoje e voltar continua onde ias). */
 interface Round {
@@ -24,9 +22,7 @@ interface Round {
   i: number;
   ok: number;
   total: number;
-  shields: number; // escudos partidos
   seen: Set<string>; // itens das rondas anteriores de hoje
-  fights: Map<string, Fight>;
 }
 let round: Round | null = null;
 
@@ -72,10 +68,10 @@ export function Feed() {
 
   async function newRound(seen: Set<string>) {
     if (!sheet || pack === undefined || start === null) return;
-    const [last, mistakes, o, fights] = await Promise.all([loadLastGame(), mistakesToday(settings.mistakesPerDay), loadOverview(), loadFights()]);
+    const [last, mistakes, o] = await Promise.all([loadLastGame(), mistakesToday(settings.mistakesPerDay), loadOverview()]);
     const items = buildFeed({ lastGame: last?.todo ?? [], mistakes, puzzles: records!, dueLines: o.dueTotal, sheet, pack, exclude: seen });
     drill.current = null;
-    update({ day: startOfToday(), items, i: 0, ok: 0, total: 0, shields: 0, seen, fights });
+    update({ day: startOfToday(), items, i: 0, ok: 0, total: 0, seen });
   }
 
   // a ronda faz-se uma vez por dia; enquanto não começaste, refaz-se quando chegam dados novos (a última partida analisada)
@@ -121,7 +117,7 @@ export function Feed() {
   const item = r.items[r.i];
   const advance = () => {
     update({ ...r, i: r.i + 1 });
-    if (r.i + 1 >= r.items.length) bump(); // as estatísticas e o caminho dos chefes contam com a ronda
+    if (r.i + 1 >= r.items.length) bump(); // as estatísticas contam com a ronda
   };
   return (
     <div class="feed">
@@ -133,11 +129,9 @@ export function Feed() {
         item={item}
         settings={settings}
         opp={opp}
-        fights={r.fights}
         lineTrainer={lineTrainer}
         onPuzzle={onPuzzle}
         onResult={(ok) => { r.total++; if (ok) r.ok++; round = r; }}
-        onShield={() => { r.shields++; round = r; }}
         onNext={advance}
       />
     </div>
@@ -201,16 +195,14 @@ interface PositionProps {
   settings: Settings;
   title?: string;
   opp?: Map<string, Map<string, number>>;
-  fights?: Map<string, Fight>;
   lineTrainer?: () => Promise<DrillSession>;
   onPuzzle: (p: Puzzle, skill: Skill, ok: boolean) => Promise<void>;
   onResult?: (ok: boolean) => void;
-  onShield?: () => void;
   onNext: () => void;
 }
 
 /** Uma posição do feed: um erro teu, um problema ou uma linha das aberturas. Acabada, "Seguinte" ou deslizar para cima. */
-function Position({ item, settings, title, opp, fights, lineTrainer, onPuzzle, onResult, onShield, onNext }: PositionProps) {
+function Position({ item, settings, title, opp, lineTrainer, onPuzzle, onResult, onNext }: PositionProps) {
   const [fen, setFen] = useState('');
   const [orientation, setOrientation] = useState<'white' | 'black'>('white');
   const [lastMove, setLastMove] = useState<string | undefined>();
@@ -219,9 +211,7 @@ function Position({ item, settings, title, opp, fights, lineTrainer, onPuzzle, o
   const [msg, setMsg] = useState<Msg | null>(null);
   const [note, setNote] = useState('');
   const [nonce, setNonce] = useState(0);
-  const [fx, setFx] = useState<BoardFx | undefined>();
   const [done, setDone] = useState(false);
-  const [fight, setFight] = useState<Fight | null>(null);
   const [clock, setClock] = useState<number | null>(null); // segundos que faltam (gestão do tempo)
   const tr = useRef<Trainer | null>(null);
   const alive = useRef(true);
@@ -245,8 +235,6 @@ function Position({ item, settings, title, opp, fights, lineTrainer, onPuzzle, o
       let t0: Trainer;
       if (item.kind === 'mistake') {
         t0 = new MistakeSession({ retention: settings.desiredRetention, save: saveMistake }, [item.m]);
-        const f = fights && fightFor(fights, item.m);
-        if (f) setFight(f);
       } else if (item.kind === 'puzzle') {
         t0 = new PuzzleSession(item.p);
       } else {
@@ -306,20 +294,12 @@ function Position({ item, settings, title, opp, fights, lineTrainer, onPuzzle, o
     }
   }
 
-  const strike = (fn: (f: Fight) => Fight) => setFight((f) => { if (!f) return f; const n = fn(f); fights?.set(n.key, n); return n; });
-
   async function onMove(uci: string) {
     const s = tr.current;
     if (!s?.quiz) return;
     const m = item.kind === 'mistake' ? item.m : null;
     const r = await s.answer(uci);
     if (r.kind === 'correct') {
-      if (firstTry.current && fight && m) {
-        sfx(fight.left === 1 ? 'break' : 'hit', settings.sound);
-        if (fight.left > 0) onShield?.();
-        strike(hitBoss);
-        setFx({ uci: r.edge.uci, kind: 'hit', id: Date.now() });
-      }
       setInteractive(false);
       setFen(r.edge.toFen);
       setLastMove(r.edge.uci);
@@ -331,11 +311,6 @@ function Position({ item, settings, title, opp, fights, lineTrainer, onPuzzle, o
       if (firstTry.current) {
         failed.current = true;
         if (puzzle || m) resolve(false);
-        if (fight && m) {
-          sfx('miss', settings.sound);
-          strike(missBoss);
-          if (uci !== '0000') setFx({ uci, kind: 'miss', id: Date.now() });
-        }
       }
       firstTry.current = false;
       setNonce((n) => n + 1);
@@ -355,9 +330,8 @@ function Position({ item, settings, title, opp, fights, lineTrainer, onPuzzle, o
         <span class={`feed-kind ${item.kind}`}>{head}</span>
         {clock !== null && !done && <span class={clock <= 5 ? 'feed-clock low' : 'feed-clock'}>{clock}s</span>}
       </div>
-      {fight && <FightHud f={fight} />}
       <div class="feed-board">
-        <Board fen={fen || START} orientation={orientation} interactive={interactive} onMove={onMove} lastMove={lastMove} arrows={arrows} blind={settings.blindMode} nonce={nonce} fx={fx} />
+        <Board fen={fen || START} orientation={orientation} interactive={interactive} onMove={onMove} lastMove={lastMove} arrows={arrows} blind={settings.blindMode} nonce={nonce} />
       </div>
       <div
         class="feed-info"
@@ -391,7 +365,6 @@ function Finish({ r, onMore }: { r: Round; onMore: () => void }) {
       {o && <div class="week">{o.week.map((on, i) => <div key={i} class={on ? 'on' : ''}><span>{days[(today - 6 + i + 7) % 7]}</span><i /></div>)}</div>}
       <div class="end-stats">
         <div><b>{r.ok}/{r.total}</b><span>{t('train.firstTry')}</span></div>
-        {r.shields > 0 && <div><b>{r.shields}</b><span>{t('feed.shields', { n: r.shields })}</span></div>}
       </div>
       {focus?.next && <button class="ghost big" onClick={() => go({ name: 'train', plan: { kind: 'lesson', repId: focus.rep.id } })}>{t('train.nextLine', { name: focus.next.name })}</button>}
       {noAccount && <button class="ghost big" onClick={() => tab({ name: 'games' })}>{t('feed.connect')}</button>}

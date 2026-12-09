@@ -88,6 +88,17 @@ describe('dados que crescem', () => {
     expect(await (await db()).get('kv', 'seen-positions')).toEqual(['x']);
   });
 
+  it('um backup antigo com chefes e som restaura sem erros: os chefes ficam na base, o som sai', async () => {
+    const json = JSON.parse(await exportBackup());
+    json.boss = [{ key: 'tactic|', duel: [true], updatedAt: 1 }];
+    json.kv = [['settings', { blindMode: true, sound: false }]];
+    await importBackup(JSON.stringify(json));
+    expect(await (await db()).get('boss', 'tactic|')).toMatchObject({ duel: [true] });
+    expect(await getSettings()).not.toHaveProperty('sound');
+    await (await db()).put('kv', { blindMode: true, sound: true }, 'settings'); // gravado por uma versão antiga
+    expect(await getSettings()).toMatchObject({ blindMode: true });
+  });
+
   it('um backup sem exercícios das partidas volta a pôr as partidas por analisar', async () => {
     const json = JSON.parse(await exportBackup());
     delete json.mistake;

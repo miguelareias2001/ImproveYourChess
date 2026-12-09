@@ -165,7 +165,6 @@ export interface Settings {
   desiredRetention: number;
   opponentWeighting: 'explorer' | 'pgn';
   blindMode: boolean;
-  sound: boolean; // som e vibração nos chefes
   autoplayDelayMs: number;
   ratings: number[];
   speeds: string[];
@@ -189,7 +188,6 @@ export const DEFAULT_SETTINGS: Settings = {
   desiredRetention: 0.9,
   opponentWeighting: 'explorer',
   blindMode: false,
-  sound: true,
   autoplayDelayMs: 350,
   ratings: [1600, 1800, 2000],
   speeds: ['blitz', 'rapid', 'classical'],

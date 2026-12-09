@@ -9,8 +9,8 @@ export interface Pattern extends PatternFilter { count: number; cost: number } /
 
 const openingOf = (m: Mistake) => m.opening ?? '';
 
-/** Identifica o padrão (chave dos chefes). */
-export const patternKey = (p: PatternFilter) => `${p.category}|${p.opening ?? ''}`;
+/** Identifica o padrão. */
+const patternKey = (p: PatternFilter) => `${p.category}|${p.opening ?? ''}`;
 
 /** O padrão de um erro. */
 export const patternOf = (m: Mistake): PatternFilter => (m.category === 'opening' ? { category: m.category, opening: openingOf(m) } : { category: m.category });
@@ -36,6 +36,15 @@ export function topPatterns(mistakes: Mistake[], n = 3): Pattern[] {
 export function patternQueue(mistakes: Mistake[], p: PatternFilter, now: Date, n = 10): Mistake[] {
   const ready = (m: Mistake) => +isReady(m, now);
   return mistakes.filter((m) => inPattern(m, p)).sort((a, b) => ready(b) - ready(a) || worth(b) - worth(a)).slice(0, n);
+}
+
+/** Um exercício está memorizado quando o FSRS prevê que o lembras durante pelo menos 21 dias (estabilidade). */
+const MEMORIZED_DAYS = 21;
+
+/** Quantos exercícios do padrão já sabes de cor (`memorized`) de todos os que há (`total`). Desce se esqueceres. */
+export function patternMemory(mistakes: Mistake[], p: PatternFilter): { memorized: number; total: number } {
+  const mine = mistakes.filter((m) => inPattern(m, p));
+  return { memorized: mine.filter((m) => m.card.stability >= MEMORIZED_DAYS).length, total: mine.length };
 }
 
 export interface Trend { before: number; after: number; games: number } // erros por 10 partidas; `games` em cada metade
@@ -73,12 +82,4 @@ export const trendDir = (t: Trend) => Math.sign(Math.round(t.before * 10) - Math
 
 export function patternTitle(p: PatternFilter): string {
   return p.category === 'opening' ? t('patterns.opening', { name: p.opening || t('patterns.unnamed') }) : CATEGORY[p.category];
-}
-
-/** Nome do chefe do padrão. */
-export const bossName = (p: PatternFilter) => t(`boss.name.${p.category}` as 'boss.name.opening', { name: p.opening || t('patterns.unnamed') });
-
-/** Uma frase simples: quantas vezes e o que aconteceu. */
-export function patternDetail(p: Pattern): string {
-  return `${t('patterns.count', { n: p.count })}: ${t(`patterns.detail.${p.category}`)}.`;
 }

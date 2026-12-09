@@ -131,7 +131,7 @@ describe('sincronização entre aparelhos', () => {
     expect(kv.get('seen-positions')).toEqual(['x']);
   });
 
-  it('chefes: fica o estado mais recente de cada um', () => {
+  it('store legado boss (chefes antigos): continua a juntar-se sem erros, fica o mais recente', () => {
     const empty = { repertoires: [], repMoves: [], cards: [], reviews: [], gaps: [], games: [], mistake: [], puzzle: [] };
     const local: Snapshot = { v: 1, kv: [], stores: { ...empty, boss: [{ key: 'tactic|', duel: [true], updatedAt: 200 }, { key: 'hanging|', duel: [], updatedAt: 50 }] } };
     const remote: Snapshot = { v: 1, kv: [], stores: { ...empty, boss: [{ key: 'tactic|', duel: [], updatedAt: 100 }, { key: 'hanging|', duel: [false], updatedAt: 90 }] } };

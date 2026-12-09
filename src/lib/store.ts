@@ -1,14 +1,12 @@
-import { afterDuel, bossBoard, newBoss, type Armour, type BossState } from './boss';
 import { addTombstone, db } from './db';
-import { DIAGNOSIS_V } from './diagnose';
 import type { Color } from './fen';
 import { t } from './i18n';
 import { lastGame, type LastGame } from './lastGame';
-import { inPattern, patternQueue, type Pattern, type PatternFilter } from './patterns';
+import { patternQueue, type PatternFilter } from './patterns';
 import { parsePgn } from './pgn';
 import { cardKey, findConflicts, gamesToMoves, moveKey, RepGraph, type Conflict } from './repertoire';
 import type { Puzzle, Skill } from './puzzles';
-import { isReady, mistakeQueue, newSrsCard, scheduler } from './srs';
+import { mistakeQueue, newSrsCard, scheduler } from './srs';
 import type { Mistake, PuzzleRecord, RepMove, Repertoire, ReviewLogEntry, SrsCard } from './types';
 import { createEmptyCard, Rating } from 'ts-fsrs';
 
@@ -220,12 +218,6 @@ export async function newIntroducedToday(kind?: ReviewLogEntry['kind']): Promise
   return new Set(logs.filter((l) => l.wasNew && l.kind === kind).map((l) => l.cardKey)).size;
 }
 
-/** Respostas de hoje aos exercícios das tuas partidas (a armadura dos chefes sai daqui). */
-export async function mistakeLogsToday(): Promise<ReviewLogEntry[]> {
-  const logs = await (await db()).getAllFromIndex('reviews', 'byTs', IDBKeyRange.lowerBound(startOfToday()));
-  return logs.filter((l) => l.kind === 'mistake');
-}
-
 /** Exercícios das tuas partidas para hoje (no máximo `perDay` novos por dia). */
 export async function mistakesToday(perDay: number, now = new Date()): Promise<Mistake[]> {
   const [all, newToday] = await Promise.all([allMistakes(), newIntroducedToday('mistake')]);
@@ -240,11 +232,6 @@ export async function anyMistakes(): Promise<boolean> {
   return (await (await db()).count('mistake')) > 0;
 }
 
-/** Partidas em que o diagnóstico já correu (para a tendência dos erros). */
-export async function analysedGames(): Promise<{ url: string; endTime: number }[]> {
-  return (await (await db()).getAll('games')).filter((g) => (g.analysed ?? 0) >= DIAGNOSIS_V).map(({ url, endTime }) => ({ url, endTime }));
-}
-
 /** A tua última partida para o Hoje (ver `lastGame`). */
 export async function loadLastGame(now = Date.now()): Promise<LastGame | null> {
   const d = await db();
@@ -252,35 +239,9 @@ export async function loadLastGame(now = Date.now()): Promise<LastGame | null> {
   return lastGame(games, mistakes, now);
 }
 
-/** Exercícios de um padrão (botão Treinar de "O que mais te custa pontos"); `readyOnly`: só os novos e vencidos (ataque a um chefe). */
-export async function patternMistakes(p: PatternFilter, readyOnly = false, now = new Date()): Promise<Mistake[]> {
-  const q = patternQueue(await allMistakes(), p, now);
-  return readyOnly ? q.filter((m) => isReady(m, now)) : q;
-}
-
-/** Os chefes ativos com o que sabem de ti: o padrão (erros), as partidas em que os fizeste e a armadura de hoje. */
-export async function activeBosses(now = new Date()): Promise<{ p: Pattern; games: number; armour: Armour }[]> {
-  const [mistakes, games, states, logs] = await Promise.all([allMistakes(), analysedGames(), bossStates(), mistakeLogsToday()]);
-  return bossBoard(mistakes, games, states, now, logs).active.map((r) => ({
-    p: r.p,
-    games: new Set(mistakes.filter((m) => inPattern(m, r.p)).map((m) => m.gameUrl)).size,
-    armour: r.armour,
-  }));
-}
-
-export async function bossStates(): Promise<Map<string, BossState>> {
-  return new Map((await (await db()).getAll('boss')).map((b) => [b.key, b]));
-}
-
-export async function putBoss(b: BossState) {
-  await (await db()).put('boss', b);
-}
-
-/** Grava o resultado de uma posição do duelo; devolve o estado novo. */
-export async function recordDuel(key: string, won: boolean, positions: number): Promise<BossState> {
-  const b = afterDuel((await (await db()).get('boss', key)) ?? newBoss(key), won, positions);
-  await putBoss(b);
-  return b;
+/** Exercícios de um padrão (botão Treinar de "Erros por tipo"). */
+export async function patternMistakes(p: PatternFilter, now = new Date()): Promise<Mistake[]> {
+  return patternQueue(await allMistakes(), p, now);
 }
 
 export async function allPuzzles(): Promise<PuzzleRecord[]> {

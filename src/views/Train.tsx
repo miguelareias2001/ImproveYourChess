@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useApp, type TrainPlan } from '../app';
-import { Board, type Arrow, type BoardFx } from '../components/Board';
-import { fightFor, FightHud, hitBoss, loadFights, missBoss, type Fight } from '../components/BossHud';
+import { Board, type Arrow } from '../components/Board';
 import { lichessLookup } from '../lib/autorep';
 import { pvScore } from '../lib/candidates';
 import { adoptMove } from '../lib/catalog';
@@ -18,7 +17,6 @@ import { patternTitle, type PatternFilter } from '../lib/patterns';
 import { ending } from '../lib/play';
 import type { Edge } from '../lib/repertoire';
 import { DrillSession, LineSession, MistakeSession, type Trainer } from '../lib/session';
-import { sfx } from '../lib/sfx';
 import { isNew } from '../lib/srs';
 import { trainedWeek } from '../lib/stats';
 import { allCards, loadGraph, logReview, newIntroducedToday, patternMistakes, putCard, weekLogs } from '../lib/store';
@@ -28,7 +26,7 @@ import { FullscreenButton } from '../components/FullscreenButton';
 type Stage =
   | { kind: 'review'; colors: Color[]; repId?: string; rootFen?: string; intro?: Intro }
   | { kind: 'guided' | 'recall'; repId: string; lesson: Lesson; intro?: Intro }
-  | { kind: 'mistakes'; pattern: PatternFilter; boss?: boolean; intro?: Intro };
+  | { kind: 'mistakes'; pattern: PatternFilter; intro?: Intro };
 
 interface Intro { title: string; text: string }
 
@@ -52,7 +50,6 @@ interface Ui {
   squares: ('todo' | 'ok' | 'bad')[] | null;
   stageTitle: string;
   next: boolean; // exercício respondido: espera pelo "Seguinte" para dar tempo de ler a explicação
-  fx?: BoardFx;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -102,7 +99,7 @@ async function planStages(plan: TrainPlan, settings: Settings): Promise<Stage[]>
     }
     if (found.length) return found.slice(0, 3).map((s, i, a) => ({ ...s, intro: { ...s.intro!, title: `${plan.label || s.intro!.title} · ${i + 1}/${a.length}` } }));
   }
-  if (plan.kind === 'mistakes') return [{ kind: 'mistakes', pattern: plan.pattern, boss: plan.boss }];
+  if (plan.kind === 'mistakes') return [{ kind: 'mistakes', pattern: plan.pattern }];
   if (plan.kind === 'review') return [{ kind: 'review', colors: plan.color ? [plan.color] : COLORS, repId: plan.repId, rootFen: plan.rootFen }];
   if (plan.kind === 'practice') {
     const rep = await (await db()).get('repertoires', plan.repId);
@@ -137,10 +134,6 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
   const opp = useRef(new Map<string, Map<string, number>>());
   const habits = useRef(new Map<string, string>()); // FEN → lance (SAN) que costumas jogar no lugar do do repertório
   const [alt, setAlt] = useState<Alt | null>(null);
-  const fights = useRef(new Map<string, Fight>()); // chefes ativos, por padrão
-  const [fight, setFight] = useState<Fight | null>(null); // o chefe do exercício atual
-  /** Muda o chefe do exercício atual e guarda-o, para o reencontrar no próximo exercício do mesmo padrão. */
-  const strike = (fn: (f: Fight) => Fight) => setFight((f) => { if (!f) return f; const n = fn(f); fights.current.set(n.key, n); return n; });
   const [end, setEnd] = useState<{ week: boolean[]; next?: { repId: string; name: string }; play?: PlayFrom } | null>(null);
 
   useEffect(() => {
@@ -160,9 +153,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
 
   async function makeTrainer(s: Stage): Promise<Trainer | null> {
     if (s.kind === 'mistakes') {
-      // no ataque a um chefe só ele; noutro padrão, cada exercício mostra o chefe do seu padrão (a fila não muda)
-      fights.current = await loadFights(s.boss ? s.pattern : undefined);
-      const list = await patternMistakes(s.pattern, s.boss);
+      const list = await patternMistakes(s.pattern);
       return list.length ? new MistakeSession({ retention: settings.desiredRetention, save: saveMistake }, list) : null;
     }
     const cards = await allCards();
@@ -192,7 +183,6 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
       if (!t) continue;
       trainer.current = t;
       started.current = true;
-      if (s.kind !== 'mistakes') setFight(null);
       const squares = 'lesson' in s ? s.lesson.edges.filter((e) => e.mine).map(() => 'todo' as const) : null;
       square.current = 0;
       patch({ stageTitle: stageTitle(s), squares, orientation: t.color });
@@ -277,8 +267,6 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
         const q = tr.quiz!;
         firstTry.current = true;
         if (tr instanceof MistakeSession) {
-          const m = tr.mistake!;
-          setFight(fightFor(fights.current, m));
           patch({ interactive: true, arrows: [], line: origin(tr.mistake!), msg: { kind: 'info', text: t('train.findBest') } });
           return;
         }
@@ -338,12 +326,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
     }
     const r = await tr.answer(uci);
     if (r.kind === 'correct') {
-      const hit = firstTry.current && !!m && !!fight;
       if (firstTry.current) { tally.current.total++; tally.current.ok++; mark(true); }
-      if (hit) {
-        sfx(fight.left === 1 ? 'break' : 'hit', settings.sound);
-        strike(hitBoss);
-      }
       square.current++;
       const e = r.edge;
       const habit = !q.isNew && !m ? habitArrow(q.fen, q.expected) : undefined;
@@ -355,19 +338,12 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
         line: m ? uiRef.current.line : e.line,
         arrows: [],
         msg: { kind: 'ok', text: habit ? t('train.okHabit', { san: e.san, habit: habit.san }) : `✓ ${e.san}` },
-        ...(hit && { fx: { uci: e.uci, kind: 'hit' as const, id: Date.now() } }),
       });
       loop(run.current.id);
     } else if (r.kind === 'wrong') {
-      const miss = firstTry.current && !!m && !!fight;
       if (firstTry.current) { tally.current.total++; mark(false); }
-      if (miss) {
-        sfx('miss', settings.sound);
-        strike(missBoss);
-      }
       firstTry.current = false;
       patch({
-        ...(miss && uci !== '0000' && { fx: { uci, kind: 'miss' as const, id: Date.now() } }),
         interactive: true,
         nonce: uiRef.current.nonce + 1,
         arrows: [...r.expected.map((x) => ({ uci: x.uci, brush: 'green' as const })), ...(uci === '0000' ? [] : [{ uci, brush: 'red' as const }])],
@@ -455,9 +431,8 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
         <div class="score">{tally.current.ok}/{tally.current.total}</div>
         <FullscreenButton />
       </div>
-      {fight && <FightHud f={fight} />}
       <div class="train-board">
-        <Board fen={ui.fen || START} orientation={ui.orientation} interactive={ui.phase === 'play' && ui.interactive} onMove={onUserMove} lastMove={ui.lastMove} arrows={ui.arrows} blind={settings.blindMode} nonce={ui.nonce} fx={ui.fx} />
+        <Board fen={ui.fen || START} orientation={ui.orientation} interactive={ui.phase === 'play' && ui.interactive} onMove={onUserMove} lastMove={ui.lastMove} arrows={ui.arrows} blind={settings.blindMode} nonce={ui.nonce} />
         {intro && (
           <div class="overlay">
             <div class="overlay-card">

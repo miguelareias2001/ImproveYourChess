@@ -1,5 +1,4 @@
 import { openDB, unwrap, type DBSchema, type IDBPDatabase, type IDBPTransaction } from 'idb';
-import type { BossState } from './boss';
 import type { CacheEntry, ChessComGameRecord, Gap, Mistake, PuzzleRecord, RepMove, Repertoire, ReviewLogEntry, Settings, SrsCard } from './types';
 import { DEFAULT_SETTINGS } from './types';
 
@@ -14,7 +13,8 @@ interface ChessDB extends DBSchema {
   cache: { key: string; value: CacheEntry<unknown> };
   kv: { key: string; value: unknown };
   mistake: { key: string; value: Mistake };
-  boss: { key: string; value: BossState };
+  /** Legado dos chefes (já não usado): os dados ficam até à limpeza final, que apaga este store. */
+  boss: { key: string; value: { key: string; updatedAt: number } };
   puzzle: { key: string; value: PuzzleRecord };
 }
 
