@@ -31,7 +31,7 @@
   <p><strong>In short:</strong> Improve Your Chess has no accounts, no ads, no cookies and no analytics or tracking tools. Your games, exercises and progress are stored on your device. The app talks directly to Lichess and Chess.com to fetch your games and opening data. Only if you turn on device sync does a block of data, encrypted on your device, stay on our server, and we cannot read it.</p>
 
   <h2>1. Who is responsible</h2>
-  <p>The data controller is <!-- TODO-FOUNDER: legal name (person or company), tax/registration number and address --><span class="todo">[legal name, registration number and address to be filled in]</span>.</p>
+  <p>Improve Your Chess is a project by an individual developer in Portugal, who is the data controller. <!-- TODO-FOUNDER: legal name (person or company), tax/registration number and address --></p>
   <p>Privacy contact: <!-- TODO-FOUNDER: privacy contact email --><span class="todo">[email to be filled in]</span>.</p>
 
   <h2>2. What stays on your device</h2>
@@ -54,14 +54,14 @@
     <tbody>
       <tr><td><code>api.chess.com</code></td><td>The public games of the Chess.com username you entered.</td><td>When importing and when opening the app (new games).</td></tr>
       <tr><td><code>lichess.org</code></td><td>The games of the Lichess username you entered; position evaluations (cloud eval); OAuth sign-in, your account name, and token revocation when you disconnect.</td><td>When importing, building repertoires, training, analysing, and signing in to or out of Lichess.</td></tr>
-      <tr><td><code>explorer.lichess.ovh</code></td><td>Opening statistics (Opening Explorer) for the positions you are studying, with your Lichess token.</td><td>When building repertoires, analysing games and playing Maia in the first moves.</td></tr>
+      <tr><td><code>explorer.lichess.ovh</code></td><td>Opening statistics (Opening Explorer) for the positions you are studying, with your Lichess token.</td><td>Only with Lichess connected: when building repertoires, analysing games and playing Maia in the first moves.</td></tr>
     </tbody>
   </table>
   </div>
   <p>Lichess and Chess.com handle these requests under their own privacy policies.</p>
 
   <h3>Sign in with Lichess</h3>
-  <p>“Sign in with Lichess” uses OAuth 2.0 with PKCE and requests no permissions: the token only gives access to public data and is used for the Opening Explorer, which requires a signed-in user. The app never sees your Lichess password. The token stays on this device only: it is not synced and not included in backups. When you disconnect Lichess in the app, the token is revoked on Lichess itself.</p>
+  <p>Connecting Lichess is optional: without it, the app still imports and analyses your games, but does not build opening repertoires. “Sign in with Lichess” uses OAuth 2.0 with PKCE and requests no permissions: the token only gives access to public data and is used for the Opening Explorer, which requires a signed-in user. The app never sees your Lichess password. The token stays on this device only: it is not synced and not included in backups. When you disconnect Lichess in the app, the token is revoked on Lichess itself.</p>
 
   <h2>4. Analysis runs on your device</h2>
   <p>Stockfish and the Maia-2 model run on your device. The engine files are downloaded from our site on the first analysis; your games and positions are not sent to any server of ours for analysis.</p>
@@ -73,7 +73,7 @@
     <li>The server only receives the identifier and a block compressed and encrypted on your device with that key. The block contains your repertoires, cards and review history, imported games, mistakes and exercises, solved puzzles and settings, including your Chess.com and Lichess usernames. It does not contain the Lichess token.</li>
     <li>Without the code we cannot read the content. Anyone with your code can: keep it private.</li>
     <li>The block is stored in Cloudflare Workers KV, in the Cloudflare Pages service that hosts the site, up to 20 MB per code. Each sync replaces the previous block.</li>
-    <li>Retention: <!-- TODO-FOUNDER: set a retention period for sync blocks and how to request deletion. Today the app has no button to delete the block from the server ("Disconnect this device" only disconnects locally) and the server never deletes blocks on its own. --><span class="todo">[retention period and how to request deletion to be defined]</span>. Turning sync off on a device does not delete the block from the server.</li>
+    <li>Retention: <!-- TODO-FOUNDER: set a retention period for sync blocks and how to request deletion. Today the app has no button to delete the block from the server ("Disconnect this device" only disconnects locally) and the server never deletes blocks on its own. -->today blocks have no automatic expiry: they stay on the server until you ask for them to be deleted, using the contact in section 1. Turning sync off on a device does not delete the block from the server.</li>
   </ul>
   <p>Legal basis: performing the service you asked for when you turned on sync.</p>
 
@@ -81,7 +81,7 @@
   <p>The site and the app are served by Cloudflare (Cloudflare Pages). Like any web server, Cloudflare processes your IP address and technical request data (browser, time, page) to deliver the files and protect the service from abuse. We use no cookies, analytics or advertising. <!-- TODO-FOUNDER: confirm in the Cloudflare dashboard that Web Analytics is off for the project, or say here that it is on; state whether there is a data processing agreement (DPA) with Cloudflare and the basis for transfers outside the EEA --></p>
 
   <h2>7. Payments</h2>
-  <p><!-- TODO-FOUNDER: payment processor (name, what data it receives, link to its policy), data we receive from it (e.g. email and purchase status) and how long we keep it for tax purposes --><span class="todo">[section to be filled in once the payment model is decided]</span></p>
+  <p>The core of the app is free and involves no payment. If you buy the Pro plan, the sale is handled by a reseller (merchant of record), which takes care of payment, VAT and the invoice under its own privacy policy; card details stay with the reseller and never pass through us. <!-- TODO-FOUNDER: reseller name and link to its policy; what data we receive from it (e.g. email and purchase status) and how long we keep it for tax purposes --></p>
 
   <h2>8. Your rights</h2>
   <p>Under the GDPR you can ask to access, correct, delete, restrict or port your data, and object to its processing. Since almost all data lives only on your device, you can exercise most of these rights yourself: export a backup (portability) or clear the site data in your browser (deletion). For the sync block, contact us at the email in section 1. You also have the right to complain to your country's data protection authority (in Portugal, the CNPD).</p>
