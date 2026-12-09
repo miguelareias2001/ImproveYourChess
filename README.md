@@ -58,12 +58,13 @@ app funciona como sempre. Tudo o que decide o plano está em `src/lib/licence.ts
 |---|---|---|
 | `VITE_CHECKOUT_URL` | build (Cloudflare Pages → Settings → Variables, tipo texto, em Production) | Liga o paywall. Ligação de checkout da Polar (Checkout Link do produto Pro) que o botão "Assinar o Pro" abre |
 | `VITE_PORTAL_URL` | build | Portal de cliente da Polar (`https://polar.sh/<a-tua-org>/portal`): gerir/cancelar a subscrição e recuperar a chave |
-| `POLAR_ORG_ID` | runtime das Functions (mesmo ecrã) | Id da organização na Polar. Sem ele `api/licence` responde 503 e o `PUT` da sincronização fica livre |
+| `POLAR_ORG_ID` | runtime das Functions (mesmo ecrã) | Id da organização na Polar. Sem ele `api/licence` responde 503 |
+| `SYNC_REQUIRES_PRO` | runtime, **o último a ligar** | `1`: o `PUT` da sincronização exige uma chave Pro (precisa também de `POLAR_ORG_ID`). Liga-o só depois de o build com `VITE_CHECKOUT_URL` estar publicado e as apps dos utilizadores atualizadas: as versões antigas não enviam a chave e levariam 402 |
 | `POLAR_API_URL` | runtime, opcional | Só para testar com a sandbox (`https://sandbox-api.polar.sh`); por omissão `https://api.polar.sh` |
 
-As variáveis `VITE_*` entram no build: depois de as mudar é preciso voltar a publicar. Liga as três ao mesmo tempo
-(`VITE_CHECKOUT_URL` sem `POLAR_ORG_ID` deixa a chave sem validação; `POLAR_ORG_ID` sem `VITE_CHECKOUT_URL` recusa as
-sincronizações das apps sem chave). Para testar localmente: `VITE_CHECKOUT_URL=https://example.com npm run dev`.
+As variáveis `VITE_*` entram no build: depois de as mudar é preciso voltar a publicar. Ordem para ligar:
+1) `POLAR_ORG_ID`, `VITE_CHECKOUT_URL` e `VITE_PORTAL_URL`, e publicar; 2) uns dias depois (as apps instaladas
+atualizam-se ao abrir), `SYNC_REQUIRES_PRO=1`. Para testar localmente: `VITE_CHECKOUT_URL=https://example.com npm run dev`.
 
 **Estados** (`planFor`):
 
@@ -73,20 +74,23 @@ sincronizações das apps sem chave). Para testar localmente: `VITE_CHECKOUT_URL
 - **Pro:** chave válida. A app pergunta à Function `api/licence` (que pergunta à Polar pelo endpoint público
   `POST /v1/customer-portal/license-keys/validate` com `key` e `organization_id`; ativa = `status: "granted"` e
   `expires_at` no futuro ou vazio) ao colar a chave e depois no máximo uma vez por dia com rede. A resposta traz
-  `until` = validação + 30 dias: sem rede, o Pro dura até lá. A Function guarda a resposta da Polar 24 h na Cache API do
-  Cloudflare (chave da cache = SHA-256 da chave; a cache é de cada centro de dados). A chave fica nas definições e viaja na sincronização: os outros aparelhos validam-na
-  sozinhos. A última validação (`licence` no `kv`) é de cada aparelho.
+  `until` = validação + 30 dias: sem rede, o Pro dura até lá; uma falha de rede ou da Polar (502/503) nunca o tira.
+  Só um 404 da Polar quer dizer chave inválida; outro 4xx (quase sempre `POLAR_ORG_ID` errado) ou 5xx conta como serviço
+  indisponível. A Function guarda a resposta na Cache API do Cloudflare (chave da cache = SHA-256 da chave): ativa 24 h,
+  inativa 5 min (quem renova não fica um dia no grátis). A chave fica nas definições e viaja na sincronização: os outros aparelhos validam-na
+  sozinhos. Não vai nos backups exportados, e restaurar um backup mantém a chave deste aparelho. A última validação (`licence` no `kv`) é de cada aparelho.
 - **Grátis:** a experiência acabou e não há chave ativa (ou a chave foi revogada, ou ficou 30 dias sem validar).
 
 **Grátis para sempre:** aberturas, catálogo, problemas, ronda do Hoje, ficha, estatísticas, PGN, backup e o
 diagnóstico das 20 partidas mais recentes (no total: as primeiras 20 analisadas), com treino de até 10 exercícios dos
-teus erros. **Pro:** a análise contínua das partidas novas, os restantes exercícios dos erros, Erros por tipo, jogar
+teus erros. Quando o limite trava a análise da partida mais recente, o Hoje diz isso numa frase com **Ver o Pro**. **Pro:** a análise contínua das partidas novas, os restantes exercícios dos erros, Erros por tipo, jogar
 contra o Maia e enviar dados para a sincronização. Perder o Pro nunca apaga dados: os exercícios já começados continuam a
 voltar; só deixam de entrar novos. Onde algo é Pro aparece uma frase e o botão **Ver o Pro** (Perfil → Plano); não há
 pop-ups.
 
-**Sincronização paga, imposta no servidor:** com `POLAR_ORG_ID` definido, o `PUT` de `functions/api/sync/[id].ts` exige
-uma chave ativa no cabeçalho `X-Licence-Key` (402 sem ela); o `GET` fica livre. Sem contas, o servidor não consegue
+**Sincronização paga, imposta no servidor:** com `SYNC_REQUIRES_PRO=1` (e `POLAR_ORG_ID`), o `PUT` de
+`functions/api/sync/[id].ts` exige uma chave ativa no cabeçalho `X-Licence-Key` (402 sem ela); o `GET` fica livre. Se a
+Polar não responder, uma chave com formato válido passa: o bloco é cifrado e não se bloqueia quem pagou. Sem contas, o servidor não consegue
 confirmar uma experiência: por isso, na experiência e no plano grátis, a sincronização é **só de leitura** — o aparelho
 liga-se a um código e recebe os dados dos outros, mas não envia os seus. Assim ninguém perde dados (recuperar noutro
 aparelho é sempre possível) e só quem tem Pro escreve no servidor.
@@ -108,7 +112,9 @@ algarismos, aleatório) é a chave.
 4. **Apagar os dados do servidor** (Perfil, com confirmação): `DELETE` substitui o bloco por um registo vazio. O código
    deixa de funcionar (410) em todos os aparelhos, que se desligam na sincronização seguinte; assim um aparelho ainda
    ligado não volta a enviar os dados apagados. Os dados de cada aparelho ficam lá. Para voltar a sincronizar, cria-se
-   um código novo.
+   um código novo. O KV é eventualmente consistente (até ~60 s entre regiões): um aparelho que sincronize nesse minuto
+   pode ainda ler o bloco antigo e reenviá-lo. Não se fecha essa janela no código; a confirmação, o aviso e a política
+   de privacidade dizem para manter os outros aparelhos fechados durante um minuto.
 
 No iPhone, a app instalada no ecrã principal não partilha dados com o Safari: ler o QR com a câmara abre o Safari, por
 isso aí escreve-se o código dentro da app.

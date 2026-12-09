@@ -3,7 +3,9 @@
  * O id é um hash do código de sincronização; o servidor nunca vê o código nem consegue ler os dados.
  * Precisa de um KV namespace ligado ao projeto com o nome SYNC.
  *
- * GET: livre. PUT: com POLAR_ORG_ID definido, só com uma chave Pro válida no cabeçalho X-Licence-Key (sem ele, livre).
+ * GET: livre. PUT: com SYNC_REQUIRES_PRO=1 (e POLAR_ORG_ID), só com uma chave Pro no cabeçalho X-Licence-Key; sem
+ * essa variável, livre. Liga-se por último, depois de publicado o build com VITE_CHECKOUT_URL: as apps antigas não
+ * enviam a chave. Se a Polar não responder, uma chave com formato válido passa (o bloco é cifrado; não se bloqueia quem pagou).
  * DELETE: apaga os dados (pedido de eliminação). Fica no lugar um registo vazio: o código deixa de funcionar
  * (410) em todos os aparelhos, para que outro aparelho ligado não volte a enviar os dados apagados.
  */
@@ -31,12 +33,11 @@ export async function onRequest({ request, env, params }: Ctx): Promise<Response
   }
   if (request.method === 'PUT') {
     if (Number(request.headers.get('Content-Length') ?? 0) > MAX) return new Response('too large', { status: 413 });
-    if (env.POLAR_ORG_ID) {
+    if (env.SYNC_REQUIRES_PRO === '1' && env.POLAR_ORG_ID) {
       const key = request.headers.get('X-Licence-Key')?.trim() ?? '';
       if (!KEY_RE.test(key)) return new Response('pro required', { status: 402 });
       const v = await validateKey(env, key);
-      if (!v) return new Response('licence server unavailable', { status: 502 });
-      if (!v.pro) return new Response('pro required', { status: 402 });
+      if (v && !v.pro) return new Response('pro required', { status: 402 }); // v null: Polar sem resposta, deixa passar
     }
     const body = await request.arrayBuffer();
     if (body.byteLength > MAX) return new Response('too large', { status: 413 });

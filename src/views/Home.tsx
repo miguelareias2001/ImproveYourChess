@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { useApp } from '../app';
 import { lichessLookup } from '../lib/autorep';
 import { canDeepen, deepenRepertoire } from '../lib/deepen';
+import { AnalysisLockedNote } from '../components/Pro';
 import { t } from '../lib/i18n';
 import { loadOverview, type Overview, type RepOverview } from '../lib/overview';
 
@@ -60,6 +61,7 @@ export function HomeView() {
         </div>
       )}
 
+      <AnalysisLockedNote />
       <Feed />
     </div>
   );

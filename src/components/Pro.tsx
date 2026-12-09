@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useApp } from '../app';
+import { db } from '../lib/db';
 import { date, t } from '../lib/i18n';
-import { checkLicence, checkoutUrl, currentPlan, KEY_RE, LicenceServerError, onPlanChange, paywallOn, planChanged, portalUrl, requestProFocus, takeProFocus, type Plan } from '../lib/licence';
+import { analysisLocked, checkLicence, checkoutUrl, currentPlan, KEY_RE, LicenceServerError, onPlanChange, paywallOn, planChanged, portalUrl, requestProFocus, takeProFocus, type Plan } from '../lib/licence';
 
 const OFF: Plan = { kind: 'off' };
 
@@ -29,6 +30,20 @@ export function ProNote({ text }: { text: string }) {
       <button class="small-btn" onClick={() => { requestProFocus(); tab({ name: 'profile' }); }}>{t('pro.see')}</button>
     </div>
   );
+}
+
+/** No Hoje: a tua última partida não foi analisada porque o plano grátis já usou as 20 partidas. Dito, nunca em silêncio. */
+export function AnalysisLockedNote() {
+  const { dataVersion } = useApp();
+  const plan = usePlan();
+  const [locked, setLocked] = useState(false);
+  useEffect(() => {
+    if (plan?.kind !== 'free') { setLocked(false); return; }
+    let open = true;
+    db().then((d) => d.getAll('games')).then((g) => open && setLocked(analysisLocked(g, false)));
+    return () => { open = false; };
+  }, [plan?.kind, dataVersion]);
+  return locked ? <div class="pro-today"><ProNote text={t('pro.lock.newGames')} /></div> : null;
 }
 
 function status(p: Plan): [string, string] {

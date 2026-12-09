@@ -1,5 +1,6 @@
 import { db, getSettings } from './db';
-import type { Mistake } from './types';
+import { DIAGNOSIS_V } from './diagnose';
+import type { ChessComGameRecord, Mistake } from './types';
 
 /**
  * Plano Pro: o único sítio que decide o que está livre. Sem `VITE_CHECKOUT_URL` no build o paywall está
@@ -123,6 +124,16 @@ export async function refreshLicence(now = Date.now(), f: typeof fetch = fetch):
 /** Quantas partidas ainda se podem analisar (das mais recentes): todas com Pro, até 20 no total no plano grátis. */
 export function diagnosisLimit(limit: number, analysed: number, pro: boolean): number {
   return pro ? limit : Math.min(limit, Math.max(0, FREE_GAMES - analysed));
+}
+
+/**
+ * O limite do plano grátis está a travar a análise da tua partida mais recente? (para o dizer no Hoje, em vez de silêncio)
+ */
+export function analysisLocked(games: ChessComGameRecord[], pro: boolean): boolean {
+  if (pro) return false;
+  const withMoves = games.filter((g) => g.moves);
+  const newest = withMoves.reduce<ChessComGameRecord | undefined>((a, g) => (!a || g.endTime > a.endTime ? g : a), undefined);
+  return !!newest && (newest.analysed ?? 0) < DIAGNOSIS_V && diagnosisLimit(1, withMoves.filter((g) => (g.analysed ?? 0) >= DIAGNOSIS_V).length, false) === 0;
 }
 
 /**

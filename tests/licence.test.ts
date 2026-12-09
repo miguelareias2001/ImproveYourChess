@@ -4,8 +4,9 @@ import { createEmptyCard, State } from 'ts-fsrs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { onRequest as licenceFn } from '../functions/api/licence';
 import { onRequest as syncFn } from '../functions/api/sync/[id]';
+import { exportBackup, importBackup } from '../src/lib/backup';
 import { db, getSettings, resetDbHandle, saveSettings } from '../src/lib/db';
-import { checkLicence, currentPlan, diagnosisLimit, FREE_MISTAKES, isPro, onPlanChange, planFor, refreshLicence, startTrial, trainable, type LicenceCheck } from '../src/lib/licence';
+import { analysisLocked, checkLicence, currentPlan, diagnosisLimit, FREE_MISTAKES, isPro, onPlanChange, planFor, refreshLicence, startTrial, trainable, type LicenceCheck } from '../src/lib/licence';
 import { insertMine, mineNow } from '../src/lib/feedInsert';
 import { loadLastGame, mistakesToday } from '../src/lib/store';
 import type { Mistake } from '../src/lib/types';
@@ -80,6 +81,15 @@ describe('limites do plano grátis', () => {
     card: { ...createEmptyCard(new Date(NOW - 2 * DAY)), reps, state: reps ? State.Review : State.New, due: new Date(NOW - DAY) }, errors: 0,
   });
 
+  it('o Hoje diz quando o limite trava a análise da partida mais recente', () => {
+    const g = (i: number, analysed?: number) => ({ url: `g${i}`, endTime: i, moves: ['e2e4'], analysed }) as never;
+    const twenty = Array.from({ length: 20 }, (_, i) => g(i, 99));
+    expect(analysisLocked([...twenty, g(100)], false)).toBe(true);
+    expect(analysisLocked([...twenty, g(100)], true)).toBe(false);
+    expect(analysisLocked([...twenty.slice(1), g(100)], false)).toBe(false); // ainda cabe: vai ser analisada
+    expect(analysisLocked([...twenty, g(100, 99)], false)).toBe(false);
+  });
+
   it('diagnóstico: todas com Pro, até 20 analisadas no total no grátis', () => {
     expect(diagnosisLimit(100, 500, true)).toBe(100);
     expect(diagnosisLimit(100, 0, false)).toBe(20);
@@ -148,7 +158,13 @@ describe('validação da chave na app', () => {
   });
 
   it('servidor em baixo ou sem a Function: erro, o estado guardado fica', async () => {
+    await saveSettings({ ...(await getSettings()), licenceKey: KEY });
+    await (await db()).put('kv', NOW - 30 * DAY, 'trialStart');
     await checkLicence(KEY, NOW, api({ pro: true, until: NOW + 30 * DAY }));
+    for (const f of [api({ error: 'x' }, 502), api({ error: 'x' }, 503), vi.fn(async () => { throw new TypeError('Failed to fetch'); })]) {
+      await refreshLicence(NOW + 2 * DAY, f as typeof fetch);
+      expect(await currentPlan(NOW + 2 * DAY)).toEqual({ kind: 'pro', until: NOW + 30 * DAY }); // um Pro validado não desce
+    }
     await expect(checkLicence(KEY, NOW + DAY, api({ error: 'x' }, 502))).rejects.toThrow('502');
     await expect(checkLicence(KEY, NOW + DAY, vi.fn(async () => new Response('<html>', { headers: { 'Content-Type': 'text/html' } })))).rejects.toThrow();
     expect(((await (await db()).get('kv', 'licence')) as LicenceCheck).pro).toBe(true);
@@ -220,6 +236,10 @@ describe('Function api/licence', () => {
     expect((await (await licenceFn({ request: post(JSON.stringify({ key: 'MISSING-KEY-1' })), env })).json()).pro).toBe(false);
     polar(() => granted({ expires_at: '2020-01-01T00:00:00Z' }));
     expect((await (await licenceFn({ request: post(JSON.stringify({ key: 'EXPIRED-KEY-1' })), env })).json()).pro).toBe(false);
+    const f422 = polar(() => new Response('{"detail":[]}', { status: 422 })); // quase sempre POLAR_ORG_ID errado
+    expect((await licenceFn({ request: post(JSON.stringify({ key: 'ORG-WRONG-01' })), env })).status).toBe(502);
+    expect((await licenceFn({ request: post(JSON.stringify({ key: 'ORG-WRONG-01' })), env })).status).toBe(502);
+    expect(f422).toHaveBeenCalledTimes(2); // não fica em cache
     polar(() => new Response('oops', { status: 500 }));
     expect((await licenceFn({ request: post(JSON.stringify({ key: 'DOWN-KEY-001' })), env })).status).toBe(502);
     polar(() => { throw new Error('network'); });
@@ -235,6 +255,9 @@ describe('Function api/licence', () => {
     const [[url, res]] = [...cache];
     expect(url).not.toContain(KEY);
     expect(res.headers.get('Cache-Control')).toBe('max-age=86400');
+    polar(() => new Response('{}', { status: 404 }));
+    await licenceFn({ request: post(JSON.stringify({ key: 'MISSING-KEY-2' })), env });
+    expect([...cache.values()].at(-1)!.headers.get('Cache-Control')).toBe('max-age=300'); // inativa: só 5 min
   });
 });
 
@@ -246,23 +269,28 @@ describe('Function api/sync: PUT pago e DELETE', () => {
   };
   const req = (method: string, headers: Record<string, string> = {}, body?: BodyInit) => new Request('https://x/api/sync/' + id, { method, headers, body });
 
-  it('com POLAR_ORG_ID: GET livre, PUT só com chave Pro válida', async () => {
+  it('com SYNC_REQUIRES_PRO=1: GET livre, PUT só com chave Pro válida', async () => {
     fakeCache();
     const { SYNC } = kvStore();
-    const e = { ...env, SYNC };
+    const e = { ...env, SYNC_REQUIRES_PRO: '1', SYNC };
     polar((b) => (b.key === KEY ? granted() : new Response(JSON.stringify({ status: 'revoked' }))));
     expect((await syncFn({ request: req('PUT', {}, new Uint8Array([1])), env: e, params: { id } })).status).toBe(402);
     expect((await syncFn({ request: req('PUT', { 'X-Licence-Key': 'REVOKED-KEY-1' }, new Uint8Array([1])), env: e, params: { id } })).status).toBe(402);
     expect((await syncFn({ request: req('PUT', { 'X-Licence-Key': KEY }, new Uint8Array([1, 2])), env: e, params: { id } })).status).toBe(204);
     expect((await syncFn({ request: req('GET'), env: e, params: { id } })).status).toBe(200);
+    // Polar em baixo: uma chave com formato válido passa; sem chave continua a não passar
     polar(() => new Response('', { status: 503 }));
-    expect((await syncFn({ request: req('PUT', { 'X-Licence-Key': 'OTHER-KEY-01' }, new Uint8Array([1])), env: e, params: { id } })).status).toBe(502);
+    expect((await syncFn({ request: req('PUT', { 'X-Licence-Key': 'OTHER-KEY-01' }, new Uint8Array([1])), env: e, params: { id } })).status).toBe(204);
+    polar(() => { throw new Error('network'); });
+    expect((await syncFn({ request: req('PUT', { 'X-Licence-Key': 'OTHER-KEY-02' }, new Uint8Array([1])), env: e, params: { id } })).status).toBe(204);
+    expect((await syncFn({ request: req('PUT', {}, new Uint8Array([1])), env: e, params: { id } })).status).toBe(402);
   });
 
-  it('sem POLAR_ORG_ID: PUT como sempre, sem chave', async () => {
+  it('sem SYNC_REQUIRES_PRO (mesmo com POLAR_ORG_ID): PUT como sempre, sem chave', async () => {
     const { SYNC } = kvStore();
     const f = polar(() => granted());
     expect((await syncFn({ request: req('PUT', {}, new Uint8Array([1])), env: { SYNC }, params: { id } })).status).toBe(204);
+    expect((await syncFn({ request: req('PUT', {}, new Uint8Array([1])), env: { ...env, SYNC }, params: { id } })).status).toBe(204);
     expect(f).not.toHaveBeenCalled();
   });
 
@@ -275,5 +303,19 @@ describe('Function api/sync: PUT pago e DELETE', () => {
     expect((await syncFn({ request: req('PUT', {}, new Uint8Array([9])), env: { SYNC }, params: { id } })).status).toBe(410);
     expect(kv.get(id)!.byteLength).toBe(0);
     expect((await syncFn({ request: req('POST'), env: { SYNC }, params: { id } })).status).toBe(405);
+  });
+});
+
+describe('backups e a chave do Pro', () => {
+  it('a chave não sai nos backups e restaurar não apaga a deste aparelho', async () => {
+    fresh();
+    await saveSettings({ ...(await getSettings()), licenceKey: KEY, newPerDay: 12 });
+    const json = await exportBackup();
+    expect(json).not.toContain(KEY);
+    await saveSettings({ ...(await getSettings()), newPerDay: 4 });
+    await importBackup(json);
+    const s = await getSettings();
+    expect(s.newPerDay).toBe(12);
+    expect(s.licenceKey).toBe(KEY);
   });
 });

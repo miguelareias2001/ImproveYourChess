@@ -15,8 +15,8 @@ export async function exportBackup(): Promise<string> {
     if (s === 'kv') {
       const keys = await d.getAllKeys('kv');
       const vals = await d.getAll('kv');
-      // o token do Lichess e o código de sincronização não saem do dispositivo
-      data.kv = keys.map((k, i) => [k, k === 'settings' ? { ...(vals[i] as object), lichessToken: '' } : vals[i]]).filter(([k]) => !DEVICE_KV.includes(k as string));
+      // o token do Lichess, a chave do Pro e o código de sincronização não saem do dispositivo
+      data.kv = keys.map((k, i) => [k, k === 'settings' ? { ...(vals[i] as object), lichessToken: '', licenceKey: '' } : vals[i]]).filter(([k]) => !DEVICE_KV.includes(k as string));
     } else {
       data[s] = await d.getAll(s as Exclude<StoreName, 'kv'>);
     }
@@ -57,7 +57,7 @@ export async function importBackup(json: string): Promise<void> {
   for (const s of STORES) if (data[s] !== undefined && !Array.isArray(data[s])) throw new Error(t('backup.invalid'));
   // backup de antes dos exercícios das partidas: as partidas voltam a ser analisadas para os recriar
   if (data.mistake === undefined && Array.isArray(data.games)) data.games = data.games.map(({ analysed: _, ...g }: { analysed?: number }) => g);
-  const { lichessToken } = await getSettings();
+  const { lichessToken, licenceKey } = await getSettings();
   const d = await db();
   const sync = await d.get('kv', 'sync');
   const licence = await d.get('kv', 'licence');
@@ -74,7 +74,7 @@ export async function importBackup(json: string): Promise<void> {
       // `sync` é deste aparelho; os jogos retirados (e o store `boss`, que já não existe) de backups antigos não voltam
       // a data da experiência do Pro não recua: fica a mais antiga (deste aparelho ou do backup)
       const kv = ((data.kv ?? []) as [string, unknown][]).filter(([k]) => !DEVICE_KV.includes(k) && !RETIRED_KV.includes(k) && k !== 'trialStart');
-      for (const [k, v] of kv) ops.push(tx.objectStore('kv').put(k === 'settings' ? { ...cleanSettings(v), lichessToken } : v, k));
+      for (const [k, v] of kv) ops.push(tx.objectStore('kv').put(k === 'settings' ? { ...cleanSettings(v), lichessToken, licenceKey } : v, k));
       const trial = [trialStart, ((data.kv ?? []) as [string, unknown][]).find(([k]) => k === 'trialStart')?.[1]].filter((x): x is number => typeof x === 'number');
       if (trial.length) ops.push(tx.objectStore('kv').put(Math.min(...trial), 'trialStart'));
       if (sync) ops.push(tx.objectStore('kv').put(sync, 'sync'));

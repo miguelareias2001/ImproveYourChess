@@ -4,12 +4,13 @@
  * Precisa da variável de ambiente POLAR_ORG_ID (o id da organização na Polar); sem ela responde 503.
  * A chave nunca se regista: nem em logs, nem na cache (que usa o SHA-256 da chave).
  */
-export interface LicenceEnv { POLAR_ORG_ID?: string; POLAR_API_URL?: string }
+export interface LicenceEnv { POLAR_ORG_ID?: string; POLAR_API_URL?: string; SYNC_REQUIRES_PRO?: string }
 interface Ctx { request: Request; env: LicenceEnv }
 
 const DAY = 86_400_000;
 const OFFLINE = 30 * DAY; // a app confia numa chave confirmada durante 30 dias sem rede
-const CACHE_S = 24 * 3600; // uma resposta da Polar serve durante 24 h
+const CACHE_S = 24 * 3600; // uma chave ativa fica confirmada durante 24 h
+const CACHE_NEG_S = 5 * 60; // uma chave inativa só 5 min: quem acabou de renovar não fica um dia no grátis
 const MAX_BODY = 1024;
 export const KEY_RE = /^[A-Za-z0-9_-]{8,100}$/;
 
@@ -24,8 +25,9 @@ async function cacheKey(key: string): Promise<Request> {
 }
 
 /**
- * A chave está ativa na Polar? (endpoint público de validação, sem token). null se a Polar não respondeu:
- * quem chama decide (a app mantém o estado que tinha). As respostas guardam-se 24 h na Cache API do Cloudflare.
+ * A chave está ativa na Polar? (endpoint público de validação, sem token). null se a Polar não deu uma resposta
+ * sobre a chave (em baixo, ou um 4xx que não é 404, quase sempre POLAR_ORG_ID errado): quem chama decide.
+ * Só o 404 quer dizer chave inexistente. As respostas guardam-se na Cache API do Cloudflare (ativas 24 h, inativas 5 min).
  */
 export async function validateKey(env: LicenceEnv, key: string, now = Date.now(), f: typeof fetch = fetch): Promise<Verdict | null> {
   const cache = edgeCache();
@@ -47,13 +49,13 @@ export async function validateKey(env: LicenceEnv, key: string, now = Date.now()
   if (res.ok) {
     const j = (await res.json().catch(() => null)) as { status?: string; expires_at?: string | null } | null;
     pro = j?.status === 'granted' && (!j.expires_at || Date.parse(j.expires_at) > now);
-  } else if (res.status === 404 || res.status === 400 || res.status === 422) {
-    pro = false; // chave inexistente, de outra organização ou mal formada
+  } else if (res.status === 404) {
+    pro = false; // chave inexistente ou de outra organização
   } else {
     return null;
   }
   const v: Verdict = { pro, checkedAt: now };
-  await cache?.put(ck, new Response(JSON.stringify(v), { headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${CACHE_S}` } }));
+  await cache?.put(ck, new Response(JSON.stringify(v), { headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${pro ? CACHE_S : CACHE_NEG_S}` } }));
   return v;
 }
 
