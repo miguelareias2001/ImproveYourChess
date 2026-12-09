@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'preact/hooks';
-import { loadCampaign } from '../lib/expeditionState';
 import { useApp } from '../app';
 import { t, type Key } from '../lib/i18n';
 import type { Skill } from '../lib/puzzles';
@@ -11,14 +10,12 @@ const MAX = 2700;
 
 /** A ficha: as seis competências, cada uma com o seu rating, e o que mudou em 30 dias. */
 export function SkillSheet() {
-  const { dataVersion, go } = useApp();
-  const [mastery, setMastery] = useState(false);
+  const { dataVersion } = useApp();
   const [data, setData] = useState<Map<Skill, SkillRating> | null>(null);
 
   useEffect(() => {
     (async () => {
-      const [records, start, campaign] = await Promise.all([allPuzzles(), getPlacement(), loadCampaign()]);
-      setMastery(!!campaign.masteryAt);
+      const [records, start] = await Promise.all([allPuzzles(), getPlacement()]);
       setData(skillSheet(records, start ?? DEFAULT_START));
     })();
   }, [dataVersion]);
@@ -42,7 +39,6 @@ export function SkillSheet() {
               <div style={{ width: `${Math.min(100, Math.max(2, ((r.rating - MIN) / (MAX - MIN)) * 100))}%` }} />
             </div>
             {estimate && <p class="small muted">{t('skill.estimate')}</p>}
-            {s === 'safety' && mastery && <button class="text-btn" onClick={() => go({ name: 'expedition' })}>{t('nemesis.mastery')}</button>}
           </div>
         );
       })}

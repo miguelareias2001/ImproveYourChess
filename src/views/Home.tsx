@@ -1,12 +1,15 @@
+import { lazy } from 'preact/compat';
 import { useEffect, useState } from 'preact/hooks';
 import { useApp } from '../app';
-import { ExpeditionEntry } from '../components/ExpeditionEntry';
 import { lichessLookup } from '../lib/autorep';
 import { canDeepen, deepenRepertoire } from '../lib/deepen';
 import { t } from '../lib/i18n';
 import { loadOverview, type Overview, type RepOverview } from '../lib/overview';
 
 export const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
+
+// O feed traz os problemas e o motor; entra no seu próprio ficheiro, como os outros ecrãs.
+const Feed = lazy(() => import('../components/Feed').then((m) => ({ default: m.Feed })));
 
 const tried = new Set<string>();
 
@@ -28,7 +31,7 @@ export function useDeepen(o: Overview | null) {
 }
 
 export function HomeView() {
-  const { dataVersion, settings, job, go } = useApp();
+  const { dataVersion, settings, job } = useApp();
   const [o, setO] = useState<Overview | null>(null);
 
   useEffect(() => {
@@ -57,8 +60,7 @@ export function HomeView() {
         </div>
       )}
 
-      <ExpeditionEntry />
-      <button class="ghost big" onClick={() => go({ name: 'daily' })}>{t('nemesis.study')}</button>
+      <Feed />
     </div>
   );
 }

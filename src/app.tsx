@@ -18,8 +18,6 @@ import { FullscreenButton } from './components/FullscreenButton';
 import { HomeView } from './views/Home';
 
 // The service worker caches every chunk for offline use; screens execute only when opened.
-const ExpeditionView = lazy(() => import('./views/Expedition').then((m) => ({ default: m.ExpeditionView })));
-const Feed = lazy(() => import('./components/Feed').then((m) => ({ default: m.Feed })));
 const OpeningsView = lazy(() => import('./views/Openings').then((m) => ({ default: m.OpeningsView })));
 const OpeningView = lazy(() => import('./views/Opening').then((m) => ({ default: m.OpeningView })));
 const TrainView = lazy(() => import('./views/Train').then((m) => ({ default: m.TrainView })));
@@ -44,8 +42,6 @@ export interface Duel { key: string; at: number; of: number; p: PatternFilter }
 
 export type Route =
   | { name: 'home' }
-  | { name: 'expedition' }
-  | { name: 'daily' }
   | { name: 'openings' }
   | { name: 'games' }
   | { name: 'profile' }
@@ -224,7 +220,7 @@ export function App() {
   }, []);
 
   const route = stack[stack.length - 1];
-  const training = route.name === 'train' || route.name === 'play' || route.name === 'expedition';
+  const training = route.name === 'train' || route.name === 'play';
   trainingRef.current = training || busy;
   // versão nova publicada: recarrega quando não estás a meio de um treino nem de uma montagem
   useEffect(() => { if (updateReady && !training && !busy && !job) updateSW(true); }, [updateReady, training, busy, job]);
@@ -250,8 +246,6 @@ export function App() {
   const screen = useMemo(() => (
     <main class={training ? 'content full' : 'content'}>
       {route.name === 'home' && <HomeView />}
-      {route.name === 'expedition' && <ExpeditionView />}
-      {route.name === 'daily' && <div class="page"><TopBar title={t('nemesis.study')} /><Feed /></div>}
       {route.name === 'openings' && <OpeningsView />}
       {route.name === 'games' && <GamesView />}
       {route.name === 'profile' && <ProfileView />}

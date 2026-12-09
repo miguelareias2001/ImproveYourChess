@@ -122,6 +122,15 @@ describe('sincronização entre aparelhos', () => {
     expect(kv2.get('settings')).toMatchObject({ newPerDay: 10, onboarded: true });
   });
 
+  it('chaves antigas (nemesis, seen-positions) passam como qualquer outra', () => {
+    const base = { v: 1, stores: { repertoires: [], repMoves: [], cards: [], reviews: [], gaps: [], games: [], mistake: [], boss: [], puzzle: [] } };
+    const local: Snapshot = { ...base, kv: [['nemesis', { version: 1, seen: ['a'] }], ['seen-positions', ['x']]] };
+    const remote: Snapshot = { ...base, kv: [['nemesis', { version: 1, seen: ['b'] }], ['seen-positions', 'estragado']] };
+    const kv = new Map(merge(local, remote).merged.kv);
+    expect(kv.get('nemesis')).toEqual({ version: 1, seen: ['a'] });
+    expect(kv.get('seen-positions')).toEqual(['x']);
+  });
+
   it('chefes: fica o estado mais recente de cada um', () => {
     const empty = { repertoires: [], repMoves: [], cards: [], reviews: [], gaps: [], games: [], mistake: [], puzzle: [] };
     const local: Snapshot = { v: 1, kv: [], stores: { ...empty, boss: [{ key: 'tactic|', duel: [true], updatedAt: 200 }, { key: 'hanging|', duel: [], updatedAt: 50 }] } };

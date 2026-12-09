@@ -131,7 +131,7 @@ Bibliotecas: `chess.js` (regras, BSD-2), `ts-fsrs`, `idb`, `preact`, `uqr`, `vit
 
 - **Primeira utilização:** Entrar com Lichess → username do Chess.com e/ou do Lichess (monta o repertório
   das tuas partidas) ou escolher aberturas do catálogo. Sem contas, o PGN continua em Perfil → Avançado.
-- **Hoje (feed):** uma ronda de 10 posições, uma por ecrã. Ordem: até 3 erros da tua última
+- **Hoje (feed):** o separador abre diretamente numa ronda de 10 posições, uma por ecrã. Ordem: até 3 erros da tua última
   partida; depois, alternados por tipo, até 4 exercícios das partidas da fila FSRS, até 2 problemas falhados que venceram e
   até 3 linhas das aberturas que venceram; o resto (pelo menos 3) são problemas novos das competências mais fracas da ficha,
   100 pontos abaixo do teu rating nessa competência. Um erro à primeira (ou "Não sei", ou o relógio a zero) conta como falhado
@@ -237,34 +237,3 @@ incluindo a GPL e o link para o código do Stockfish; abre-se em Perfil → Avan
 
 - Peças do tabuleiro: conjunto "cburnett" de Colin M.L. Burnett ([Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Chess_klt45.svg)),
   usado sob a licença BSD 3-Clause (texto completo em [`src/assets/pieces/LICENSE`](src/assets/pieces/LICENSE)).
-
-## Némesis — primeira expedição jogável
-
-O início dá acesso à **fortaleza das peças**, uma expedição de oito encontros contra **O Devorador**.
-Pode começar sem conta. O treino diário, o diagnóstico de nível, as aberturas e os chefes
-anteriores continuam acessíveis. Há dois percursos, três vidas por tentativa,
-previsões de ameaças, defesas abertas, uma posição tranquila e um duelo em duas fases.
-Na segunda fase é preciso jogar também depois da resposta do adversário.
-
-A tentativa guarda cada decisão em IndexedDB: sair e voltar permite retomar, incluindo uma
-continuação do duelo. Derrotas permitem repetir e não apagam conquistas nem bloqueiam estudo.
-A revisão disponível é graduada uma vez, junto com o progresso, pelas regras FSRS existentes.
-Erros próprios também podem reaparecer como prática sem antecipar as datas das revisões.
-
-**Memória, tentativa e domínio são separados.** O Escudo da Vigilância exige ambas as fases finais
-em posições inéditas, à primeira, sem dicas. A campanha não aumenta o rating das competências.
-A Ficha mostra o escudo na segurança das peças. Posições já apresentadas no treino também ficam
-registadas para não serem usadas como provas novas. Esgotado o banco inédito, o duelo continua
-como prática, sem nova prova de domínio. As conquistas e posições vistas juntam-se na sincronização;
-a tentativa local em curso mantém-se neste aparelho. O backup JSON inclui a campanha.
-
-O conteúdo curado está incluído no bundle e na cache da app. O Stockfish usa a cache existente;
-para continuar offline, carregar primeiro a app e o motor com rede. Uma falha do motor não consome
-vidas. O Maia não é necessário para esta expedição. Português, inglês, som e movimento reduzido
-são respeitados.
-
-- Regras, conteúdo e critérios: [docs/nemesis-expedition.md](docs/nemesis-expedition.md).
-- Conteúdo: `src/data/expedition.json`, 55 posições reais Lichess (CC0) e dois finais tranquilos.
-- Verificar conteúdo com Stockfish: `node scripts/validate-expedition.mjs`.
-- Reproduzir a curadoria: `node scripts/curate-expedition.mjs`.
-- Validação geral: `npm test` e `npm run build`.

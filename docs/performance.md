@@ -17,11 +17,9 @@ A medição dos problemas é a mediana de 25 leituras do mesmo `public/puzzles.t
 ## Alterações
 
 1. **Carregar os ecrãs quando são abertos.** `src/app.tsx` usa `lazy` e `Suspense` do Preact. O início conserva o seu código imediato; os restantes ecrãs entram quando necessários. A barra de navegação continua disponível durante o carregamento. Os ficheiros separados continuam no precache do service worker. [API oficial do Preact](https://preactjs.com/guide/v10/api-reference/#suspense).
-2. **Separar o progresso da campanha do conteúdo.** `src/lib/expeditionState.ts` permite ao início, à ficha e à sincronização lerem o progresso sem carregar as posições e os controlos da expedição.
-3. **Calcular só as estatísticas necessárias no Perfil.** `src/lib/trainingOverview.ts` lê revisões e partidas para mostrar atividade, minutos e rating. Já não lê cartões, lances, repertórios e erros para calcular os outros separadores. O resultado fica em memória até os dados ou o dia mudarem. As estatísticas dos restantes separadores também deixam de calcular os cartões exclusivos do Perfil.
-4. **Reduzir trabalho no início e em Partidas.** Sem Lichess ligado, o início lê apenas o histórico necessário para a sequência de dias, sem montar as lições de todas as aberturas. Partidas usa a contagem de registos para o texto de importação, em vez de ler e ordenar todas as partidas para obter esse número.
-5. **Ler problemas sem copiar listas repetidamente.** `parsePack` acrescenta cada problema à sua lista. Antes, cada problema copiava todos os anteriores da mesma competência; o custo crescia com o quadrado do número de problemas.
-6. **Reutilizar os cálculos da expedição.** As variantes, a notação e as peças disponíveis são calculadas quando o estado da campanha muda. Preencher uma resposta ou mudar a posição de inspeção reutiliza esse resultado.
+2. **Calcular só as estatísticas necessárias no Perfil.** `src/lib/trainingOverview.ts` lê revisões e partidas para mostrar atividade, minutos e rating. Já não lê cartões, lances, repertórios e erros para calcular os outros separadores. O resultado fica em memória até os dados ou o dia mudarem. As estatísticas dos restantes separadores também deixam de calcular os cartões exclusivos do Perfil.
+3. **Reduzir trabalho no início e em Partidas.** Sem Lichess ligado, o início lê apenas o histórico necessário para a sequência de dias, sem montar as lições de todas as aberturas. Partidas usa a contagem de registos para o texto de importação, em vez de ler e ordenar todas as partidas para obter esse número.
+4. **Ler problemas sem copiar listas repetidamente.** `parsePack` acrescenta cada problema à sua lista. Antes, cada problema copiava todos os anteriores da mesma competência; o custo crescia com o quadrado do número de problemas.
 
 ## Verificação
 

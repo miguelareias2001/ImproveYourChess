@@ -81,6 +81,13 @@ describe('dados que crescem', () => {
     expect(Array.isArray(s.ratings)).toBe(true);
   });
 
+  it('um backup antigo com a expedição e as posições vistas restaura sem erros', async () => {
+    const json = JSON.parse(await exportBackup());
+    json.kv = [...json.kv, ['nemesis', { version: 1, seen: ['a'] }], ['seen-positions', ['x']]];
+    await importBackup(JSON.stringify(json));
+    expect(await (await db()).get('kv', 'seen-positions')).toEqual(['x']);
+  });
+
   it('um backup sem exercícios das partidas volta a pôr as partidas por analisar', async () => {
     const json = JSON.parse(await exportBackup());
     delete json.mistake;
