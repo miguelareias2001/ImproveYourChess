@@ -32,7 +32,7 @@ export function GamesView() {
     if (!hasAccount(accounts)) return;
     if (syncing()) { toast(t('games.busy')); return; }
     await setSettings(accounts);
-    await importGames(accounts, runJob);
+    await importGames(accounts, runJob, diagnose);
     diagnose(); // os erros das partidas novas, já
   }
 
@@ -75,13 +75,14 @@ export function GamesView() {
 
 /**
  * Importar à mão (configuração inicial e Partidas). Com o Lichess ligado monta também os repertórios;
- * sem ele só importa as partidas, que já dão os exercícios dos teus erros.
+ * sem ele só importa as partidas, que já dão os exercícios dos teus erros. Na primeira importação a procura de erros
+ * (`diagnose`) começa nas partidas mais recentes, sem esperar pelo histórico nem pelos repertórios.
  */
-export function importGames(s: Settings, runJob: ReturnType<typeof useApp>['runJob']) {
+export function importGames(s: Settings, runJob: ReturnType<typeof useApp>['runJob'], diagnose: () => unknown) {
   const lichess = !!s.lichessToken;
   return runJob(t(lichess ? 'games.building' : 'games.importing'), async (p) => {
     if (lichess) await checkLichessToken(s.lichessToken); // antes de descarregar as partidas, não no fim
-    const r = await lockedSync(s, importLookup(s), p);
+    const r = await lockedSync(s, importLookup(s), p, { onRecent: () => { diagnose(); } });
     if (!r) return t('games.busy');
     return lichess ? t('games.built', { games: r.fetched, reps: r.repertoires }) : t('games.importedNoLichess', { games: r.fetched });
   });

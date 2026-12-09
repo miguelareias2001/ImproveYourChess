@@ -1,6 +1,6 @@
 import { slim, type ApiGame } from './chesscom';
 import { db } from './db';
-import { cachedFetch, isOnline, lichessQueue, pruneCache, queuedJson } from './http';
+import { cachedFetch, isOnline, lichessQueue, pruneCache, queuedJson, UserNotFoundError } from './http';
 import { fullFen } from './fen';
 import { t } from './i18n';
 import type { CloudEval, ExplorerData, Settings } from './types';
@@ -109,22 +109,25 @@ export const LICHESS_GAMES_V = 2;
 /**
  * Todas as partidas do Lichess de `username`. Guardadas em cache; depois só se pedem as dos últimos dias
  * (`since`, com 7 dias de margem para partidas por correspondência). Sem rede, serve as da cache.
+ * `recent`: só as `recent` mais recentes, para começar a procurar erros já; não entram na cache (senão o `since`
+ * da importação completa saltava o histórico). Com partidas em cache, servem essas.
  */
-export async function fetchLichessGames(username: string, s: Settings): Promise<ApiGame[]> {
+export async function fetchLichessGames(username: string, s: Settings, recent?: number): Promise<ApiGame[]> {
   const u = encodeURIComponent(username.trim().toLowerCase());
   const key = `li|games|${u}`;
   const d = await db();
   const hit = (await d.get('cache', key))?.data as { v: number; games: ApiGame[] } | undefined;
   const old = hit?.v === LICHESS_GAMES_V ? hit.games : [];
-  if (!isOnline()) return old;
+  if (!isOnline() || (recent && old.length)) return old;
   const since = old.length ? old.reduce((m, g) => Math.max(m, g.end_time), 0) * 1000 - 7 * DAY : 0;
   // O Lichess envia ~20 partidas/s (60 com login): só as 1000 mais recentes, para a 1.ª importação não levar minutos.
   // opening: sem ele o PGN não traz [Opening] e todas as partidas do Lichess ficavam com a abertura "?"
-  const params = new URLSearchParams({ since: String(since), max: '1000', pgnInJson: 'true', clocks: 'true', evals: 'false', literate: 'false', opening: 'true' });
+  const params = new URLSearchParams({ since: String(since), max: String(recent ?? 1000), pgnInJson: 'true', clocks: 'true', evals: 'false', literate: 'false', opening: 'true' });
   const init = { headers: { Accept: 'application/x-ndjson', ...(authHeaders(s).headers as Record<string, string> | undefined) } };
   const text = await queuedJson(lichessQueue, `https://lichess.org/api/games/user/${u}?${params}`, init, 30_000, (r) => r.text());
-  if (text === null) throw new Error(t('lichess.userNotFound'));
+  if (text === null) throw new UserNotFoundError(t('lichess.userNotFound'), 'lichess');
   const fresh = text.split('\n').filter(Boolean).map((l) => fromLichess(JSON.parse(l) as LichessGame)).filter((g): g is ApiGame => !!g);
+  if (recent) return fresh;
   const byUrl = new Map(old.map((g) => [g.url, g]));
   for (const g of fresh) byUrl.set(g.url, g);
   const games = [...byUrl.values()];

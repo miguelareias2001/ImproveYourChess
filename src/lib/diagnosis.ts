@@ -22,11 +22,12 @@ function hardFor(g: ChessComGameRecord, s: Settings): IsHard {
 
 /**
  * Procura os erros nas partidas ainda não analisadas (as mais recentes primeiro, no máximo `limit`).
+ * `onProgress` recebe as partidas feitas, o total e os erros novos encontrados até aí.
  * O Stockfish corre noutro fio, por isso o ecrã não congela. Cada partida grava-se à parte:
  * se a app fechar a meio, continua onde ficou. null se já houver uma análise em curso.
  * Enquanto `paused()` (a treinar ou a jogar), espera: o motor e o processador ficam para ti.
  */
-export async function analyseGames(onProgress: (done: number, total: number) => void, limit = 100, paused = () => false): Promise<{ games: number; found: number } | null> {
+export async function analyseGames(onProgress: (done: number, total: number, found: number) => void, limit = 100, paused = () => false): Promise<{ games: number; found: number } | null> {
   if (busy) return null;
   busy = true;
   try {
@@ -47,7 +48,7 @@ export async function analyseGames(onProgress: (done: number, total: number) => 
     };
     let found = 0;
     for (const [i, g] of todo.entries()) {
-      onProgress(i, todo.length);
+      onProgress(i, todo.length, found);
       const mistakes = await analyseGame(g, evaluate, hardFor(g, s));
       const tx = d.transaction(['games', 'mistake'], 'readwrite');
       for (const m of mistakes) {

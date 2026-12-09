@@ -91,6 +91,8 @@ export function App() {
   const [job, setJob] = useState<Job | null>(null);
   const [busy, setBusy] = useState(false); // ronda do feed a meio
   const [syncNote, setSyncNote] = useState<(() => string) | null>(null); // função: o texto segue a língua ativa
+  const [syncError, setSyncError] = useState<string | null>(null); // a sincronização automática falhou: fica até lhe tocares
+  const errorsShown = useRef(new Set<string>()); // o mesmo erro só aparece uma vez por sessão (tenta-se a cada regresso à app)
   const jobRef = useRef(false);
   const trainingRef = useRef(false); // a análise das partidas espera enquanto treinas ou jogas (o Stockfish e o Maia ficam para ti)
   const [updateReady, setUpdateReady] = useState(false);
@@ -103,11 +105,15 @@ export function App() {
     if (note) setTimeout(() => setSyncNote((x) => (x === note ? null : x)), 4000);
   }, []);
 
+  const analysing = useRef(false);
+  const analyseAgain = useRef(false);
   // erros das partidas em segundo plano (o Stockfish corre noutro fio); o progresso aparece na nota
-  const diagnose = useCallback(async () => {
+  const analyseOnce = useCallback(async () => {
     try {
-      const r = await analyseGames((n, total) => {
-        if (n === 1) bump(); // a mais recente já está analisada: o cartão da última partida mostra-a logo
+      let shown = 0;
+      const r = await analyseGames((n, total, found) => {
+        // a mais recente já está analisada, ou há erros novos: o Hoje mostra-os logo, sem esperar pelo fim da análise
+        if (n === 1 || found > shown) { shown = found; bump(); }
         setSyncNote(() => () => t('app.searchingMistakes', { n, total }));
       }, undefined, () => trainingRef.current);
       if (!r?.games) return r;
@@ -118,6 +124,24 @@ export function App() {
       console.warn('Análise das partidas falhou:', e);
       setSyncNote(null);
       return null;
+    }
+  }, []);
+  /**
+   * Pedida a meio de outra (chegaram partidas novas, p. ex. o resto do histórico na primeira importação):
+   * null já, e a que está a correr volta a procurar no fim, nas partidas que entretanto chegaram.
+   */
+  const diagnose = useCallback(async () => {
+    if (analysing.current) { analyseAgain.current = true; return null; }
+    analysing.current = true;
+    try {
+      let r;
+      do {
+        analyseAgain.current = false;
+        r = await analyseOnce();
+      } while (analyseAgain.current);
+      return r;
+    } finally {
+      analysing.current = false;
     }
   }, []);
 
@@ -172,9 +196,14 @@ export function App() {
         if (now - last < 250) return;
         last = now;
         setSyncNote(() => () => msg);
-      });
+      }, (msg) => {
+        if (errorsShown.current.has(msg)) return;
+        errorsShown.current.add(msg);
+        setSyncError(msg);
+      }, { onRecent: () => { diagnose(); } });
       if (started) { // senão: outra já em curso, ou ainda não passaram 15 min
         if (r) {
+          setSyncError(null);
           setS(await getSettings()); // carimbo da sincronização
           bump();
         }
@@ -293,7 +322,9 @@ export function App() {
             )}
           </>
         )}
-        {syncNote && !training && <div class="sync-note" role="status">{syncNote()}</div>}
+        {syncError && !training && settings.onboarded ? (
+          <button class="sync-note error" role="alert" onClick={() => { setSyncError(null); ctx.tab({ name: 'games' }); }}>{syncError}</button>
+        ) : syncNote && !training && <div class="sync-note" role="status">{syncNote()}</div>}
         {toastMsg && <div class={training ? 'toast high' : 'toast'} onClick={() => setToast(null)}>{toastMsg}</div>}
       </div>
     </AppCtx.Provider>

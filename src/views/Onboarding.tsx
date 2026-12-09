@@ -34,7 +34,7 @@ export function OnboardingView() {
     }
     const s = { ...accounts, onboarded: true };
     // o trinco da sincronização fica com a importação antes de `onboarded` ligar a sincronização automática
-    const done = importGames(s, runJob).then(() => diagnose()); // a análise que corre ao ligar ainda não tinha partidas
+    const done = importGames(s, runJob, diagnose).then(() => diagnose()); // a análise que corre ao ligar ainda não tinha partidas
     await setSettings(s);
     await done;
   }

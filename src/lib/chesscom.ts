@@ -1,7 +1,7 @@
 import type { Color } from './fen';
 import { applyMove, START, turnOf } from './fen';
 import { db } from './db';
-import { cachedFetch, chessComQueue, queuedJson } from './http';
+import { cachedFetch, chessComQueue, queuedJson, UserNotFoundError } from './http';
 import { t } from './i18n';
 import { parsePgn, type ParsedMove } from './pgn';
 import { cardKey, lineBefore, type RepGraph } from './repertoire';
@@ -39,7 +39,7 @@ export function archiveTtl(archiveUrl: string, now = new Date()): number {
 
 async function getJson<T>(url: string): Promise<T> {
   const j = await queuedJson<T>(chessComQueue, url);
-  if (j === null) throw new Error(t('chesscom.userNotFound'));
+  if (j === null) throw new UserNotFoundError(t('chesscom.userNotFound'), 'chesscom');
   return j;
 }
 
@@ -68,17 +68,39 @@ export const slim = (g: ApiGame): ApiGame => ({ url: g.url, pgn: g.pgn && slimPg
 /** Formato dos meses em cache: v2 trouxe o rating, v3 os relógios (o diagnóstico precisa deles). */
 const MONTH_V = 3;
 
+/** Lista dos arquivos mensais (os mais antigos primeiro), só os do Chess.com. */
+async function archives(u: string): Promise<string[]> {
+  const list = await cachedFetch(`cc|archives|${u}`, HOUR, () => getJson<{ archives: string[] }>(`https://api.chess.com/pub/player/${u}/games/archives`));
+  return list?.archives.filter((x) => x.startsWith(ARCHIVES)) ?? [];
+}
+
+/** Um mês de partidas. Meses guardados num formato antigo voltam a pedir-se uma vez (sem rede, serve o que está em cache). */
+async function month(a: string): Promise<ApiGame[]> {
+  const m = await cachedFetch(`cc|${a}`, archiveTtl(a), async () => ({ v: MONTH_V, games: (await getJson<{ games: ApiGame[] }>(a)).games.map(slim) }), { valid: (m) => m?.v === MONTH_V });
+  return (m?.games ?? []).filter((g) => g.rules === 'chess' && g.pgn);
+}
+
+const userKey = (username: string) => encodeURIComponent(username.trim().toLowerCase());
+
 /** Todas as partidas (arquivos mensais) — RF-20. API pública; pedidos em série e em cache (RNF-08). */
 export async function fetchAllGames(username: string): Promise<ApiGame[]> {
-  const u = encodeURIComponent(username.trim().toLowerCase());
-  const list = await cachedFetch(`cc|archives|${u}`, HOUR, () => getJson<{ archives: string[] }>(`https://api.chess.com/pub/player/${u}/games/archives`));
   const out: ApiGame[] = [];
-  for (const a of list?.archives.filter((x) => x.startsWith(ARCHIVES)) ?? []) {
-    // meses guardados num formato antigo voltam a pedir-se uma vez (sem rede, serve o que está em cache)
-    const month = await cachedFetch(`cc|${a}`, archiveTtl(a), async () => ({ v: MONTH_V, games: (await getJson<{ games: ApiGame[] }>(a)).games.map(slim) }), { valid: (m) => m?.v === MONTH_V });
-    out.push(...(month?.games ?? []));
+  for (const a of await archives(userKey(username))) out.push(...(await month(a)));
+  return out;
+}
+
+/**
+ * As `n` partidas mais recentes, dos meses mais recentes para trás (no máximo 3 meses): chegam para começar a procurar erros
+ * sem esperar pelo histórico. Os meses ficam na cache, por isso `fetchAllGames` não os pede outra vez.
+ */
+export async function fetchRecentGames(username: string, n: number): Promise<ApiGame[]> {
+  const out: ApiGame[] = [];
+  const list = await archives(userKey(username));
+  for (const a of list.slice(-3).reverse()) {
+    out.push(...(await month(a)));
+    if (out.length >= n) break;
   }
-  return out.filter((g) => g.rules === 'chess' && g.pgn);
+  return out.sort((a, b) => b.end_time - a.end_time).slice(0, n);
 }
 
 function openingName(g: ApiGame, headers: Record<string, string>): string {

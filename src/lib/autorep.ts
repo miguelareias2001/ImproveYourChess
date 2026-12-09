@@ -1,5 +1,5 @@
 import { pvScore } from './candidates';
-import { fetchAllGames, getImported, importChessComGames, importSig, opponentMoveCounts, readGames, type ApiGame, type ChessComImportSummary, type ReadGame } from './chesscom';
+import { fetchAllGames, fetchRecentGames, getImported, importChessComGames, importSig, opponentMoveCounts, readGames, type ApiGame, type ChessComImportSummary, type ReadGame } from './chesscom';
 import { applyMove, START, turnOf, type Color } from './fen';
 import { lichessQueue, RateLimitedError } from './http';
 import { t } from './i18n';
@@ -228,20 +228,42 @@ export interface SyncSummary extends ChessComImportSummary {
   repertoires: number;
 }
 
-/** Há conta de onde importar partidas? */
 /**
  * Para importar à mão: com o Lichess ligado monta também os repertórios; sem ele (null) só importa as partidas,
  * que bastam para a procura de erros e os exercícios.
  */
 export const importLookup = (s: Settings): Lookup | null => (s.lichessToken ? lichessLookup(s) : null);
 
+/** Há conta de onde importar partidas? */
 export const hasAccount = (s: Settings) => !!(s.chesscomUsername.trim() || s.lichessUsername.trim());
+
+/** Partidas da 1.ª fase da primeira importação: as mais recentes, para a procura de erros começar logo. */
+export const RECENT_GAMES = 30;
 
 /**
  * Importa todas as partidas (Chess.com e Lichess), monta os repertórios e depois analisa desvios/lacunas contra eles.
  * Sem `lookup` (sincronização automática) não remonta os repertórios: só analisa as partidas contra os atuais.
+ * Primeira importação (ainda sem partidas) com `onRecent`: antes do histórico (minutos numa conta grande, mais a
+ * montagem dos repertórios), grava as `RECENT_GAMES` mais recentes de cada conta e chama `onRecent` (a procura de
+ * erros começa nelas); o resto continua a seguir. Não grava a assinatura da importação: a completa relê tudo e grava-a.
  */
-export async function syncGames(s: Settings, lookup: Lookup | null, onProgress: (msg: string) => void): Promise<SyncSummary> {
+export async function syncGames(s: Settings, lookup: Lookup | null, onProgress: (msg: string) => void, onRecent?: () => void): Promise<SyncSummary> {
+  const loadGraphs = async () => ({ white: await loadGraph('white'), black: await loadGraph('black') });
+  if (onRecent && !(await (await db()).count('games'))) {
+    const read: ReadGame[] = [];
+    for (const [user, get] of [
+      [s.chesscomUsername.trim(), (u: string) => fetchRecentGames(u, RECENT_GAMES)],
+      [s.lichessUsername.trim(), (u: string) => fetchLichessGames(u, s, RECENT_GAMES)],
+    ] as const) {
+      if (!user) continue;
+      onProgress(t('autorep.downloadingRecent'));
+      read.push(...(await readGames(await get(user), user)));
+    }
+    if (read.length) {
+      await importChessComGames(read, await loadGraphs(), Date.now(), undefined, true);
+      onRecent();
+    }
+  }
   const accounts: [string, ApiGame[]][] = [];
   for (const [user, get] of [
     [s.chesscomUsername.trim(), fetchAllGames],
@@ -252,7 +274,6 @@ export async function syncGames(s: Settings, lookup: Lookup | null, onProgress: 
     accounts.push([user, await get(user)]);
   }
   const users = accounts.map(([u]) => u);
-  const loadGraphs = async () => ({ white: await loadGraph('white'), black: await loadGraph('black') });
   let graphs = await loadGraphs();
   // sincronização automática com o mesmo repertório: ler milhares de partidas a cada 15 minutos era o mais lento
   const prev = lookup ? undefined : await getImported();

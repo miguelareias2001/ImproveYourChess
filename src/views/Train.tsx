@@ -445,6 +445,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
       </div>
       {ui.squares && <div class="squares">{ui.squares.map((s, i) => <i key={i} class={s} />)}</div>}
       <div class="train-info">
+        {mistake && <div class="train-side">{t(mistake.color === 'white' ? 'feed.youWhite' : 'feed.youBlack')}</div>}
         {ui.msg && <div class={`msg ${ui.msg.kind}`}>{ui.msg.text}</div>}
         {ui.note && <div class="note">💡 {ui.note}</div>}
         <div class="line">{ui.line}</div>
