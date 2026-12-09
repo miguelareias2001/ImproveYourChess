@@ -11,8 +11,11 @@ const isFullscreen = () => !!(doc.fullscreenElement || doc.webkitFullscreenEleme
 // aberta a partir do ecrã principal: já não há barras do browser
 const installed = matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
 
-/** Ecrã inteiro com um clique; no iPhone (sem esta função no Safari) explica como pôr a app no ecrã principal. */
-export function FullscreenButton({ tab }: { tab?: boolean }) {
+/**
+ * Ecrã inteiro com um clique; no iPhone (sem esta função no Safari) explica como pôr a app no ecrã principal.
+ * `row`: linha de uma lista (Perfil); senão, só o ícone.
+ */
+export function FullscreenButton({ row }: { row?: boolean }) {
   const [full, setFull] = useState(isFullscreen);
   const [help, setHelp] = useState(false);
 
@@ -35,11 +38,11 @@ export function FullscreenButton({ tab }: { tab?: boolean }) {
 
   return (
     <>
-      <button class={tab ? 'fs' : 'icon fs'} onClick={toggle} aria-label={full ? t('fullscreenButton.exit') : t('fullscreenButton.enter')}>
-        <svg class={tab ? 'ico' : undefined} viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <button class={row ? 'item fs-row' : 'icon fs'} onClick={toggle} aria-label={row ? undefined : full ? t('fullscreenButton.exit') : t('fullscreenButton.enter')}>
+        {row && <b>{full ? t('fullscreenButton.exit') : t('fullscreenButton.enter')}</b>}
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <path d={full ? 'M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6' : 'M3 9V3h6M21 9V3h-6M3 15v6h6M21 15v6h-6'} />
         </svg>
-        {tab && <span>{full ? t('fullscreenButton.exitShort') : t('fullscreenButton.enter')}</span>}
       </button>
       {help && (
         <div class="sheet-bg" onClick={() => setHelp(false)}>

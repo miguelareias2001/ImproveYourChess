@@ -71,7 +71,7 @@ describe('sessão de exercícios', () => {
 describe('explicação do erro', () => {
   it('diz o mate que o teu lance permitia, o melhor lance e se era difícil', () => {
     expect(explainMistake(trap)).toBe(
-      'Na partida jogaste Nxf7 e o adversário tinha mate, a começar por Qxg2. Ng4 era o melhor lance. ' +
+      'Na partida jogaste Cxf7 e o adversário tinha mate, a começar por Dxg2. Cg4 era o melhor lance. ' +
       'Difícil para o teu nível: poucos jogadores do teu rating encontram este lance.',
     );
   });
@@ -79,7 +79,7 @@ describe('explicação do erro', () => {
   it('material perdido, material ganho e pouco tempo', () => {
     const f = '4k3/8/8/r7/8/8/8/3QK3 w - -';
     const m: Mistake = { ...trap, fen: f, played: 'd1d5', reply: ['a5d5'], best: ['d1a4'], pv: ['d1a4', 'e8f7', 'a4a5', 'f7e6'], category: 'time', hard: false };
-    expect(explainMistake(m)).toBe('Na partida jogaste Qd5: depois de Rxd5 perdias a dama. Qa4+ ganhava uma torre. Tinhas pouco tempo no relógio.');
+    expect(explainMistake(m)).toBe('Na partida jogaste Dd5: depois de Txd5 perdias a dama. Da4+ ganhava uma torre. Tinhas pouco tempo no relógio.');
     expect(CATEGORY.time).toBe('Pouco tempo');
   });
 });

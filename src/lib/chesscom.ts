@@ -2,6 +2,7 @@ import type { Color } from './fen';
 import { applyMove, START, turnOf } from './fen';
 import { db } from './db';
 import { cachedFetch, chessComQueue, queuedJson, UserNotFoundError } from './http';
+import { catalogOpening } from './catalogList';
 import { t } from './i18n';
 import { parsePgn, type ParsedMove } from './pgn';
 import { cardKey, lineBefore, type RepGraph } from './repertoire';
@@ -103,7 +104,13 @@ export async function fetchRecentGames(username: string, n: number): Promise<Api
   return out.sort((a, b) => b.end_time - a.end_time).slice(0, n);
 }
 
-function openingName(g: ApiGame, headers: Record<string, string>): string {
+/** Um código ECO sozinho ("A00"): o Chess.com não nomeou a abertura. As partidas antigas ainda o têm gravado. */
+export const isEcoCode = (opening: string) => /^[A-E]\d\d$/.test(opening);
+
+/** O nome da abertura, se houver um que diga alguma coisa; senão ''. */
+export const namedOpening = (opening: string | undefined) => (!opening || opening === '?' || isEcoCode(opening) ? '' : opening);
+
+export function openingName(g: ApiGame, headers: Record<string, string>, sans: string[] = []): string {
   // Lichess: "Queen's Gambit Declined: Exchange Variation" → como o Chess.com, "Queens Gambit Declined Exchange Variation"
   if (headers.Opening && headers.Opening !== '?') return headers.Opening.replace(/[:,']/g, '');
   const eco = headers.ECOUrl ?? g.eco ?? '';
@@ -112,7 +119,7 @@ function openingName(g: ApiGame, headers: Record<string, string>): string {
     // "Italian-Game-Two-Knights-Defense-4.Ng5" -> "Italian Game Two Knights Defense"; "Modern-Defense-with-1-d4...3.Bf4" -> "Modern Defense with 1 d4"
     return decodeURIComponent(slug).replace(/(-\d+\.|\.\.\.).*$/, '').replace(/-/g, ' ');
   }
-  return headers.ECO ?? '?';
+  return catalogOpening(sans) || '?'; // o código ECO ("A00") não diz nada a quem joga
 }
 
 export interface ReadGame {
@@ -135,7 +142,7 @@ export function readGame(g: ApiGame, username: string): ReadGame | null {
   const clocks = clocksOf(g.pgn);
   return {
     rec: {
-      url: g.url, endTime: g.end_time * 1000, color, result, opening: openingName(g, pg.headers), lastBookLine: '', oppMoves, rating: mine.rating, timeClass: g.time_class,
+      url: g.url, endTime: g.end_time * 1000, color, result, opening: openingName(g, pg.headers, all.map((m) => m.san)), lastBookLine: '', oppMoves, rating: mine.rating, timeClass: g.time_class,
       oppRating: opp.rating, moves: all.map((m) => m.uci), clocks: clocks.length === all.length ? clocks : undefined, baseTime: baseTimeOf(pg.headers.TimeControl), site: g.site,
     },
     main,
@@ -227,13 +234,14 @@ export async function loadGameStats(): Promise<GameStats> {
   return stats;
 }
 
-/** Taxa de vitória por abertura (RF-24). As partidas sem nome de abertura ("?") ficam de fora: um grupo "?" não diz nada. */
+/** Taxa de vitória por abertura (RF-24). As partidas sem nome de abertura ("?" ou só o código ECO) ficam de fora: um grupo "?" não diz nada. */
 export function winRateByOpening(games: ChessComGameRecord[]) {
   const map = new Map<string, { opening: string; color: Color; n: number; w: number; d: number; l: number }>();
   for (const g of games) {
-    if (!g.opening || g.opening === '?') continue;
-    const k = `${g.color}|${g.opening}`;
-    const e = map.get(k) ?? { opening: g.opening, color: g.color, n: 0, w: 0, d: 0, l: 0 };
+    const opening = namedOpening(g.opening);
+    if (!opening) continue;
+    const k = `${g.color}|${opening}`;
+    const e = map.get(k) ?? { opening, color: g.color, n: 0, w: 0, d: 0, l: 0 };
     e.n++;
     if (g.result === 'win') e.w++;
     else if (g.result === 'draw') e.d++;

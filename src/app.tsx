@@ -15,7 +15,6 @@ import { finishLichessLogin } from './lib/oauth';
 import { resolveLang, setLang, t, type Key } from './lib/i18n';
 import { listRepertoires } from './lib/store';
 import type { Settings } from './lib/types';
-import { FullscreenButton } from './components/FullscreenButton';
 import { HomeView } from './views/Home';
 
 // The service worker caches every chunk for offline use; screens execute only when opened.
@@ -80,7 +79,7 @@ const TABS: { route: Route; label: Key; icon: string }[] = [
   { route: { name: 'home' }, label: 'app.tab.home', icon: '☀️' },
   { route: { name: 'openings' }, label: 'app.tab.openings', icon: '♞' },
   { route: { name: 'games' }, label: 'app.tab.games', icon: '♟' },
-  { route: { name: 'profile' }, label: 'app.tab.profile', icon: '📈' },
+  { route: { name: 'profile' }, label: 'app.tab.profile', icon: '👤' },
 ];
 
 export function App() {
@@ -320,14 +319,18 @@ export function App() {
                     <span>{t(tb.label)}</span>
                   </button>
                 ))}
-                <FullscreenButton tab />
               </nav>
             )}
           </>
         )}
-        {syncError && !training && settings.onboarded ? (
-          <button class="sync-note error" role="alert" onClick={() => { setSyncError(null); ctx.tab({ name: 'games' }); }}>{syncError}</button>
-        ) : syncNote && !training && <div class="sync-note" role="status">{syncNote()}</div>}
+        {!training && (syncError || syncNote) && (
+          <div class="sync-notes">
+            {syncError && settings.onboarded && (
+              <button class="sync-note error" role="alert" onClick={() => { setSyncError(null); ctx.tab({ name: 'games' }); }}>{syncError}</button>
+            )}
+            {syncNote && <div class="sync-note" role="status">{syncNote()}</div>}
+          </div>
+        )}
         {toastMsg && <div class={training ? 'toast high' : 'toast'} onClick={() => setToast(null)}>{toastMsg}</div>}
       </div>
     </AppCtx.Provider>

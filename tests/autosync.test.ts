@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SyncSummary } from '../src/lib/autorep';
-import { autoSync, autoSyncDue, lockedSync, SYNC_EVERY, syncErrorText, syncing } from '../src/lib/autosync';
+import { autoSync, autoSyncDue, lockedSync, SYNC_EVERY, syncErrorText, syncing, watchSyncProgress } from '../src/lib/autosync';
 import { UserNotFoundError } from '../src/lib/http';
 import { getSettings, saveSettings } from '../src/lib/db';
 import { DEFAULT_SETTINGS } from '../src/lib/types';
@@ -38,6 +38,16 @@ describe('sincronização automática das partidas', () => {
     expect(sync).toHaveBeenCalledTimes(1);
     expect(syncing()).toBe(false);
     expect((await getSettings()).chesscomSyncedAt).toBe(T0);
+  });
+
+  it('o ecrã Partidas vê o passo da sincronização em curso e o fim', async () => {
+    const seen: (string | null)[] = [];
+    const stop = watchSyncProgress((m) => seen.push(m));
+    await lockedSync(ME, null, () => undefined, { sync: async (_s, _l, p) => { p('A ler partidas… 1/2'); return summary; }, now: () => T0 });
+    stop();
+    expect(seen[0]).toBeNull();
+    expect(seen.slice(2)).toEqual(['A ler partidas… 1/2', null]);
+    expect(typeof seen[1]).toBe('string');
   });
 
   it('ao abrir: sincroniza só partidas (sem Lichess); reabrir antes de 2 min não faz nada', async () => {

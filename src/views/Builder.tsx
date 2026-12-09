@@ -3,7 +3,7 @@ import { TopBar, useApp } from '../app';
 import { Board, type Arrow } from '../components/Board';
 import { analyzePosition, isBlunderNag, isDubiousNag } from '../lib/analysis';
 import { fmtEval, type Candidate } from '../lib/candidates';
-import { num, t } from '../lib/i18n';
+import { num, san, t } from '../lib/i18n';
 import { applyMove, START, turnOf } from '../lib/fen';
 import { moveKey, type RepGraph } from '../lib/repertoire';
 import { addMove, getRepMoves, listRepertoires, loadGraph, removeMoveSubtree, setMoveComment } from '../lib/store';
@@ -151,9 +151,9 @@ export function BuilderView(props: { repId?: string; fen?: string }) {
       <div class="nav-btns">
         <button onClick={() => setHist([])} disabled={!hist.length}>⏮</button>
         <button onClick={() => setHist(hist.slice(0, -1))} disabled={!hist.length}>◀</button>
-        <button onClick={() => go({ name: 'train', plan: { kind: 'review', repId: rep?.id, color, rootFen: fen, label: line || t('builder.start') } })} disabled={!rep}>{t('builder.reviewBranch')}</button>
+        <button onClick={() => go({ name: 'train', plan: { kind: 'review', repId: rep?.id, color, rootFen: fen, label: line ? san(line) : t('builder.start') } })} disabled={!rep}>{t('builder.reviewBranch')}</button>
       </div>
-      <div class="line">{line || t('builder.startPos')} {myTurn ? t('builder.yourTurn') : t('builder.oppTurn')}</div>
+      <div class="line">{line ? san(line) : t('builder.startPos')} {myTurn ? t('builder.yourTurn') : t('builder.oppTurn')}</div>
       {lastEdge?.comment && <div class="comment">💡 {lastEdge.comment}</div>}
 
       <div class="card">
@@ -162,7 +162,7 @@ export function BuilderView(props: { repId?: string; fen?: string }) {
         <ul class="moves">
           {inRep.map((e) => (
             <li key={e.uci}>
-              <button class="san" onClick={() => play(e.uci)}>{e.san}</button>
+              <button class="san" onClick={() => play(e.uci)}>{san(e.san)}</button>
               {!e.repIds.includes(repId ?? '') && <span class="tag">{t('builder.otherRep')}</span>}
               {myTurn && inRep.length > 1 && <span class="tag warn">{t('builder.conflict')}</span>}
               {!e.mine && isBlunderNag(e.nags) && <span class="tag bad">{t('builder.punish')}</span>}
@@ -191,7 +191,7 @@ export function BuilderView(props: { repId?: string; fen?: string }) {
             <tbody>
               {cands.slice(0, 12).map((c) => (
                 <tr key={c.uci} class={c.practical ? 'practical' : c.punish ? 'punish' : ''}>
-                  <td><button class="san" onClick={() => play(c.uci)}>{c.san}</button>{c.practical && ' ★'}{c.punish && ' ⚠'}</td>
+                  <td><button class="san" onClick={() => play(c.uci)}>{san(c.san)}</button>{c.practical && ' ★'}{c.punish && ' ⚠'}</td>
                   <td>{num(c.games)}<span class="muted small"> {pct(c.share)}</span></td>
                   <td>{c.games ? pct(c.winRate) : '—'}</td>
                   <td title={c.lossCp !== undefined ? t('builder.lossVsBest', { cp: c.lossCp }) : ''}>{fmtEval(c)}</td>

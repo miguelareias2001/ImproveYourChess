@@ -11,7 +11,7 @@ const pt = {
   'app.tab.home': 'Hoje',
   'app.tab.openings': 'Aberturas',
   'app.tab.games': 'Partidas',
-  'app.tab.profile': 'Ficha',
+  'app.tab.profile': 'Perfil',
   'app.back': 'Voltar',
   'app.searchingMistakes': 'A procurar erros nas partidas… {n}/{total}',
   'app.newMistakes': '{n} erro novo para treinar|{n} erros novos para treinar',
@@ -24,7 +24,11 @@ const pt = {
   'app.error': 'Erro: {msg}',
 
   // perfil
-  'profile.title': 'A tua ficha',
+  'profile.title': 'Perfil',
+  'profile.skills': 'A tua ficha',
+  'profile.less': 'Menos: {what}',
+  'profile.more': 'Mais: {what}',
+  'profile.setup': 'Contas, língua e dados',
   'profile.yourTraining': 'O teu treino',
   'openings.howYouKnow': 'Como as sabes',
   'profile.speed.fast': 'Rápido',
@@ -36,7 +40,6 @@ const pt = {
   'profile.nothingToAnalyse': 'Não há partidas por analisar.',
   'profile.deleteEnginesConfirm': 'Apagar os motores deste dispositivo? Voltam a descarregar-se quando forem precisos.',
   'profile.enginesDeleted': 'Motores apagados.',
-  'profile.accounts': 'Contas',
   'profile.lichessOn': 'Ligado — base de dados e avaliações',
   'profile.lichessOff': 'Necessário para montar aberturas',
   'profile.disconnectConfirm': 'Desligar o Lichess?',
@@ -52,7 +55,6 @@ const pt = {
   'profile.blindModeHint': 'Sem destaque do último lance',
   'profile.language': 'Língua / Language',
   'profile.language.auto': 'Automática',
-  'profile.data': 'Dados',
   'profile.export': 'Exportar backup',
   'profile.restore': 'Restaurar backup',
   'profile.advanced': 'Avançado',
@@ -218,7 +220,6 @@ const pt = {
   'params.retention': 'Retenção desejada (FSRS)',
   'fullscreenButton.exit': 'Sair do ecrã inteiro',
   'fullscreenButton.enter': 'Ecrã inteiro',
-  'fullscreenButton.exitShort': 'Sair',
   'fullscreenButton.iphoneTitle': 'Ecrã inteiro no iPhone',
   'fullscreenButton.iphoneHint': 'O Safari do iPhone não deixa as páginas ocuparem o ecrã todo. Põe a app no ecrã principal e abre-a por lá — fica sem barras do browser:',
   'fullscreenButton.step1a': 'Toca em',
@@ -353,6 +354,7 @@ const pt = {
   'games.yourUsername': 'o teu username',
   'games.update': 'Atualizar',
   'games.import': 'Importar',
+  'games.importingNow': 'A sincronizar…',
   'games.imported': '1 partida importada.|{n} partidas importadas.',
   'games.updateHint': 'Atualizar refaz o repertório com as partidas novas — o teu progresso mantém-se.',
   'games.intro': 'A app lê as tuas partidas e monta um repertório para cada abertura que jogas. A primeira vez demora alguns minutos.',
@@ -408,7 +410,7 @@ const pt = {
   'stats.tc.daily': 'Diárias',
   'stats.computing': 'A calcular…',
   'stats.train': 'Treinar',
-  'stats.trainLower': 'treinar',
+  'stats.trainShort': 'Treinar',
   'stats.start': 'Começar',
   'stats.activity': 'Atividade',
   'stats.last90': 'últimos 90 dias',
@@ -703,7 +705,7 @@ const en: Record<Key, string> = {
   'app.tab.home': 'Today',
   'app.tab.openings': 'Openings',
   'app.tab.games': 'Games',
-  'app.tab.profile': 'Skills',
+  'app.tab.profile': 'Profile',
   'app.back': 'Back',
   'app.searchingMistakes': 'Looking for mistakes in your games… {n}/{total}',
   'app.newMistakes': '{n} new mistake to train|{n} new mistakes to train',
@@ -716,7 +718,11 @@ const en: Record<Key, string> = {
   'app.error': 'Error: {msg}',
 
   // perfil
-  'profile.title': 'Your skills',
+  'profile.title': 'Profile',
+  'profile.skills': 'Your skills',
+  'profile.less': 'Fewer: {what}',
+  'profile.more': 'More: {what}',
+  'profile.setup': 'Accounts, language and data',
   'profile.yourTraining': 'Your training',
   'openings.howYouKnow': 'How well you know them',
   'profile.speed.fast': 'Fast',
@@ -728,7 +734,6 @@ const en: Record<Key, string> = {
   'profile.nothingToAnalyse': 'No games left to analyse.',
   'profile.deleteEnginesConfirm': 'Delete the engines from this device? They download again when needed.',
   'profile.enginesDeleted': 'Engines deleted.',
-  'profile.accounts': 'Accounts',
   'profile.lichessOn': 'Connected — database and evaluations',
   'profile.lichessOff': 'Needed to build openings',
   'profile.disconnectConfirm': 'Disconnect Lichess?',
@@ -744,7 +749,6 @@ const en: Record<Key, string> = {
   'profile.blindModeHint': 'No last-move highlight',
   'profile.language': 'Língua / Language',
   'profile.language.auto': 'Automatic',
-  'profile.data': 'Data',
   'profile.export': 'Export backup',
   'profile.restore': 'Restore backup',
   'profile.advanced': 'Advanced',
@@ -910,7 +914,6 @@ const en: Record<Key, string> = {
   'params.retention': 'Desired retention (FSRS)',
   'fullscreenButton.exit': 'Exit full screen',
   'fullscreenButton.enter': 'Full screen',
-  'fullscreenButton.exitShort': 'Exit',
   'fullscreenButton.iphoneTitle': 'Full screen on iPhone',
   'fullscreenButton.iphoneHint': "Safari on iPhone doesn't let pages use the whole screen. Add the app to your Home Screen and open it from there — no browser bars:",
   'fullscreenButton.step1a': 'Tap',
@@ -1045,6 +1048,7 @@ const en: Record<Key, string> = {
   'games.yourUsername': 'your username',
   'games.update': 'Update',
   'games.import': 'Import',
+  'games.importingNow': 'Syncing…',
   'games.imported': '1 game imported.|{n} games imported.',
   'games.updateHint': 'Update rebuilds your repertoire with the new games — your progress is kept.',
   'games.intro': 'The app reads your games and builds a repertoire for each opening you play. The first time takes a few minutes.',
@@ -1100,7 +1104,7 @@ const en: Record<Key, string> = {
   'stats.tc.daily': 'Daily',
   'stats.computing': 'Calculating…',
   'stats.train': 'Train',
-  'stats.trainLower': 'train',
+  'stats.trainShort': 'Train',
   'stats.start': 'Start',
   'stats.activity': 'Activity',
   'stats.last90': 'last 90 days',
@@ -1408,7 +1412,21 @@ export function setLang(l: Lang) {
 export function t(key: Key, params?: Record<string, string | number>): string {
   let s = DICTS[lang][key];
   if (params?.n !== undefined && s.includes('|')) s = s.split('|')[params.n === 1 ? 0 : 1];
-  return params ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in params ? String(params[k]) : m)) : s;
+  return params ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in params ? san(String(params[k])) : m)) : s;
+}
+
+const PIECE_PT: Record<string, string> = { K: 'R', Q: 'D', R: 'T', B: 'B', N: 'C' };
+
+/**
+ * Lances (SAN) para mostrar: um lance ("Qh4#") ou um texto com lances ("1.e4 e5 2.Nf3"). Em português as peças
+ * passam a R, D, T, B, C; em inglês fica igual. Só para mostrar: a notação guardada e a dos PGN não muda.
+ * Os parâmetros de `t()` passam por aqui.
+ */
+export function san(text: string, l: Lang = lang): string {
+  if (l !== 'pt') return text;
+  return text
+    .replace(/\b([KQRBN])([a-h]?[1-8]?x?[a-h][1-8])(?![A-Za-z0-9])/g, (_, p: string, rest: string) => PIECE_PT[p] + rest)
+    .replace(/\b([a-h](?:x[a-h])?[18])=([QRBN])/g, (_, sq: string, p: string) => `${sq}=${PIECE_PT[p]}`);
 }
 
 /** Número formatado na língua ativa (separador decimal, milhares). */

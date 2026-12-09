@@ -153,14 +153,19 @@ describe('Chess.com → fila de treino', () => {
     expect((await allCards()).find((c) => c.key === nf3.key)!.priority).toBe(1);
   });
 
-  it('abertura que o Chess.com não reconhece (/openings/Undefined) fica sem nome e fora da taxa por abertura', async () => {
-    const g = (url: string, eco: string) => ({ url, pgn: '1. e4 e5 *', end_time: 1, eco, rules: 'chess', white: { username: 'Eu4', result: 'win' }, black: { username: 'o', result: 'resigned' } });
+  it('abertura que o Chess.com não reconhece: nome do catálogo se a partida o segue, senão fica sem nome e fora da taxa por abertura', async () => {
+    const g = (url: string, eco: string, pgn = '1. e4 e5 *') => ({ url, pgn, end_time: 1, eco, rules: 'chess', white: { username: 'Eu4', result: 'win' }, black: { username: 'o', result: 'resigned' } });
     vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith('/archives')
       ? { archives: ['https://api.chess.com/pub/player/eu4/games/2021/01'] }
-      : { games: [g('u1', 'https://www.chess.com/openings/Undefined'), g('u2', 'https://www.chess.com/openings/Kings-Pawn-Opening-2...e5')] }), { status: 200 })));
+      : { games: [
+        g('u1', 'https://www.chess.com/openings/Undefined', '[ECO "A00"]\n\n1. b3 e5 *'),
+        g('u2', 'https://www.chess.com/openings/Kings-Pawn-Opening-2...e5'),
+        g('u3', 'https://www.chess.com/openings/Undefined', '[ECO "C60"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 *'),
+      ] }), { status: 200 })));
     const read = await readGames(await fetchAllGames('eu4'), 'eu4');
-    expect(read.map((r) => r.rec.opening)).toEqual(['?', 'Kings Pawn Opening']);
-    expect(winRateByOpening(read.map((r) => r.rec)).map((o) => o.opening)).toEqual(['Kings Pawn Opening']);
+    expect(read.map((r) => r.rec.opening)).toEqual(['?', 'Kings Pawn Opening', 'Ruy Lopez']);
+    const old = { ...read[1].rec, url: 'u4', opening: 'A00' }; // importada antes: só o código ECO
+    expect(winRateByOpening([...read.map((r) => r.rec), old]).map((o) => o.opening)).toEqual(['Kings Pawn Opening', 'Ruy Lopez']);
   });
 
   it('partidas importadas antes do repertório contam quando se reimporta', async () => {

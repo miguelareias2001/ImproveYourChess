@@ -8,7 +8,7 @@ import { loadGameStats } from '../lib/chesscom';
 import { db } from '../lib/db';
 import { explain } from '../lib/explain';
 import { applyMove, START, turnOf, type Color } from '../lib/fen';
-import { date, t } from '../lib/i18n';
+import { date, san, t } from '../lib/i18n';
 import { buildLessons, nextLesson, recapLessons, type Lesson } from '../lib/lessons';
 import { cloudEval, explorer } from '../lib/lichess';
 import { explainMistake } from '../lib/mistakeExplain';
@@ -70,7 +70,7 @@ async function lessonFor(repId: string, lessonId?: string): Promise<{ l: Lesson;
 
 /** Lição nova: com setas, de memória, 2-3 linhas antigas pelo meio (`recap`) e a nova outra vez, já com uns minutos de intervalo. */
 function lessonStages(repId: string, l: Lesson, replay: boolean, recap: Lesson[] = []): Stage[] {
-  const guided: Stage = { kind: 'guided', repId, lesson: l, intro: { title: l.name, text: `${l.tail}\n\n${t('train.guidedText', { n: l.newKeys.length })}` } };
+  const guided: Stage = { kind: 'guided', repId, lesson: l, intro: { title: l.name, text: `${san(l.tail)}\n\n${t('train.guidedText', { n: l.newKeys.length })}` } };
   const recall: Stage = { kind: 'recall', repId, lesson: l, intro: { title: replay ? l.name : t('train.recallTitle'), text: t(replay ? 'train.recallText' : 'train.recallSame') } };
   if (replay) return [recall];
   if (!recap.length) return [guided, recall];
@@ -337,7 +337,7 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
         note: m ? explainMistake(m) : e.comment,
         line: m ? uiRef.current.line : e.line,
         arrows: [],
-        msg: { kind: 'ok', text: habit ? t('train.okHabit', { san: e.san, habit: habit.san }) : `✓ ${e.san}` },
+        msg: { kind: 'ok', text: habit ? t('train.okHabit', { san: e.san, habit: habit.san }) : `✓ ${san(e.san)}` },
       });
       loop(run.current.id);
     } else if (r.kind === 'wrong') {
@@ -448,10 +448,10 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
         {mistake && <div class="train-side">{t(mistake.color === 'white' ? 'feed.youWhite' : 'feed.youBlack')}</div>}
         {ui.msg && <div class={`msg ${ui.msg.kind}`}>{ui.msg.text}</div>}
         {ui.note && <div class="note">💡 {ui.note}</div>}
-        <div class="line">{ui.line}</div>
+        <div class="line">{ui.line && san(ui.line)}</div>
         {ui.phase === 'loading' && <p class="muted center">{t('train.preparing')}</p>}
         {ui.phase === 'busy' && <p class="muted center">{t('train.updatingRep')}</p>}
-        {ui.phase === 'play' && ui.interactive && <button class="text-btn" onClick={() => onUserMove('0000')}>{t('train.dontKnow')}</button>}
+        {ui.phase === 'play' && ui.interactive && ui.msg?.kind === 'info' && <button class="text-btn" onClick={() => onUserMove('0000')}>{t('train.dontKnow')}</button>}
         {ui.next && <button class="cta big" onClick={nextLine}>{t('train.next')}</button>}
         {ui.next && mistake && !ending(ui.fen, mistake.color) && <button class="ghost big" onClick={() => go({ name: 'play', fen: ui.fen, color: mistake.color, ply: mistake.ply + 1 })}>{t('train.continueMaia')}</button>}
       </div>
@@ -461,8 +461,8 @@ export function TrainView({ plan }: { plan: TrainPlan }) {
             <h2>{t('train.altGood', { san: alt.playedSan })}</h2>
             <p class="muted">{t('train.altAsk', { san: alt.playedSan })}</p>
             <div class="evals">
-              <div><span>{t('train.yourMove')}</span><b>{alt.playedSan}</b><em>{pawns(alt.playedCp)}</em></div>
-              <div><span>{t('train.repertoire')}</span><b>{alt.exp.san}</b><em>{pawns(alt.expCp)}</em></div>
+              <div><span>{t('train.yourMove')}</span><b>{san(alt.playedSan)}</b><em>{pawns(alt.playedCp)}</em></div>
+              <div><span>{t('train.repertoire')}</span><b>{san(alt.exp.san)}</b><em>{pawns(alt.expCp)}</em></div>
             </div>
             <button class="cta big" onClick={keepCourse}>{t('train.keep', { san: alt.exp.san })}</button>
             <button class="ghost big" onClick={adopt}>{t('train.adopt', { san: alt.playedSan })}</button>

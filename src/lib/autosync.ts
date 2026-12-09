@@ -11,6 +11,19 @@ let busy = false;
 /** Há uma sincronização das partidas em curso (automática ou o botão). */
 export const syncing = () => busy;
 
+let progress: string | null = null;
+const listeners = new Set<(msg: string | null) => void>();
+const setProgress = (msg: string | null) => { progress = msg; for (const l of listeners) l(msg); };
+/**
+ * O passo da sincronização em curso (automática ou o botão), para o ecrã Partidas: o que diz agora e cada mudança
+ * (null quando acaba). Devolve a função que deixa de ouvir.
+ */
+export function watchSyncProgress(listener: (msg: string | null) => void): () => void {
+  listeners.add(listener);
+  listener(progress);
+  return () => { listeners.delete(listener); };
+}
+
 export interface SyncOptions {
   onRecent?: () => void; // primeira importação: as partidas mais recentes já estão gravadas (ver `syncGames`)
   sync?: typeof syncGames;
@@ -24,12 +37,14 @@ export interface SyncOptions {
 export async function lockedSync(s: Settings, lookup: Lookup | null, onProgress: (msg: string) => void, { onRecent, sync = syncGames, now = Date.now }: SyncOptions = {}): Promise<SyncSummary | null> {
   if (busy) return null;
   busy = true;
+  setProgress(t('app.updatingGames'));
   try {
-    const r = await sync(s, lookup, onProgress, onRecent);
+    const r = await sync(s, lookup, (msg) => { setProgress(msg); onProgress(msg); }, onRecent);
     await saveSettings({ ...(await getSettings()), chesscomSyncedAt: now() });
     return r;
   } finally {
     busy = false;
+    setProgress(null);
   }
 }
 

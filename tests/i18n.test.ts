@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { DICTS, num, resolveLang, setLang, t } from '../src/lib/i18n';
+import { DICTS, num, resolveLang, san, setLang, t } from '../src/lib/i18n';
 
 describe('i18n', () => {
   afterEach(() => setLang('pt'));
@@ -15,6 +15,17 @@ describe('i18n', () => {
       expect(new Set(params(DICTS.en[k])), k).toEqual(new Set(params(DICTS.pt[k])));
       expect(DICTS.en[k].includes('|'), k).toBe(DICTS.pt[k].includes('|'));
     }
+  });
+
+  it('mostra a notação portuguesa em PT e a inglesa em EN', () => {
+    expect(san('Qh4#')).toBe('Dh4#');
+    expect(san('1.e4 e5 2.Nf3 Nc6 3.Bb5 a6 4.O-O Rb8 5.Kxh1')).toBe('1.e4 e5 2.Cf3 Cc6 3.Bb5 a6 4.O-O Tb8 5.Rxh1');
+    expect(san('exd8=Q+ ...Nbd7 Raxe1')).toBe('exd8=D+ ...Cbd7 Taxe1');
+    expect(san('Queen Bishop Reti e4')).toBe('Queen Bishop Reti e4');
+    expect(t('train.punish', { san: 'Qh5' })).toContain('Dh5');
+    setLang('en');
+    expect(san('Qh4#')).toBe('Qh4#');
+    expect(t('train.punish', { san: 'Qh5' })).toContain('Qh5');
   });
 
   it('interpola e escolhe o plural pelo n', () => {
